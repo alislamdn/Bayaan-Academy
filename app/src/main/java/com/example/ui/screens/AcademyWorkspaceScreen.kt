@@ -21,9 +21,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.automirrored.rounded.ScreenShare
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -50,8 +54,11 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -59,13 +66,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.AttendanceRecord
 import com.example.data.model.Classroom
-import com.example.data.model.LiveParticipant
 import com.example.data.model.LivePoll
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
 import com.example.ui.components.RoleBadgeChip
+import com.example.ui.theme.AmberContainer
+import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.EmeraldContainer
 import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.EmeraldPrimary
@@ -73,7 +82,9 @@ import com.example.ui.theme.PureWhite
 import com.example.ui.theme.RoseDanger
 import com.example.ui.theme.Slate600
 import com.example.ui.viewmodel.AcademyViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,9 +105,12 @@ fun AcademyWorkspaceScreen(
     val parentRequestsState by viewModel.parentRequestsState.collectAsStateWithLifecycle()
     val liveParticipantsState by viewModel.liveParticipantsState.collectAsStateWithLifecycle()
     val pollsState by viewModel.pollsState.collectAsStateWithLifecycle()
+    val attendanceState by viewModel.attendanceState.collectAsStateWithLifecycle()
     val isInLiveRoom by viewModel.isInLiveRoom.collectAsStateWithLifecycle()
     val feedbackMessage by viewModel.feedbackMessage.collectAsStateWithLifecycle()
     val activeQuiz by viewModel.activeQuiz.collectAsStateWithLifecycle()
+
+    var showWorkspaceControlsDialog by remember { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(feedbackMessage) {
@@ -109,6 +123,18 @@ fun AcademyWorkspaceScreen(
 
     val currentQuiz = activeQuiz
     val currentClass = selectedClassroom
+
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(currentClass?.lessonTimerEndMs) {
+        val endMs = currentClass?.lessonTimerEndMs ?: 0L
+        if (endMs > 0L) {
+            while (System.currentTimeMillis() < endMs + 1000L) {
+                nowMs = System.currentTimeMillis()
+                delay(1000L)
+            }
+        }
+        nowMs = System.currentTimeMillis()
+    }
 
     // Full-screen Live Video & Voice Classroom Stage
     if (isInLiveRoom && currentClass != null) {
@@ -125,6 +151,17 @@ fun AcademyWorkspaceScreen(
             onCreatePoll = viewModel::createPoll,
             onVotePoll = viewModel::votePoll,
             onClosePoll = viewModel::closePoll,
+            onToggleClassLocked = viewModel::toggleClassLocked,
+            onToggleWhiteboardLocked = viewModel::toggleWhiteboardLocked,
+            onToggleStudentScreenShareAllowed = viewModel::toggleStudentScreenShareAllowed,
+            onToggleMuteStudentChat = viewModel::toggleMuteChat,
+            onSpotlightParticipant = viewModel::setSpotlightParticipant,
+            onCallOnStudent = viewModel::callOnStudent,
+            onLowerAllHands = viewModel::lowerAllHands,
+            onStartLessonTimer = viewModel::startLessonTimer,
+            onStartScreenShare = viewModel::startScreenShare,
+            onStopScreenShare = viewModel::stopScreenShare,
+            onFeedback = viewModel::showFeedback,
             onEndSessionForAll = viewModel::endLiveSessionForAll,
             onLeaveRoom = viewModel::leaveLiveClassroom
         )
@@ -213,13 +250,36 @@ fun AcademyWorkspaceScreen(
                             }
                         },
                         actions = {
+                            if (currentClass != null && profile.parsedRole.isStaff) {
+                                IconButton(
+                                    onClick = { showWorkspaceControlsDialog = true },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("workspace_class_controls_button")
+                                ) {
+                                    Icon(
+                                        imageVector = if (currentClass.classLocked) Icons.Rounded.Lock else Icons.Rounded.Tune,
+                                        contentDescription = "Classroom Controls",
+                                        tint = if (currentClass.classLocked) AmberWarning else EmeraldDeep
+                                    )
+                                }
+                            }
                             if (currentClass != null) {
+                                val isEntryLocked = currentClass.classLocked && !profile.parsedRole.isStaff
                                 Button(
                                     onClick = viewModel::enterLiveClassroom,
                                     shape = RoundedCornerShape(50),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (currentClass.liveSessionActive) EmeraldPrimary else EmeraldContainer,
-                                        contentColor = if (currentClass.liveSessionActive) PureWhite else EmeraldDeep
+                                        containerColor = when {
+                                            isEntryLocked -> AmberContainer
+                                            currentClass.liveSessionActive -> EmeraldPrimary
+                                            else -> EmeraldContainer
+                                        },
+                                        contentColor = when {
+                                            isEntryLocked -> AmberWarning
+                                            currentClass.liveSessionActive -> PureWhite
+                                            else -> EmeraldDeep
+                                        }
                                     ),
                                     contentPadding = PaddingValues(horizontal = 12.dp),
                                     modifier = Modifier
@@ -228,13 +288,17 @@ fun AcademyWorkspaceScreen(
                                         .testTag("join_live_room_button")
                                 ) {
                                     Icon(
-                                        Icons.Rounded.Videocam,
-                                        contentDescription = "Join Video & Voice Class",
+                                        imageVector = if (isEntryLocked) Icons.Rounded.Lock else Icons.Rounded.Videocam,
+                                        contentDescription = if (isEntryLocked) "Class Locked" else "Join Video & Voice Class",
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(5.dp))
                                     Text(
-                                        text = if (currentClass.liveSessionActive) "Live" else "Video",
+                                        text = when {
+                                            isEntryLocked -> "Locked"
+                                            currentClass.liveSessionActive -> "Live"
+                                            else -> "Video"
+                                        },
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -275,6 +339,66 @@ fun AcademyWorkspaceScreen(
                     } else {
                         val liveParticipants = (liveParticipantsState as? UiState.Success)?.data.orEmpty()
                         val polls = (pollsState as? UiState.Success)?.data.orEmpty()
+                        val remainingSec = ((currentClass.lessonTimerEndMs - nowMs) / 1000L).coerceAtLeast(0L)
+
+                        if (currentClass.classLocked || remainingSec > 0L) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                            ) {
+                                if (currentClass.classLocked) {
+                                    Surface(
+                                        color = AmberContainer,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Lock, contentDescription = null, tint = AmberWarning, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = if (profile.parsedRole.isStaff) {
+                                                    "Class Locked (tap controls to unlock)"
+                                                } else {
+                                                    "Class Locked by Instructor"
+                                                },
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = AmberWarning,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                                if (remainingSec > 0L) {
+                                    Surface(
+                                        color = EmeraldContainer,
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Timer, contentDescription = null, tint = EmeraldDeep, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = String.format(Locale.US, "%02d:%02d", remainingSec / 60, remainingSec % 60),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = EmeraldDeep
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         if (currentClass.liveSessionActive) {
                             Surface(
                                 color = EmeraldContainer.copy(alpha = 0.55f),
@@ -282,7 +406,7 @@ fun AcademyWorkspaceScreen(
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                                    .padding(horizontal = 14.dp, vertical = 6.dp)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -299,33 +423,52 @@ fun AcademyWorkspaceScreen(
                                     }
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Live Video & Voice Class Active",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            color = EmeraldDeep
-                                        )
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                text = "Live Video & Voice Class Active",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = EmeraldDeep,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                            if (currentClass.screenShareActive) {
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Icon(
+                                                    Icons.AutoMirrored.Rounded.ScreenShare,
+                                                    contentDescription = "Screen Share Active",
+                                                    tint = EmeraldPrimary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
                                         Text(
                                             text = buildString {
                                                 if (currentClass.liveHostName.isNotBlank()) {
                                                     append("Host: ${currentClass.liveHostName} • ")
                                                 }
                                                 append("${liveParticipants.size} active")
+                                                if (currentClass.screenShareActive) {
+                                                    append(" • Screen Shared")
+                                                }
                                             },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = Slate600
                                         )
                                     }
+                                    val isEntryLocked = currentClass.classLocked && !profile.parsedRole.isStaff
                                     Button(
                                         onClick = viewModel::enterLiveClassroom,
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = EmeraldPrimary,
-                                            contentColor = PureWhite
+                                            containerColor = if (isEntryLocked) AmberContainer else EmeraldPrimary,
+                                            contentColor = if (isEntryLocked) AmberWarning else PureWhite
                                         ),
                                         shape = RoundedCornerShape(10.dp),
                                         modifier = Modifier.height(40.dp).testTag("banner_join_live_button")
                                     ) {
-                                        Text("Join Room", fontWeight = FontWeight.Bold)
+                                        Text(
+                                            text = if (isEntryLocked) "Locked" else "Join Room",
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     }
                                 }
                             }
@@ -342,12 +485,25 @@ fun AcademyWorkspaceScreen(
                             assessmentsState = assessmentsState,
                             proctorSessionsState = proctorSessionsState,
                             parentRequestsState = parentRequestsState,
+                            attendanceState = attendanceState,
                             activePoll = polls.firstOrNull { it.active },
                             viewModel = viewModel
                         )
                     }
                 }
             }
+        }
+
+        if (showWorkspaceControlsDialog && currentClass != null && profile.parsedRole.isStaff) {
+            ClassControlsDialog(
+                classroom = currentClass,
+                onDismiss = { showWorkspaceControlsDialog = false },
+                onToggleClassLocked = viewModel::toggleClassLocked,
+                onToggleMuteStudentChat = viewModel::toggleMuteChat,
+                onToggleWhiteboardLocked = viewModel::toggleWhiteboardLocked,
+                onToggleStudentScreenShare = viewModel::toggleStudentScreenShareAllowed,
+                onStartLessonTimer = viewModel::startLessonTimer
+            )
         }
 
         if (isExpandedWidth) {
@@ -388,6 +544,7 @@ private fun ClassroomTabsContent(
     assessmentsState: UiState<List<com.example.data.model.AssessmentQuiz>>,
     proctorSessionsState: UiState<List<com.example.data.model.ProctorSession>>,
     parentRequestsState: UiState<List<com.example.data.model.ParentLinkRequest>>,
+    attendanceState: UiState<List<AttendanceRecord>>,
     activePoll: LivePoll?,
     viewModel: AcademyViewModel
 ) {
@@ -452,9 +609,13 @@ private fun ClassroomTabsContent(
             classroom = classroom,
             profile = profile,
             parentRequestsState = parentRequestsState,
+            attendanceState = attendanceState,
             onEnrollStudentEmail = viewModel::enrollStudentEmail,
             onSubmitParentLinkRequest = viewModel::submitParentLinkRequest,
-            onResolveParentLink = viewModel::resolveParentLinkRequest
+            onResolveParentLink = viewModel::resolveParentLinkRequest,
+            onSelfCheckInPresent = viewModel::selfCheckInPresent,
+            onMarkAttendance = viewModel::markAttendance,
+            onMarkAllPresent = viewModel::markAllPresent
         )
     }
 }

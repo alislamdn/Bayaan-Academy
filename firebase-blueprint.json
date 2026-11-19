@@ -37,6 +37,17 @@
         "pinnedAnnouncementText": { "type": "string" },
         "liveSessionActive": { "type": "boolean" },
         "liveHostName": { "type": "string" },
+        "classLocked": { "type": "boolean" },
+        "whiteboardLocked": { "type": "boolean" },
+        "screenShareAllowedForStudents": { "type": "boolean" },
+        "spotlightUid": { "type": "string" },
+        "screenShareActive": { "type": "boolean" },
+        "screenSharePresenterUid": { "type": "string" },
+        "screenSharePresenterName": { "type": "string" },
+        "screenShareMode": { "type": "string" },
+        "screenShareTitle": { "type": "string" },
+        "screenShareBody": { "type": "string" },
+        "lessonTimerEndMs": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -254,6 +265,28 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "classOwnerId", "staffUids", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Daily classroom attendance check-in or teacher-marked roll.",
+      "type": "object",
+      "properties": {
+        "studentEmail": { "type": "string" },
+        "studentName": { "type": "string" },
+        "studentUid": { "type": "string" },
+        "dateLabel": { "type": "string" },
+        "status": { "type": "string", "enum": ["PRESENT", "LATE", "EXCUSED", "ABSENT"] },
+        "markedByUid": { "type": "string" },
+        "classOwnerId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "enrolledEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "studentEmail", "studentName", "studentUid", "dateLabel", "status",
+        "markedByUid", "classOwnerId", "memberUids", "enrolledEmails", "createdAt", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -296,6 +329,10 @@
     "/classrooms/{classId}/polls/{pollId}": {
       "schema": { "$ref": "#/entities/LivePoll" },
       "description": "Real-time quick polls inside a classroom."
+    },
+    "/classrooms/{classId}/attendance/{recordId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Daily student attendance check-ins."
     },
     "/parent_link_requests/{requestId}": {
       "schema": { "$ref": "#/entities/ParentLinkRequest" },

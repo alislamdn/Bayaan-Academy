@@ -636,3 +636,92 @@ test("Next-Gen Live Classroom: liveSessionActive, audio notes, live_participants
   );
 });
 
+test("Class Controls: Lock Class blocks new live joins, Share Screen & Spotlight & Timer & Attendance work", async () => {
+  await seedQuranClassroom();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("classrooms").doc("quran_tajweed").update({
+      studentUids: [STUDENT_UID],
+    });
+  });
+
+  const teacherDb = testEnv.authenticatedContext(TEACHER_UID, { email: "ustadh@bayaan.org", email_verified: true }).firestore();
+  const studentDb = testEnv.authenticatedContext(STUDENT_UID, { email: STUDENT_EMAIL, email_verified: true }).firestore();
+
+  // Teacher locks class, enables screen share, sets spotlight & timer
+  await assertSucceeds(
+    teacherDb.collection("classrooms").doc("quran_tajweed").update({
+      classLocked: true,
+      whiteboardLocked: true,
+      spotlightUid: STUDENT_UID,
+      screenShareActive: true,
+      screenSharePresenterUid: TEACHER_UID,
+      screenSharePresenterName: "Ustadh Tariq",
+      screenShareMode: "LESSON_SLIDE",
+      screenShareTitle: "Surah Al-Mulk Ayah 1-3",
+      screenShareBody: "Focus on Noon Sakinah rules.",
+      lessonTimerEndMs: Date.now() + 300000,
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Student blocked from joining live_participants while classLocked == true
+  const now = pastDate(1000);
+  await assertFails(
+    studentDb.collection("classrooms").doc("quran_tajweed").collection("live_participants").doc(STUDENT_UID).set({
+      uid: STUDENT_UID,
+      name: "Amina",
+      role: "STUDENT",
+      cameraEnabled: false,
+      micMuted: true,
+      handRaised: false,
+      speaking: false,
+      reaction: "",
+      classOwnerId: TEACHER_UID,
+      memberUids: [TEACHER_UID, STUDENT_UID],
+      enrolledEmails: [STUDENT_EMAIL],
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Student cannot unlock class or hijack screen share while disallowed
+  await assertFails(
+    studentDb.collection("classrooms").doc("quran_tajweed").update({
+      classLocked: false,
+      updatedAt: pastDate(),
+    })
+  );
+  await assertFails(
+    studentDb.collection("classrooms").doc("quran_tajweed").update({
+      screenShareActive: false,
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Student self check-in attendance succeeds; teacher can mark LATE
+  const attId = "amina_today";
+  await assertSucceeds(
+    studentDb.collection("classrooms").doc("quran_tajweed").collection("attendance").doc(attId).set({
+      studentEmail: STUDENT_EMAIL,
+      studentName: "Amina",
+      studentUid: STUDENT_UID,
+      dateLabel: "Today",
+      status: "PRESENT",
+      markedByUid: STUDENT_UID,
+      classOwnerId: TEACHER_UID,
+      memberUids: [TEACHER_UID, STUDENT_UID],
+      enrolledEmails: [STUDENT_EMAIL],
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    teacherDb.collection("classrooms").doc("quran_tajweed").collection("attendance").doc(attId).update({
+      status: "LATE",
+      markedByUid: TEACHER_UID,
+      updatedAt: pastDate(),
+    })
+  );
+});
+
+

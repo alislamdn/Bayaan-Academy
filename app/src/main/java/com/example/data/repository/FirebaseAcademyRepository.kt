@@ -5,6 +5,8 @@ import com.example.R
 import com.example.data.firebase.OperationType
 import com.example.data.firebase.handleFirestoreError
 import com.example.data.model.AssessmentQuiz
+import com.example.data.model.AttendanceRecord
+import com.example.data.model.AttendanceStatus
 import com.example.data.model.ChannelType
 import com.example.data.model.ChatMessage
 import com.example.data.model.Classroom
@@ -476,7 +478,7 @@ class FirebaseAcademyRepository(
         memberUids: List<String>,
         enrolledEmails: List<String>
     ) {
-        val subcollections = listOf("messages", "classwork", "progress", "assessments", "live_participants", "polls")
+        val subcollections = listOf("messages", "classwork", "progress", "assessments", "live_participants", "polls", "attendance")
         val classRef = db.collection("classrooms").document(classId)
         for (sub in subcollections) {
             try {
@@ -1311,6 +1313,177 @@ class FirebaseAcademyRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun toggleClassLocked(classId: String, locked: Boolean): Result<Unit> =
+        updateClassroomField(classId, "classLocked", locked)
+
+    override suspend fun toggleWhiteboardLocked(classId: String, locked: Boolean): Result<Unit> =
+        updateClassroomField(classId, "whiteboardLocked", locked)
+
+    override suspend fun toggleStudentScreenShareAllowed(classId: String, allowed: Boolean): Result<Unit> =
+        updateClassroomField(classId, "screenShareAllowedForStudents", allowed)
+
+    override suspend fun setSpotlightParticipant(classId: String, uid: String): Result<Unit> =
+        updateClassroomField(classId, "spotlightUid", uid.trim().take(128))
+
+    override suspend fun setLessonTimer(classId: String, endTimeMs: Long): Result<Unit> =
+        updateClassroomField(classId, "lessonTimerEndMs", endTimeMs.coerceAtLeast(0L))
+
+    override suspend fun setScreenShareState(
+        classroom: Classroom,
+        active: Boolean,
+        presenterUid: String,
+        presenterName: String,
+        mode: String,
+        title: String,
+        body: String
+    ): Result<Unit> {
+        val path = "classrooms/${classroom.id}"
+        return try {
+            requireUserId()
+            db.collection("classrooms").document(classroom.id).update(
+                mapOf(
+                    "screenShareActive" to active,
+                    "screenSharePresenterUid" to if (active) presenterUid.take(128) else "",
+                    "screenSharePresenterName" to if (active) presenterName.trim().take(80) else "",
+                    "screenShareMode" to if (active) mode.take(32) else "",
+                    "screenShareTitle" to if (active) title.trim().take(120) else "",
+                    "screenShareBody" to if (active) body.trim().take(1000) else "",
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun lowerAllHands(classroom: Classroom): Result<Unit> {
+        val path = "classrooms/${classroom.id}/live_participants"
+        return try {
+            val uid = requireUserId()
+            val docs = db.collection("classrooms").document(classroom.id)
+                .collection("live_participants")
+                .whereArrayContains("memberUids", uid)
+                .get()
+                .await()
+            if (!docs.isEmpty) {
+                val batch = db.batch()
+                var changed = false
+                for (doc in docs.documents) {
+                    if (doc.getBoolean("handRaised") == true) {
+                        batch.update(
+                            doc.reference,
+                            mapOf(
+                                "handRaised" to false,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                        changed = true
+                    }
+                }
+                if (changed) batch.commit().await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override fun observeAttendance(classId: String, uid: String, email: String): Flow<List<AttendanceRecord>> =
+        observeClassSubcollection(classId, "attendance", uid, email) {
+            it.toObject(AttendanceRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        }.map { list ->
+            list.distinctBy { it.id }
+                .sortedBy { it.studentName.lowercase() }
+        }
+
+    override suspend fun markAttendance(
+        classroom: Classroom,
+        studentEmail: String,
+        studentName: String,
+        studentUid: String,
+        status: AttendanceStatus,
+        markedByUid: String
+    ): Result<Unit> {
+        val cleanEmail = studentEmail.trim().lowercase().take(150)
+        val docId = sanitizeId("${cleanEmail}_today")
+        val path = "classrooms/${classroom.id}/attendance/$docId"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("classrooms").document(classroom.id)
+                .collection("attendance").document(docId)
+            val snap = docRef.get().await()
+            val cleanName = studentName.trim().take(80).ifBlank {
+                cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
+            }
+            if (snap.exists()) {
+                docRef.update(
+                    mapOf(
+                        "studentName" to cleanName,
+                        "studentUid" to studentUid.take(128),
+                        "status" to status.name,
+                        "markedByUid" to uid,
+                        "memberUids" to classroom.allMemberUids().take(200),
+                        "enrolledEmails" to classroom.enrolledEmails.take(100),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                docRef.set(
+                    mapOf(
+                        "studentEmail" to cleanEmail,
+                        "studentName" to cleanName,
+                        "studentUid" to studentUid.take(128),
+                        "dateLabel" to "Today",
+                        "status" to status.name,
+                        "markedByUid" to uid,
+                        "classOwnerId" to classroom.ownerId,
+                        "memberUids" to classroom.allMemberUids().take(200),
+                        "enrolledEmails" to classroom.enrolledEmails.take(100),
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun markAllEnrolledPresent(classroom: Classroom, markedByUid: String): Result<Unit> {
+        val path = "classrooms/${classroom.id}/attendance"
+        return try {
+            val uid = requireUserId()
+            for (email in classroom.enrolledEmails) {
+                val name = email.substringBefore("@").replaceFirstChar { it.uppercase() }
+                markAttendance(
+                    classroom = classroom,
+                    studentEmail = email,
+                    studentName = name,
+                    studentUid = "",
+                    status = AttendanceStatus.PRESENT,
+                    markedByUid = uid
+                )
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
             Result.failure(e)
         }
     }

@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -13,12 +18,15 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,6 +46,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ScreenShare
+import androidx.compose.material.icons.automirrored.rounded.StopScreenShare
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BackHand
@@ -46,9 +56,15 @@ import androidx.compose.material.icons.rounded.Cameraswitch
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Poll
+import androidx.compose.material.icons.rounded.PresentToAll
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.VideocamOff
 import androidx.compose.material3.AlertDialog
@@ -58,7 +74,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -67,6 +82,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -74,6 +90,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,8 +103,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -96,11 +115,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.Classroom
 import com.example.data.model.LiveParticipant
 import com.example.data.model.LivePoll
 import com.example.data.model.UserProfile
 import com.example.media.PermissionUtils
+import com.example.media.ScreenShareHolder
+import com.example.media.ScreenShareService
 import com.example.media.micLevelFlow
 import com.example.ui.components.RoleBadgeChip
 import com.example.ui.theme.AmberContainer
@@ -113,18 +135,19 @@ import com.example.ui.theme.PureWhite
 import com.example.ui.theme.RoseDanger
 import com.example.ui.theme.Slate200
 import com.example.ui.theme.Slate400
-import com.example.ui.theme.Slate500
 import com.example.ui.theme.Slate700
 import com.example.ui.theme.Slate800
 import com.example.ui.theme.Slate900
 import com.example.ui.theme.Slate950
 import kotlinx.coroutines.delay
+import java.util.Locale
 
 private data class WhiteboardStroke(
     val points: List<Offset>,
     val color: Color
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LiveClassroomScreen(
     classroom: Classroom,
@@ -137,6 +160,17 @@ fun LiveClassroomScreen(
     onCreatePoll: (question: String, options: List<String>) -> Unit,
     onVotePoll: (poll: LivePoll, optionIndex: Int) -> Unit,
     onClosePoll: (pollId: String) -> Unit,
+    onToggleClassLocked: (Boolean) -> Unit,
+    onToggleWhiteboardLocked: (Boolean) -> Unit,
+    onToggleStudentScreenShareAllowed: (Boolean) -> Unit,
+    onToggleMuteStudentChat: (Boolean) -> Unit,
+    onSpotlightParticipant: (String) -> Unit,
+    onCallOnStudent: (String) -> Unit,
+    onLowerAllHands: () -> Unit,
+    onStartLessonTimer: (Int) -> Unit,
+    onStartScreenShare: (mode: String, title: String, body: String) -> Unit,
+    onStopScreenShare: () -> Unit,
+    onFeedback: (String) -> Unit,
     onEndSessionForAll: () -> Unit,
     onLeaveRoom: () -> Unit
 ) {
@@ -153,11 +187,38 @@ fun LiveClassroomScreen(
     var activeReaction by remember { mutableStateOf("") }
     var showWhiteboard by remember { mutableStateOf(false) }
     var showCreatePollDialog by remember { mutableStateOf(false) }
+    var showShareScreenDialog by remember { mutableStateOf(false) }
+    var showClassControlsDialog by remember { mutableStateOf(false) }
     var showPollsSheet by remember { mutableStateOf(true) }
 
     val strokes = remember { mutableStateListOf<WhiteboardStroke>() }
     var activePoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var brushColor by remember { mutableStateOf(EmeraldLight) }
+
+    val isDeviceCaptureActive by ScreenShareHolder.isDeviceCaptureActive.collectAsStateWithLifecycle()
+    val latestScreenBitmap by ScreenShareHolder.latestFrame.collectAsStateWithLifecycle()
+
+    val mediaProjectionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            ScreenShareService.start(context, result.resultCode, result.data!!)
+            onStartScreenShare(
+                "DEVICE_SCREEN",
+                "${profile.name}'s Device Screen",
+                "Live mobile screen broadcast active."
+            )
+        } else {
+            onFeedback("Screen capture was cancelled.")
+        }
+    }
+
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        val mgr = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -176,6 +237,17 @@ fun LiveClassroomScreen(
         }
     }
 
+    // Countdown tick for Lesson Focus Timer
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(classroom.lessonTimerEndMs) {
+        while (classroom.lessonTimerEndMs > System.currentTimeMillis()) {
+            nowMs = System.currentTimeMillis()
+            delay(1000L)
+        }
+        nowMs = System.currentTimeMillis()
+    }
+    val remainingTimerSec = ((classroom.lessonTimerEndMs - nowMs) / 1000L).coerceAtLeast(0L)
+
     // Real microphone RMS amplitude metering when mic is unmuted
     var micLevel by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(micMuted, hasAudioPerm) {
@@ -185,11 +257,16 @@ fun LiveClassroomScreen(
     }
     val isSpeakingNow = !micMuted && micLevel > 0.14f
 
-    // Respect remote staff mute on our participant record
+    // Respect remote staff mute/lower hand on our participant record
     val myRemoteRecord = participants.firstOrNull { it.uid == profile.uid }
     LaunchedEffect(myRemoteRecord?.micMuted, myRemoteRecord?.handRaised) {
-        if (myRemoteRecord != null && myRemoteRecord.micMuted && !micMuted && !isStaff) {
-            micMuted = true
+        if (myRemoteRecord != null) {
+            if (myRemoteRecord.micMuted && !micMuted && !isStaff) {
+                micMuted = true
+            }
+            if (!myRemoteRecord.handRaised && handRaised) {
+                handRaised = false
+            }
         }
     }
 
@@ -198,7 +275,6 @@ fun LiveClassroomScreen(
         onSyncPresence(cameraEnabled, micMuted, handRaised, isSpeakingNow, activeReaction)
     }
 
-    // Auto-clear reaction after 4 seconds
     LaunchedEffect(activeReaction) {
         if (activeReaction.isNotBlank()) {
             delay(4000L)
@@ -206,9 +282,12 @@ fun LiveClassroomScreen(
         }
     }
 
-    BackHandler {
+    val exitRoomCleanly: () -> Unit = {
+        if (isDeviceCaptureActive) ScreenShareService.stop(context)
         onLeaveRoom()
     }
+
+    BackHandler(onBack = exitRoomCleanly)
 
     val animatedRingScale by animateFloatAsState(
         targetValue = if (!micMuted) (1f + micLevel * 0.25f) else 1f,
@@ -216,6 +295,22 @@ fun LiveClassroomScreen(
     )
 
     val activePoll = polls.firstOrNull { it.active }
+    val raisedHands = participants.filter { it.handRaised }
+    val spotlightedParticipant = participants.firstOrNull { it.uid == classroom.spotlightUid }
+    val canShareScreen = isStaff || classroom.screenShareAllowedForStudents
+    val isMyScreenShare = classroom.screenShareActive && classroom.screenSharePresenterUid == profile.uid
+
+    fun launchDeviceScreenCapture() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            val mgr = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
+        }
+    }
 
     Surface(
         color = Slate950,
@@ -231,12 +326,9 @@ fun LiveClassroomScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(Slate900)
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
-                Surface(
-                    color = RoseDanger,
-                    shape = RoundedCornerShape(50)
-                ) {
+                Surface(color = RoseDanger, shape = RoundedCornerShape(50)) {
                     Text(
                         text = "LIVE",
                         style = MaterialTheme.typography.labelSmall,
@@ -245,47 +337,80 @@ fun LiveClassroomScreen(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = classroom.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = PureWhite,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = classroom.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = PureWhite,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (classroom.classLocked) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                Icons.Rounded.Lock,
+                                contentDescription = "Class Locked",
+                                tint = AmberWarning,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
                     Text(
                         text = "${participants.size} in room • ${if (micMuted) "Mic Muted" else "Voice Live"}",
                         style = MaterialTheme.typography.labelSmall,
                         color = Slate400
                     )
                 }
+                if (remainingTimerSec > 0L) {
+                    Surface(
+                        color = AmberContainer,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.padding(end = 6.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(Icons.Rounded.Timer, contentDescription = null, tint = AmberWarning, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = String.format(Locale.US, "%d:%02d", remainingTimerSec / 60L, remainingTimerSec % 60L),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Slate900
+                            )
+                        }
+                    }
+                }
                 if (isStaff) {
-                    OutlinedButton(
+                    IconButton(
+                        onClick = { showClassControlsDialog = true },
+                        modifier = Modifier.size(48.dp).testTag("live_class_controls_button")
+                    ) {
+                        Icon(
+                            imageVector = if (classroom.classLocked) Icons.Rounded.Lock else Icons.Rounded.Tune,
+                            contentDescription = "Class Controls & Lock",
+                            tint = if (classroom.classLocked) AmberWarning else PureWhite
+                        )
+                    }
+                    IconButton(
                         onClick = onMuteAllStudents,
-                        border = BorderStroke(1.dp, Slate700),
-                        contentPadding = PaddingValues(horizontal = 10.dp),
-                        modifier = Modifier
-                            .height(48.dp)
-                            .testTag("live_mute_all_button")
+                        modifier = Modifier.size(48.dp).testTag("live_mute_all_button")
                     ) {
                         Icon(
                             Icons.AutoMirrored.Rounded.VolumeOff,
                             contentDescription = "Mute all students",
-                            tint = AmberWarning,
-                            modifier = Modifier.size(18.dp)
+                            tint = AmberWarning
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Mute All", color = PureWhite, style = MaterialTheme.typography.labelMedium)
                     }
-                    Spacer(modifier = Modifier.width(6.dp))
                 }
                 IconButton(
-                    onClick = onLeaveRoom,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("close_live_room_button")
+                    onClick = exitRoomCleanly,
+                    modifier = Modifier.size(48.dp).testTag("close_live_room_button")
                 ) {
                     Icon(Icons.Rounded.Close, contentDescription = "Minimize Live Room", tint = PureWhite)
                 }
@@ -299,11 +424,170 @@ fun LiveClassroomScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(14.dp)
             ) {
+                // Teacher Raised-Hand Queue Bar
+                if (isStaff && raisedHands.isNotEmpty()) {
+                    val firstHand = raisedHands.first()
+                    Surface(
+                        color = AmberContainer.copy(alpha = 0.2f),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, AmberWarning),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Rounded.BackHand, contentDescription = null, tint = AmberWarning, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${raisedHands.size} Hand${if (raisedHands.size > 1) "s" else ""} Raised",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AmberWarning
+                                )
+                                Text(
+                                    text = "Next: ${firstHand.name}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Slate200
+                                )
+                            }
+                            Button(
+                                onClick = { onCallOnStudent(firstHand.uid) },
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
+                                modifier = Modifier.height(38.dp).testTag("call_on_student_button")
+                            ) {
+                                Text("Call On", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            TextButton(onClick = onLowerAllHands) {
+                                Text("Lower All", color = Slate200, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
+
+                // Active Shared Screen Stage (Device Screen Capture OR Synced Lesson Slide)
+                if (classroom.screenShareActive) {
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = Slate900),
+                        border = BorderStroke(1.5.dp, EmeraldLight),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.PresentToAll, contentDescription = null, tint = EmeraldLight)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = classroom.screenShareTitle.ifBlank { "Shared Screen" },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = PureWhite
+                                    )
+                                    Text(
+                                        text = "Presenting: ${classroom.screenSharePresenterName}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = EmeraldLight
+                                    )
+                                }
+                                if (isMyScreenShare || isStaff) {
+                                    Button(
+                                        onClick = {
+                                            if (isDeviceCaptureActive) ScreenShareService.stop(context)
+                                            onStopScreenShare()
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = RoseDanger, contentColor = PureWhite),
+                                        contentPadding = PaddingValues(horizontal = 10.dp),
+                                        modifier = Modifier.height(38.dp).testTag("stop_screen_share_button")
+                                    ) {
+                                        Text("Stop Share", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            if (isMyScreenShare && isDeviceCaptureActive && latestScreenBitmap != null) {
+                                Image(
+                                    bitmap = latestScreenBitmap!!.asImageBitmap(),
+                                    contentDescription = "Live shared device screen",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(220.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Slate950)
+                                )
+                            } else {
+                                Surface(
+                                    color = Slate950,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, Slate700),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(16.dp)) {
+                                        Text(
+                                            text = if (classroom.screenShareMode == "DEVICE_SCREEN") {
+                                                "Live Device Screen Presentation Active"
+                                            } else {
+                                                classroom.screenShareTitle
+                                            },
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = EmeraldLight
+                                        )
+                                        if (classroom.screenShareBody.isNotBlank()) {
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            Text(
+                                                text = classroom.screenShareBody,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = Slate200
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Spotlight Banner (if Teacher spotlighted a speaker/reciter)
+                if (spotlightedParticipant != null) {
+                    Surface(
+                        color = EmeraldPrimary.copy(alpha = 0.2f),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, EmeraldLight),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Rounded.Star, contentDescription = null, tint = AmberWarning, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Spotlight: ${spotlightedParticipant.name}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = PureWhite,
+                                modifier = Modifier.weight(1f)
+                            )
+                            RoleBadgeChip(role = spotlightedParticipant.parsedRole)
+                            if (isStaff) {
+                                TextButton(onClick = { onSpotlightParticipant("") }) {
+                                    Text("Unpin", color = Slate200)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Local Video / Voice Stage Card
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(250.dp)
+                        .height(230.dp)
                         .clip(RoundedCornerShape(20.dp))
                         .background(Slate900)
                         .border(
@@ -318,7 +602,6 @@ fun LiveClassroomScreen(
                             modifier = Modifier.fillMaxSize()
                         )
                     } else {
-                        // Voice / Avatar Stage View
                         Column(
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -327,7 +610,7 @@ fun LiveClassroomScreen(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size((76 * animatedRingScale).dp)
+                                    .size((72 * animatedRingScale).dp)
                                     .clip(CircleShape)
                                     .background(
                                         if (!micMuted) EmeraldPrimary.copy(alpha = 0.25f) else Slate800
@@ -364,7 +647,6 @@ fun LiveClassroomScreen(
                         }
                     }
 
-                    // Overlay Badges (Name, Role, Audio Meter, Camera Flip)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -462,6 +744,7 @@ fun LiveClassroomScreen(
                 }
 
                 // Collapsible Lightweight Interactive Whiteboard
+                val canDrawOnWhiteboard = isStaff || !classroom.whiteboardLocked
                 AnimatedVisibility(visible = showWhiteboard) {
                     Card(
                         shape = RoundedCornerShape(16.dp),
@@ -473,35 +756,57 @@ fun LiveClassroomScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.Draw, contentDescription = null, tint = EmeraldLight)
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Classroom Whiteboard",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = PureWhite,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                listOf(EmeraldLight, AmberWarning, PureWhite).forEach { c ->
-                                    Surface(
-                                        onClick = { brushColor = c },
-                                        color = c,
-                                        shape = CircleShape,
-                                        border = BorderStroke(
-                                            width = if (brushColor == c) 2.5.dp else 1.dp,
-                                            color = if (brushColor == c) Slate200 else Slate700
-                                        ),
-                                        modifier = Modifier
-                                            .padding(horizontal = 3.dp)
-                                            .size(26.dp)
-                                    ) {}
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Classroom Whiteboard",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = PureWhite
+                                    )
+                                    if (classroom.whiteboardLocked) {
+                                        Text(
+                                            text = if (isStaff) "Locked for students" else "View only (Locked by teacher)",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = AmberWarning
+                                        )
+                                    }
                                 }
-                                IconButton(
-                                    onClick = {
-                                        strokes.clear()
-                                        activePoints = emptyList()
-                                    },
-                                    modifier = Modifier.size(48.dp)
-                                ) {
-                                    Icon(Icons.Rounded.DeleteSweep, contentDescription = "Clear whiteboard", tint = Slate400)
+                                if (isStaff) {
+                                    IconButton(
+                                        onClick = { onToggleWhiteboardLocked(!classroom.whiteboardLocked) },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(
+                                            if (classroom.whiteboardLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                                            contentDescription = "Lock or unlock whiteboard",
+                                            tint = if (classroom.whiteboardLocked) AmberWarning else Slate400
+                                        )
+                                    }
+                                }
+                                if (canDrawOnWhiteboard) {
+                                    listOf(EmeraldLight, AmberWarning, PureWhite).forEach { c ->
+                                        Surface(
+                                            onClick = { brushColor = c },
+                                            color = c,
+                                            shape = CircleShape,
+                                            border = BorderStroke(
+                                                width = if (brushColor == c) 2.5.dp else 1.dp,
+                                                color = if (brushColor == c) Slate200 else Slate700
+                                            ),
+                                            modifier = Modifier
+                                                .padding(horizontal = 3.dp)
+                                                .size(26.dp)
+                                        ) {}
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            strokes.clear()
+                                            activePoints = emptyList()
+                                        },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.DeleteSweep, contentDescription = "Clear whiteboard", tint = Slate400)
+                                    }
                                 }
                             }
                             Spacer(modifier = Modifier.height(6.dp))
@@ -511,7 +816,8 @@ fun LiveClassroomScreen(
                                     .height(170.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(Slate950)
-                                    .pointerInput(brushColor) {
+                                    .pointerInput(brushColor, canDrawOnWhiteboard) {
+                                        if (!canDrawOnWhiteboard) return@pointerInput
                                         detectDragGestures(
                                             onDragStart = { offset -> activePoints = listOf(offset) },
                                             onDrag = { change, _ ->
@@ -549,7 +855,7 @@ fun LiveClassroomScreen(
                     }
                 }
 
-                // Live Quick Poll Card (or Staff Create Poll Prompt)
+                // Live Quick Poll Card
                 if (showPollsSheet && (activePoll != null || isStaff)) {
                     LivePollSection(
                         activePoll = activePoll,
@@ -584,8 +890,12 @@ fun LiveClassroomScreen(
                                 participant = participant,
                                 isStaffViewer = isStaff,
                                 isSelf = participant.uid == profile.uid,
+                                isSpotlighted = classroom.spotlightUid == participant.uid,
                                 onToggleMute = {
                                     onMuteParticipant(participant.uid, !participant.micMuted, participant.handRaised)
+                                },
+                                onToggleSpotlight = {
+                                    onSpotlightParticipant(participant.uid)
                                 }
                             )
                         }
@@ -604,7 +914,7 @@ fun LiveClassroomScreen(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 10.dp)
+                        .padding(horizontal = 6.dp, vertical = 10.dp)
                 ) {
                     // Mic Toggle
                     FilledIconButton(
@@ -648,6 +958,30 @@ fun LiveClassroomScreen(
                         )
                     }
 
+                    // Share Screen Toggle
+                    FilledIconButton(
+                        onClick = {
+                            if (isMyScreenShare) {
+                                if (isDeviceCaptureActive) ScreenShareService.stop(context)
+                                onStopScreenShare()
+                            } else if (!canShareScreen) {
+                                onFeedback("Only the teacher can share screen right now.")
+                            } else {
+                                showShareScreenDialog = true
+                            }
+                        },
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = if (isMyScreenShare) EmeraldPrimary else Slate800,
+                            contentColor = if (canShareScreen || isMyScreenShare) PureWhite else Slate400
+                        ),
+                        modifier = Modifier.size(48.dp).testTag("live_share_screen_button")
+                    ) {
+                        Icon(
+                            if (isMyScreenShare) Icons.AutoMirrored.Rounded.StopScreenShare else Icons.AutoMirrored.Rounded.ScreenShare,
+                            contentDescription = if (isMyScreenShare) "Stop sharing screen" else "Share screen"
+                        )
+                    }
+
                     // Raise Hand
                     FilledIconButton(
                         onClick = { handRaised = !handRaised },
@@ -687,6 +1021,7 @@ fun LiveClassroomScreen(
                     // Leave or End Class
                     FilledIconButton(
                         onClick = {
+                            if (isDeviceCaptureActive) ScreenShareService.stop(context)
                             if (isStaff) onEndSessionForAll() else onLeaveRoom()
                         },
                         colors = IconButtonDefaults.filledIconButtonColors(
@@ -712,6 +1047,33 @@ fun LiveClassroomScreen(
                 onCreatePoll(q, opts)
                 showCreatePollDialog = false
             }
+        )
+    }
+
+    if (showShareScreenDialog) {
+        ShareScreenChooserDialog(
+            classroomTitle = classroom.title,
+            onDismiss = { showShareScreenDialog = false },
+            onShareDeviceScreen = {
+                showShareScreenDialog = false
+                launchDeviceScreenCapture()
+            },
+            onShareLessonSlide = { title, body ->
+                showShareScreenDialog = false
+                onStartScreenShare("LESSON_SLIDE", title, body)
+            }
+        )
+    }
+
+    if (showClassControlsDialog) {
+        ClassControlsDialog(
+            classroom = classroom,
+            onDismiss = { showClassControlsDialog = false },
+            onToggleClassLocked = onToggleClassLocked,
+            onToggleMuteStudentChat = onToggleMuteStudentChat,
+            onToggleWhiteboardLocked = onToggleWhiteboardLocked,
+            onToggleStudentScreenShare = onToggleStudentScreenShareAllowed,
+            onStartLessonTimer = onStartLessonTimer
         )
     }
 }
@@ -768,20 +1130,23 @@ private fun ParticipantStageTile(
     participant: LiveParticipant,
     isStaffViewer: Boolean,
     isSelf: Boolean,
-    onToggleMute: () -> Unit
+    isSpotlighted: Boolean,
+    onToggleMute: () -> Unit,
+    onToggleSpotlight: () -> Unit
 ) {
     Card(
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = Slate900),
         border = BorderStroke(
-            width = if (participant.speaking || participant.handRaised) 1.5.dp else 1.dp,
+            width = if (isSpotlighted || participant.speaking || participant.handRaised) 1.5.dp else 1.dp,
             color = when {
+                isSpotlighted -> AmberWarning
                 participant.handRaised -> AmberWarning
                 participant.speaking -> EmeraldLight
                 else -> Slate700
             }
         ),
-        modifier = Modifier.width(156.dp)
+        modifier = Modifier.width(164.dp)
     ) {
         Column(modifier = Modifier.padding(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -799,6 +1164,15 @@ private fun ParticipantStageTile(
                     )
                 }
                 Spacer(modifier = Modifier.weight(1f))
+                if (isSpotlighted) {
+                    Icon(
+                        Icons.Rounded.Star,
+                        contentDescription = "Spotlighted",
+                        tint = AmberWarning,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
                 if (participant.reaction.isNotBlank()) {
                     Text(participant.reaction)
                     Spacer(modifier = Modifier.width(4.dp))
@@ -831,22 +1205,199 @@ private fun ParticipantStageTile(
                     modifier = Modifier.size(15.dp)
                 )
             }
-            if (isStaffViewer && !isSelf && !participant.parsedRole.isStaff) {
+            if (isStaffViewer) {
                 Spacer(modifier = Modifier.height(6.dp))
-                OutlinedButton(
-                    onClick = onToggleMute,
-                    border = BorderStroke(1.dp, Slate700),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                    modifier = Modifier.fillMaxWidth().height(34.dp)
-                ) {
-                    Text(
-                        text = if (participant.micMuted) "Allow Mic" else "Mute",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = PureWhite
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(
+                        onClick = onToggleSpotlight,
+                        border = BorderStroke(1.dp, if (isSpotlighted) AmberWarning else Slate700),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                        modifier = Modifier.weight(1f).height(34.dp)
+                    ) {
+                        Text(
+                            text = if (isSpotlighted) "Unpin" else "Spotlight",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isSpotlighted) AmberWarning else PureWhite
+                        )
+                    }
+                    if (!isSelf && !participant.parsedRole.isStaff) {
+                        OutlinedButton(
+                            onClick = onToggleMute,
+                            border = BorderStroke(1.dp, Slate700),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.weight(1f).height(34.dp)
+                        ) {
+                            Text(
+                                text = if (participant.micMuted) "Unmute" else "Mute",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = PureWhite
+                            )
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ShareScreenChooserDialog(
+    classroomTitle: String,
+    onDismiss: () -> Unit,
+    onShareDeviceScreen: () -> Unit,
+    onShareLessonSlide: (title: String, body: String) -> Unit
+) {
+    var slideTitle by remember { mutableStateOf("$classroomTitle — Today's Focus") }
+    var slideBody by remember {
+        mutableStateOf("Surah Al-Mulk (Verses 1–5)\n• Practice Madd Munfasil (4–5 counts)\n• Observe Qalqalah on ending consonants")
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Share Screen to Class") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = onShareDeviceScreen,
+                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("start_device_screen_share_button")
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.ScreenShare, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Share Full Device Screen", fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    text = "Or present a synced lesson slide directly:",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Slate700
+                )
+                OutlinedTextField(
+                    value = slideTitle,
+                    onValueChange = { slideTitle = it },
+                    label = { Text("Slide / Board Title") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = slideBody,
+                    onValueChange = { slideBody = it },
+                    label = { Text("Lesson Notes / Verses") },
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onShareLessonSlide(slideTitle, slideBody) },
+                enabled = slideTitle.isNotBlank(),
+                modifier = Modifier.testTag("start_lesson_slide_share_button")
+            ) {
+                Text("Present Slide")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ClassControlsDialog(
+    classroom: Classroom,
+    onDismiss: () -> Unit,
+    onToggleClassLocked: (Boolean) -> Unit,
+    onToggleMuteStudentChat: (Boolean) -> Unit,
+    onToggleWhiteboardLocked: (Boolean) -> Unit,
+    onToggleStudentScreenShare: (Boolean) -> Unit,
+    onStartLessonTimer: (Int) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Classroom Controls") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ControlToggleRow(
+                    title = "Lock Class",
+                    subtitle = "Block new students from entering live room",
+                    checked = classroom.classLocked,
+                    testTag = "control_lock_class_switch",
+                    onCheckedChange = onToggleClassLocked
+                )
+                ControlToggleRow(
+                    title = "Mute Student Chat",
+                    subtitle = "Only teachers & admins can post in chat",
+                    checked = classroom.muteStudentChat,
+                    testTag = "control_mute_chat_switch",
+                    onCheckedChange = onToggleMuteStudentChat
+                )
+                ControlToggleRow(
+                    title = "Lock Whiteboard",
+                    subtitle = "Make whiteboard view-only for students",
+                    checked = classroom.whiteboardLocked,
+                    testTag = "control_lock_whiteboard_switch",
+                    onCheckedChange = onToggleWhiteboardLocked
+                )
+                ControlToggleRow(
+                    title = "Student Screen Share",
+                    subtitle = "Allow enrolled students to present slides/screen",
+                    checked = classroom.screenShareAllowedForStudents,
+                    testTag = "control_student_screenshare_switch",
+                    onCheckedChange = onToggleStudentScreenShare
+                )
+                Text(
+                    text = "Lesson Focus Timer",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(5, 10, 15).forEach { mins ->
+                        FilterChip(
+                            selected = false,
+                            onClick = { onStartLessonTimer(mins) },
+                            label = { Text("${mins}m") }
+                        )
+                    }
+                    if (classroom.lessonTimerEndMs > System.currentTimeMillis()) {
+                        FilterChip(
+                            selected = true,
+                            onClick = { onStartLessonTimer(0) },
+                            label = { Text("Clear Timer") }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) { Text("Done") }
+        }
+    )
+}
+
+@Composable
+private fun ControlToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    testTag: String,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Slate700)
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(testTag)
+        )
     }
 }
 

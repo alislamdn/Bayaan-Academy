@@ -121,7 +121,18 @@ service cloud.firestore {
              (!('pinnedAnnouncementId' in data) || isStringBounded(data.pinnedAnnouncementId, 0, 128)) &&
              (!('pinnedAnnouncementText' in data) || isStringBounded(data.pinnedAnnouncementText, 0, 500)) &&
              (!('liveSessionActive' in data) || data.liveSessionActive is bool) &&
-             (!('liveHostName' in data) || isStringBounded(data.liveHostName, 0, 80));
+             (!('liveHostName' in data) || isStringBounded(data.liveHostName, 0, 80)) &&
+             (!('classLocked' in data) || data.classLocked is bool) &&
+             (!('whiteboardLocked' in data) || data.whiteboardLocked is bool) &&
+             (!('screenShareAllowedForStudents' in data) || data.screenShareAllowedForStudents is bool) &&
+             (!('spotlightUid' in data) || isStringBounded(data.spotlightUid, 0, 128)) &&
+             (!('screenShareActive' in data) || data.screenShareActive is bool) &&
+             (!('screenSharePresenterUid' in data) || isStringBounded(data.screenSharePresenterUid, 0, 128)) &&
+             (!('screenSharePresenterName' in data) || isStringBounded(data.screenSharePresenterName, 0, 80)) &&
+             (!('screenShareMode' in data) || isStringBounded(data.screenShareMode, 0, 32)) &&
+             (!('screenShareTitle' in data) || isStringBounded(data.screenShareTitle, 0, 120)) &&
+             (!('screenShareBody' in data) || isStringBounded(data.screenShareBody, 0, 1000)) &&
+             (!('lessonTimerEndMs' in data) || (data.lessonTimerEndMs is int && data.lessonTimerEndMs >= 0));
     }
 
     function isValidMessage(data) {
@@ -158,6 +169,18 @@ service cloud.firestore {
              isBoundedList(data.votedUids, 300) &&
              data.active is bool &&
              isStringBounded(data.authorId, 1, 128) &&
+             isStringBounded(data.classOwnerId, 1, 128) &&
+             isBoundedList(data.memberUids, 200) &&
+             isBoundedList(data.enrolledEmails, 100);
+    }
+
+    function isValidAttendance(data) {
+      return isStringBounded(data.studentEmail, 3, 150) &&
+             isStringBounded(data.studentName, 1, 80) &&
+             isStringBounded(data.studentUid, 0, 128) &&
+             isStringBounded(data.dateLabel, 1, 40) &&
+             data.status in ['PRESENT', 'LATE', 'EXCUSED', 'ABSENT'] &&
+             isStringBounded(data.markedByUid, 1, 128) &&
              isStringBounded(data.classOwnerId, 1, 128) &&
              isBoundedList(data.memberUids, 200) &&
              isBoundedList(data.enrolledEmails, 100);
@@ -287,6 +310,10 @@ service cloud.firestore {
                          'muteStudentChat', 'proctorModeActive', 'dailyProgressEnabled',
                          'pinnedAnnouncementId', 'pinnedAnnouncementText',
                          'liveSessionActive', 'liveHostName',
+                         'classLocked', 'whiteboardLocked', 'screenShareAllowedForStudents',
+                         'spotlightUid', 'screenShareActive', 'screenSharePresenterUid',
+                         'screenSharePresenterName', 'screenShareMode', 'screenShareTitle',
+                         'screenShareBody', 'lessonTimerEndMs',
                          'createdAt', 'updatedAt'
                        ]) &&
                        isValidClassroom(incoming()) &&
@@ -305,13 +332,29 @@ service cloud.firestore {
                              'title', 'description', 'staffUids', 'studentUids', 'enrolledEmails',
                              'approvedParentUids', 'muteStudentChat', 'proctorModeActive',
                              'dailyProgressEnabled', 'pinnedAnnouncementId', 'pinnedAnnouncementText',
-                             'liveSessionActive', 'liveHostName', 'updatedAt'
+                             'liveSessionActive', 'liveHostName',
+                             'classLocked', 'whiteboardLocked', 'screenShareAllowedForStudents',
+                             'spotlightUid', 'screenShareActive', 'screenSharePresenterUid',
+                             'screenSharePresenterName', 'screenShareMode', 'screenShareTitle',
+                             'screenShareBody', 'lessonTimerEndMs', 'updatedAt'
                            ])
                          ) ||
                          (
-                           isEnrolledByEmail(existing()) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'screenShareActive', 'screenSharePresenterUid',
+                             'screenSharePresenterName', 'screenShareMode', 'screenShareTitle',
+                             'screenShareBody', 'updatedAt'
+                           ]) &&
+                           ('screenShareAllowedForStudents' in existing()) &&
+                           existing().screenShareAllowedForStudents == true &&
+                           (!('screenShareActive' in existing()) || existing().screenShareActive == false || existing().screenSharePresenterUid == request.auth.uid) &&
+                           (incoming().screenShareActive == false || incoming().screenSharePresenterUid == request.auth.uid) &&
+                           isClassMember(existing())
+                         ) ||
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['studentUids', 'updatedAt']) &&
                            (request.auth.uid in incoming().studentUids) &&
-                           incoming().diff(existing()).affectedKeys().hasOnly(['studentUids', 'updatedAt'])
+                           isEnrolledByEmail(existing())
                          )
                        );
 
@@ -590,7 +633,8 @@ service cloud.firestore {
                          isValidLiveParticipant(incoming()) &&
                          hasValidTimestampsOnCreate(incoming()) &&
                          parentClassExists(classId) &&
-                         isClassMember(parentClassData(classId));
+                         isClassMember(parentClassData(classId)) &&
+                         (!('classLocked' in parentClassData(classId)) || parentClassData(classId).classLocked == false || isClassStaff(parentClassData(classId)));
 
         allow update: if isSignedIn() &&
                          isValidId(classId) &&
@@ -677,6 +721,69 @@ service cloud.firestore {
         allow delete: if isSignedIn() &&
                          isValidId(classId) &&
                          isValidId(pollId) &&
+                         parentClassExists(classId) &&
+                         isClassStaff(parentClassData(classId));
+      }
+
+      // --- 2h. DAILY ATTENDANCE CHECK-INS ---
+      match /attendance/{recordId} {
+        allow get: if isSignedIn() && isValidId(classId) && isValidId(recordId) && isDenormalizedSubdocMember(existing());
+        allow list: if isSignedIn() && isDenormalizedSubdocMember(existing());
+
+        allow create: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(recordId) &&
+                         incoming().keys().hasAll([
+                           'studentEmail', 'studentName', 'studentUid', 'dateLabel', 'status',
+                           'markedByUid', 'classOwnerId', 'memberUids', 'enrolledEmails',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'studentEmail', 'studentName', 'studentUid', 'dateLabel', 'status',
+                           'markedByUid', 'classOwnerId', 'memberUids', 'enrolledEmails',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidAttendance(incoming()) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         parentClassExists(classId) &&
+                         (
+                           isClassStaff(parentClassData(classId)) ||
+                           (
+                             isClassMember(parentClassData(classId)) &&
+                             incoming().studentUid == request.auth.uid &&
+                             incoming().markedByUid == request.auth.uid &&
+                             incoming().status == 'PRESENT'
+                           )
+                         );
+
+        allow update: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(recordId) &&
+                         isValidAttendance(incoming()) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().studentEmail == existing().studentEmail &&
+                         incoming().dateLabel == existing().dateLabel &&
+                         parentClassExists(classId) &&
+                         (
+                           (
+                             isClassStaff(parentClassData(classId)) &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'studentName', 'studentUid', 'status', 'markedByUid',
+                               'memberUids', 'enrolledEmails', 'updatedAt'
+                             ])
+                           ) ||
+                           (
+                             isClassMember(parentClassData(classId)) &&
+                             existing().studentUid == request.auth.uid &&
+                             incoming().markedByUid == request.auth.uid &&
+                             incoming().status == 'PRESENT' &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'markedByUid', 'updatedAt'])
+                           )
+                         );
+
+        allow delete: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(recordId) &&
                          parentClassExists(classId) &&
                          isClassStaff(parentClassData(classId));
       }

@@ -1,6 +1,8 @@
 package com.example.data.repository
 
 import com.example.data.model.AssessmentQuiz
+import com.example.data.model.AttendanceRecord
+import com.example.data.model.AttendanceStatus
 import com.example.data.model.ChannelType
 import com.example.data.model.ChatMessage
 import com.example.data.model.Classroom
@@ -181,4 +183,39 @@ interface AcademyRepository {
     ): Result<Unit>
 
     suspend fun closePoll(classId: String, pollId: String): Result<Unit>
+
+    suspend fun toggleClassLocked(classId: String, locked: Boolean): Result<Unit>
+
+    suspend fun toggleWhiteboardLocked(classId: String, locked: Boolean): Result<Unit>
+
+    suspend fun toggleStudentScreenShareAllowed(classId: String, allowed: Boolean): Result<Unit>
+
+    suspend fun setSpotlightParticipant(classId: String, uid: String): Result<Unit>
+
+    suspend fun setLessonTimer(classId: String, endTimeMs: Long): Result<Unit>
+
+    suspend fun setScreenShareState(
+        classroom: Classroom,
+        active: Boolean,
+        presenterUid: String,
+        presenterName: String,
+        mode: String,
+        title: String,
+        body: String
+    ): Result<Unit>
+
+    suspend fun lowerAllHands(classroom: Classroom): Result<Unit>
+
+    fun observeAttendance(classId: String, uid: String, email: String): Flow<List<AttendanceRecord>>
+
+    suspend fun markAttendance(
+        classroom: Classroom,
+        studentEmail: String,
+        studentName: String,
+        studentUid: String,
+        status: AttendanceStatus,
+        markedByUid: String
+    ): Result<Unit>
+
+    suspend fun markAllEnrolledPresent(classroom: Classroom, markedByUid: String): Result<Unit>
 }

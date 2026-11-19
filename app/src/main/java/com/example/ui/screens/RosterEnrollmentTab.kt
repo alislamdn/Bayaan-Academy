@@ -46,6 +46,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material3.FilterChip
+import com.example.data.model.AttendanceRecord
+import com.example.data.model.AttendanceStatus
 import com.example.data.model.Classroom
 import com.example.data.model.LinkRequestStatus
 import com.example.data.model.ParentLinkRequest
@@ -62,15 +69,23 @@ import com.example.ui.theme.PureWhite
 import com.example.ui.theme.RoseContainer
 import com.example.ui.theme.RoseDanger
 import com.example.ui.theme.Slate600
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RosterEnrollmentTab(
     classroom: Classroom,
     profile: UserProfile,
     parentRequestsState: UiState<List<ParentLinkRequest>>,
+    attendanceState: UiState<List<AttendanceRecord>>,
     onEnrollStudentEmail: (String) -> Unit,
     onSubmitParentLinkRequest: (studentIdentifier: String, classCode: String) -> Unit,
     onResolveParentLink: (ParentLinkRequest, Boolean) -> Unit,
+    onSelfCheckInPresent: () -> Unit,
+    onMarkAttendance: (studentEmail: String, studentName: String, studentUid: String, status: AttendanceStatus) -> Unit,
+    onMarkAllPresent: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isStaff = profile.parsedRole.isStaff
@@ -111,6 +126,149 @@ fun RosterEnrollmentTab(
                         modifier = Modifier.size(48.dp)
                     ) {
                         Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy Class Code", tint = EmeraldDeep)
+                    }
+                }
+            }
+        }
+
+        // Today's Attendance Check-In & Roll
+        item {
+            val todayLabel = remember { SimpleDateFormat("MMM dd, yyyy", Locale.US).format(Date()) }
+            val records = (attendanceState as? UiState.Success)?.data.orEmpty()
+            val todayRecords = records.filter { it.dateLabel == todayLabel }
+            val presentCount = todayRecords.count { it.parsedStatus == AttendanceStatus.PRESENT }
+            val lateCount = todayRecords.count { it.parsedStatus == AttendanceStatus.LATE }
+
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.EventAvailable, contentDescription = null, tint = EmeraldPrimary)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Today's Attendance",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "$todayLabel • $presentCount Present, $lateCount Late of ${classroom.enrolledEmails.size} enrolled",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Slate600
+                            )
+                        }
+                        if (isStaff && classroom.enrolledEmails.isNotEmpty()) {
+                            OutlinedButton(
+                                onClick = onMarkAllPresent,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.height(48.dp).testTag("mark_all_present_button")
+                            ) {
+                                Text("All Present", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+
+                    if (profile.parsedRole == UserRole.STUDENT) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        val myRecord = todayRecords.firstOrNull {
+                            it.studentUid == profile.uid || it.studentEmail.equals(profile.email, ignoreCase = true)
+                        }
+                        if (myRecord != null) {
+                            Surface(
+                                color = EmeraldContainer,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = EmeraldDeep)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Checked In Today: ${myRecord.parsedStatus.label}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = EmeraldDeep
+                                    )
+                                }
+                            }
+                        } else {
+                            Button(
+                                onClick = onSelfCheckInPresent,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("student_checkin_button")
+                            ) {
+                                Icon(Icons.Rounded.CheckCircle, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Check In Present", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    if (isStaff && classroom.enrolledEmails.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        classroom.enrolledEmails.forEach { email ->
+                            val existing = todayRecords.firstOrNull {
+                                it.studentEmail.equals(email, ignoreCase = true)
+                            }
+                            val displayName = existing?.studentName?.ifBlank { null }
+                                ?: email.substringBefore("@").replaceFirstChar { it.uppercase() }
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp)
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = displayName,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = existing?.parsedStatus?.label ?: "Unmarked",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = when (existing?.parsedStatus) {
+                                                AttendanceStatus.PRESENT -> EmeraldDeep
+                                                AttendanceStatus.LATE -> AmberWarning
+                                                AttendanceStatus.ABSENT -> RoseDanger
+                                                else -> Slate600
+                                            }
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        AttendanceStatus.entries.forEach { status ->
+                                            FilterChip(
+                                                selected = existing?.parsedStatus == status,
+                                                onClick = {
+                                                    onMarkAttendance(
+                                                        email,
+                                                        displayName,
+                                                        existing?.studentUid.orEmpty(),
+                                                        status
+                                                    )
+                                                },
+                                                label = { Text(status.label) }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

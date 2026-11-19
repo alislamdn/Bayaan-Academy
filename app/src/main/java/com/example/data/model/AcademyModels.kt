@@ -66,6 +66,18 @@ enum class LinkRequestStatus(val label: String) {
     }
 }
 
+enum class AttendanceStatus(val label: String) {
+    PRESENT("Present"),
+    LATE("Late"),
+    EXCUSED("Excused"),
+    ABSENT("Absent");
+
+    companion object {
+        fun fromRaw(raw: String?): AttendanceStatus =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: PRESENT
+    }
+}
+
 @Keep
 @IgnoreExtraProperties
 data class UserProfile(
@@ -102,6 +114,17 @@ data class Classroom(
     val pinnedAnnouncementText: String = "",
     val liveSessionActive: Boolean = false,
     val liveHostName: String = "",
+    val classLocked: Boolean = false,
+    val whiteboardLocked: Boolean = false,
+    val screenShareAllowedForStudents: Boolean = false,
+    val spotlightUid: String = "",
+    val screenShareActive: Boolean = false,
+    val screenSharePresenterUid: String = "",
+    val screenSharePresenterName: String = "",
+    val screenShareMode: String = "",
+    val screenShareTitle: String = "",
+    val screenShareBody: String = "",
+    val lessonTimerEndMs: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -278,6 +301,25 @@ data class ParentLinkRequest(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     val parsedStatus: LinkRequestStatus get() = LinkRequestStatus.fromRaw(status)
+}
+
+@Keep
+@IgnoreExtraProperties
+data class AttendanceRecord(
+    @DocumentId val id: String = "",
+    val studentEmail: String = "",
+    val studentName: String = "",
+    val studentUid: String = "",
+    val dateLabel: String = "",
+    val status: String = AttendanceStatus.PRESENT.name,
+    val markedByUid: String = "",
+    val classOwnerId: String = "",
+    val memberUids: List<String> = emptyList(),
+    val enrolledEmails: List<String> = emptyList(),
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val parsedStatus: AttendanceStatus get() = AttendanceStatus.fromRaw(status)
 }
 
 sealed interface UiState<out T> {

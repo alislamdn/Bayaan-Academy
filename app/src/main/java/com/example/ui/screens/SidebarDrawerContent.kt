@@ -18,11 +18,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Campaign
-import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -52,6 +54,7 @@ import com.example.data.model.Classroom
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
 import com.example.ui.components.RoleBadgeChip
+import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.EmeraldContainer
 import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.EmeraldPrimary
@@ -175,17 +178,33 @@ fun SidebarDrawerContent(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
+                            if (classroom.liveSessionActive) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Videocam,
+                                    contentDescription = "Live Class Active",
+                                    tint = EmeraldPrimary,
+                                    modifier = Modifier.padding(start = 4.dp).size(16.dp)
+                                )
+                            }
+                            if (classroom.classLocked) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Lock,
+                                    contentDescription = "Class Locked",
+                                    tint = AmberWarning,
+                                    modifier = Modifier.padding(start = 4.dp).size(15.dp)
+                                )
+                            }
                             if (classroom.proctorModeActive) {
                                 Icon(
                                     imageVector = Icons.Rounded.Shield,
                                     contentDescription = "Proctor Mode Active",
                                     tint = EmeraldPrimary,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.padding(start = 4.dp).size(16.dp)
                                 )
                             }
                         }
                     },
-                    icon = { Icon(Icons.Rounded.MenuBook, contentDescription = null) },
+                    icon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null) },
                     selected = classroom.id == selectedClassId,
                     onClick = { onSelectClass(classroom.id) },
                     colors = NavigationDrawerItemDefaults.colors(

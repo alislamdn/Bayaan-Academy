@@ -1,6 +1,8 @@
 package com.example.data.repository
 
 import com.example.data.model.AssessmentQuiz
+import com.example.data.model.AttendanceRecord
+import com.example.data.model.AttendanceStatus
 import com.example.data.model.ChannelType
 import com.example.data.model.ChatMessage
 import com.example.data.model.Classroom
@@ -558,6 +560,49 @@ object DemoAcademyStore {
             )
         )
     )
+
+    val attendanceByClass = MutableStateFlow(
+        mapOf(
+            "quran_tajweed" to listOf(
+                AttendanceRecord(
+                    id = "att_amina_today",
+                    studentEmail = DEMO_STUDENT_EMAIL,
+                    studentName = "Amina Hassan",
+                    studentUid = STUDENT_UID,
+                    dateLabel = "Today",
+                    status = AttendanceStatus.PRESENT.name,
+                    markedByUid = STUDENT_UID,
+                    classOwnerId = TEACHER_UID,
+                    createdAt = tsOffset(14),
+                    updatedAt = tsOffset(14)
+                ),
+                AttendanceRecord(
+                    id = "att_zayd_today",
+                    studentEmail = "zayd@bayaan.edu",
+                    studentName = "Zayd Omar",
+                    studentUid = "demo_zayd_uid",
+                    dateLabel = "Today",
+                    status = AttendanceStatus.PRESENT.name,
+                    markedByUid = TEACHER_UID,
+                    classOwnerId = TEACHER_UID,
+                    createdAt = tsOffset(12),
+                    updatedAt = tsOffset(12)
+                ),
+                AttendanceRecord(
+                    id = "att_bilal_today",
+                    studentEmail = "bilal.new@bayaan.edu",
+                    studentName = "Bilal Siddiqui",
+                    studentUid = "demo_bilal_uid",
+                    dateLabel = "Today",
+                    status = AttendanceStatus.LATE.name,
+                    markedByUid = TEACHER_UID,
+                    classOwnerId = TEACHER_UID,
+                    createdAt = tsOffset(8),
+                    updatedAt = tsOffset(8)
+                )
+            )
+        )
+    )
 }
 
 class DemoAcademyRepository : AcademyRepository {
@@ -1109,6 +1154,130 @@ class DemoAcademyRepository : AcademyRepository {
                 if (p.id == pollId) p.copy(active = false, updatedAt = Timestamp.now()) else p
             }
             map + (classId to updated)
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun toggleClassLocked(classId: String, locked: Boolean): Result<Unit> {
+        DemoAcademyStore.classrooms.update { list ->
+            list.map { if (it.id == classId) it.copy(classLocked = locked, updatedAt = Timestamp.now()) else it }
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun toggleWhiteboardLocked(classId: String, locked: Boolean): Result<Unit> {
+        DemoAcademyStore.classrooms.update { list ->
+            list.map { if (it.id == classId) it.copy(whiteboardLocked = locked, updatedAt = Timestamp.now()) else it }
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun toggleStudentScreenShareAllowed(classId: String, allowed: Boolean): Result<Unit> {
+        DemoAcademyStore.classrooms.update { list ->
+            list.map { if (it.id == classId) it.copy(screenShareAllowedForStudents = allowed, updatedAt = Timestamp.now()) else it }
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun setSpotlightParticipant(classId: String, uid: String): Result<Unit> {
+        DemoAcademyStore.classrooms.update { list ->
+            list.map { if (it.id == classId) it.copy(spotlightUid = uid, updatedAt = Timestamp.now()) else it }
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun setLessonTimer(classId: String, endTimeMs: Long): Result<Unit> {
+        DemoAcademyStore.classrooms.update { list ->
+            list.map { if (it.id == classId) it.copy(lessonTimerEndMs = endTimeMs.coerceAtLeast(0L), updatedAt = Timestamp.now()) else it }
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun setScreenShareState(
+        classroom: Classroom,
+        active: Boolean,
+        presenterUid: String,
+        presenterName: String,
+        mode: String,
+        title: String,
+        body: String
+    ): Result<Unit> {
+        DemoAcademyStore.classrooms.update { list ->
+            list.map {
+                if (it.id == classroom.id) {
+                    it.copy(
+                        screenShareActive = active,
+                        screenSharePresenterUid = if (active) presenterUid else "",
+                        screenSharePresenterName = if (active) presenterName else "",
+                        screenShareMode = if (active) mode else "",
+                        screenShareTitle = if (active) title else "",
+                        screenShareBody = if (active) body else "",
+                        updatedAt = Timestamp.now()
+                    )
+                } else it
+            }
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun lowerAllHands(classroom: Classroom): Result<Unit> {
+        DemoAcademyStore.liveParticipantsByClass.update { map ->
+            val updated = map[classroom.id].orEmpty().map { p ->
+                if (p.handRaised) p.copy(handRaised = false, updatedAt = Timestamp.now()) else p
+            }
+            map + (classroom.id to updated)
+        }
+        return Result.success(Unit)
+    }
+
+    override fun observeAttendance(classId: String, uid: String, email: String): Flow<List<AttendanceRecord>> =
+        DemoAcademyStore.attendanceByClass.map { map ->
+            map[classId].orEmpty().sortedBy { it.studentName.lowercase() }
+        }
+
+    override suspend fun markAttendance(
+        classroom: Classroom,
+        studentEmail: String,
+        studentName: String,
+        studentUid: String,
+        status: AttendanceStatus,
+        markedByUid: String
+    ): Result<Unit> {
+        val cleanEmail = studentEmail.trim().lowercase()
+        val id = "att_${cleanEmail.hashCode()}"
+        val cleanName = studentName.trim().ifBlank { cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() } }
+        DemoAcademyStore.attendanceByClass.update { map ->
+            val list = map[classroom.id].orEmpty().toMutableList()
+            val idx = list.indexOfFirst { it.studentEmail.equals(cleanEmail, ignoreCase = true) }
+            val existing = if (idx >= 0) list[idx] else null
+            val next = AttendanceRecord(
+                id = existing?.id ?: id,
+                studentEmail = cleanEmail,
+                studentName = cleanName,
+                studentUid = studentUid.ifBlank { existing?.studentUid.orEmpty() },
+                dateLabel = "Today",
+                status = status.name,
+                markedByUid = markedByUid,
+                classOwnerId = classroom.ownerId,
+                createdAt = existing?.createdAt ?: Timestamp.now(),
+                updatedAt = Timestamp.now()
+            )
+            if (idx >= 0) list[idx] = next else list.add(next)
+            map + (classroom.id to list)
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun markAllEnrolledPresent(classroom: Classroom, markedByUid: String): Result<Unit> {
+        for (email in classroom.enrolledEmails) {
+            markAttendance(
+                classroom = classroom,
+                studentEmail = email,
+                studentName = email.substringBefore("@").replaceFirstChar { it.uppercase() },
+                studentUid = "",
+                status = AttendanceStatus.PRESENT,
+                markedByUid = markedByUid
+            )
         }
         return Result.success(Unit)
     }

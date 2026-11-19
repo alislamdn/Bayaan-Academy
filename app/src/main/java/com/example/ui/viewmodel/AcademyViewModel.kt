@@ -4,6 +4,8 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.model.AssessmentQuiz
+import com.example.data.model.AttendanceRecord
+import com.example.data.model.AttendanceStatus
 import com.example.data.model.ChannelType
 import com.example.data.model.ChatMessage
 import com.example.data.model.Classroom
@@ -203,6 +205,17 @@ class AcademyViewModel(
                 repository.observePolls(classroom.id, profile.uid, profile.email)
                     .map<List<LivePoll>, UiState<List<LivePoll>>> { UiState.Success(it) }
                     .unwrapErrors("polls")
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+
+    val attendanceState: StateFlow<UiState<List<AttendanceRecord>>> =
+        activeProfileAndClass.flatMapLatest { (profile, classroom) ->
+            if (profile == null || classroom == null) {
+                flowOf(UiState.Success(emptyList()))
+            } else {
+                repository.observeAttendance(classroom.id, profile.uid, profile.email)
+                    .map<List<AttendanceRecord>, UiState<List<AttendanceRecord>>> { UiState.Success(it) }
+                    .unwrapErrors("attendance")
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
 
@@ -521,6 +534,10 @@ class AcademyViewModel(
     fun enterLiveClassroom() {
         val profile = (profileState.value as? UiState.Success)?.data ?: return
         val classroom = selectedClassroom.value ?: return
+        if (classroom.classLocked && !profile.parsedRole.isStaff) {
+            _feedbackMessage.value = "This class is locked by the teacher."
+            return
+        }
         _isInLiveRoom.value = true
         if (profile.parsedRole.isStaff && !classroom.liveSessionActive) {
             viewModelScope.launch {
@@ -535,6 +552,9 @@ class AcademyViewModel(
         _isInLiveRoom.value = false
         if (profile != null && classroom != null) {
             viewModelScope.launch {
+                if (classroom.screenShareActive && classroom.screenSharePresenterUid == profile.uid) {
+                    repository.setScreenShareState(classroom, false, "", "", "", "", "")
+                }
                 repository.leaveLiveSession(classroom.id, profile.uid)
             }
         }
@@ -545,6 +565,9 @@ class AcademyViewModel(
         val classroom = selectedClassroom.value ?: return
         _isInLiveRoom.value = false
         viewModelScope.launch {
+            if (classroom.screenShareActive) {
+                repository.setScreenShareState(classroom, false, "", "", "", "", "")
+            }
             repository.leaveLiveSession(classroom.id, profile.uid)
             repository.setLiveSessionActive(classroom, false, "")
                 .onSuccess { _feedbackMessage.value = "Ended live class session." }
@@ -614,6 +637,167 @@ class AcademyViewModel(
         val classroom = selectedClassroom.value ?: return
         viewModelScope.launch {
             repository.closePoll(classroom.id, pollId)
+                .onFailure { _feedbackMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun toggleClassLocked(locked: Boolean) {
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.toggleClassLocked(classroom.id, locked)
+                .onSuccess {
+                    _feedbackMessage.value = if (locked) {
+                        "Class locked — new students cannot enter."
+                    } else {
+                        "Class unlocked for student entry."
+                    }
+                }
+                .onFailure { _feedbackMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun toggleWhiteboardLocked(locked: Boolean) {
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.toggleWhiteboardLocked(classroom.id, locked)
+                .onSuccess {
+                    _feedbackMessage.value = if (locked) "Whiteboard locked for students." else "Whiteboard unlocked."
+                }
+                .onFailure { _feedbackMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun toggleStudentScreenShareAllowed(allowed: Boolean) {
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.toggleStudentScreenShareAllowed(classroom.id, allowed)
+                .onSuccess {
+                    _feedbackMessage.value = if (allowed) "Students allowed to share screen." else "Screen share restricted to staff."
+                }
+                .onFailure { _feedbackMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun setSpotlightParticipant(uid: String) {
+        val classroom = selectedClassroom.value ?: return
+        val next = if (classroom.spotlightUid == uid) "" else uid
+        viewModelScope.launch {
+            repository.setSpotlightParticipant(classroom.id, next)
+                .onFailure { _feedbackMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun callOnStudent(participantUid: String) {
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.setSpotlightParticipant(classroom.id, participantUid)
+            repository.setParticipantMicMuted(classroom.id, participantUid, muted = false, lowerHand = true)
+            _feedbackMessage.value = "Student spotlighted and unmuted."
+        }
+    }
+
+    fun lowerAllHands() {
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.lowerAllHands(classroom)
+                .onSuccess { _feedbackMessage.value = "Lowered all raised hands." }
+                .onFailure { _feedbackMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun startLessonTimer(minutes: Int) {
+        val classroom = selectedClassroom.value ?: return
+        val endMs = if (minutes > 0) System.currentTimeMillis() + minutes * 60_000L else 0L
+        viewModelScope.launch {
+            repository.setLessonTimer(classroom.id, endMs)
+                .onSuccess {
+                    _feedbackMessage.value = if (minutes > 0) "Started ${minutes}-minute focus timer." else "Lesson timer cleared."
+                }
+                .onFailure { _feedbackMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun startScreenShare(mode: String, title: String, body: String) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.setScreenShareState(
+                classroom = classroom,
+                active = true,
+                presenterUid = profile.uid,
+                presenterName = profile.name,
+                mode = mode,
+                title = title,
+                body = body
+            ).onSuccess {
+                _feedbackMessage.value = "Screen sharing started."
+            }.onFailure {
+                _feedbackMessage.value = it.localizedMessage ?: "Unable to share screen."
+            }
+        }
+    }
+
+    fun stopScreenShare() {
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.setScreenShareState(
+                classroom = classroom,
+                active = false,
+                presenterUid = "",
+                presenterName = "",
+                mode = "",
+                title = "",
+                body = ""
+            ).onSuccess {
+                _feedbackMessage.value = "Screen sharing stopped."
+            }.onFailure {
+                _feedbackMessage.value = it.localizedMessage
+            }
+        }
+    }
+
+    fun markAttendance(
+        studentEmail: String,
+        studentName: String,
+        studentUid: String,
+        status: AttendanceStatus
+    ) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.markAttendance(
+                classroom = classroom,
+                studentEmail = studentEmail,
+                studentName = studentName,
+                studentUid = studentUid,
+                status = status,
+                markedByUid = profile.uid
+            ).onFailure { _feedbackMessage.value = it.localizedMessage ?: "Failed to update attendance." }
+        }
+    }
+
+    fun selfCheckInPresent() {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.markAttendance(
+                classroom = classroom,
+                studentEmail = profile.email,
+                studentName = profile.name,
+                studentUid = profile.uid,
+                status = AttendanceStatus.PRESENT,
+                markedByUid = profile.uid
+            ).onSuccess { _feedbackMessage.value = "Checked in Present for ${classroom.title}!" }
+                .onFailure { _feedbackMessage.value = it.localizedMessage ?: "Check-in failed." }
+        }
+    }
+
+    fun markAllPresent() {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.markAllEnrolledPresent(classroom, profile.uid)
+                .onSuccess { _feedbackMessage.value = "Marked all enrolled students Present." }
                 .onFailure { _feedbackMessage.value = it.localizedMessage }
         }
     }
