@@ -1,0 +1,639 @@
+package com.example.ui.viewmodel
+
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.model.AssessmentQuiz
+import com.example.data.model.ChannelType
+import com.example.data.model.ChatMessage
+import com.example.data.model.Classroom
+import com.example.data.model.ClassworkItem
+import com.example.data.model.ClassworkType
+import com.example.data.model.DailyProgressEntry
+import com.example.data.model.LiveParticipant
+import com.example.data.model.LivePoll
+import com.example.data.model.ParentLinkRequest
+import com.example.data.model.ProctorSession
+import com.example.data.model.ProctorStatus
+import com.example.data.model.QuizQuestion
+import com.example.data.model.UiState
+import com.example.data.model.UserProfile
+import com.example.data.model.UserRole
+import com.example.data.repository.AcademyRepository
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AcademyViewModel(
+    private val repository: AcademyRepository,
+    val currentUserId: String,
+    val authEmail: String,
+    val authDisplayName: String,
+    val isDemoMode: Boolean
+) : ViewModel() {
+
+    private val _selectedClassId = MutableStateFlow<String?>(null)
+    val selectedClassId: StateFlow<String?> = _selectedClassId.asStateFlow()
+
+    private val _selectedTabIndex = MutableStateFlow(0)
+    val selectedTabIndex: StateFlow<Int> = _selectedTabIndex.asStateFlow()
+
+    private val _feedbackMessage = MutableStateFlow<String?>(null)
+    val feedbackMessage: StateFlow<String?> = _feedbackMessage.asStateFlow()
+
+    private val _activeQuiz = MutableStateFlow<AssessmentQuiz?>(null)
+    val activeQuiz: StateFlow<AssessmentQuiz?> = _activeQuiz.asStateFlow()
+
+    private val _isInLiveRoom = MutableStateFlow(false)
+    val isInLiveRoom: StateFlow<Boolean> = _isInLiveRoom.asStateFlow()
+
+    private val _isMutating = MutableStateFlow(false)
+    val isMutating: StateFlow<Boolean> = _isMutating.asStateFlow()
+
+    val profileState: StateFlow<UiState<UserProfile?>> =
+        repository.observeUserProfile(currentUserId)
+            .map<UserProfile?, UiState<UserProfile?>> { UiState.Success(it) }
+            .unwrapErrors("profile")
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                initialValue = UiState.Loading
+            )
+
+    val classroomsState: StateFlow<UiState<List<Classroom>>> =
+        profileState.flatMapLatest { state ->
+            when (state) {
+                is UiState.Loading -> flowOf(UiState.Loading)
+                is UiState.Error -> flowOf(UiState.Error(state.message))
+                is UiState.Success -> {
+                    val profile = state.data
+                    if (profile == null) {
+                        flowOf(UiState.Success(emptyList()))
+                    } else {
+                        repository.observeClassroomsForUser(profile)
+                            .map<List<Classroom>, UiState<List<Classroom>>> { list ->
+                                if (_selectedClassId.value == null || list.none { it.id == _selectedClassId.value }) {
+                                    _selectedClassId.value = list.firstOrNull()?.id
+                                }
+                                UiState.Success(list)
+                            }
+                            .unwrapErrors("classrooms")
+                    }
+                }
+            }
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UiState.Loading
+        )
+
+    val selectedClassroom: StateFlow<Classroom?> =
+        combine(classroomsState, selectedClassId) { state, id ->
+            val list = (state as? UiState.Success)?.data.orEmpty()
+            list.firstOrNull { it.id == id } ?: list.firstOrNull()
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = null
+        )
+
+    private val activeProfileAndClass = combine(profileState, selectedClassroom) { pState, classroom ->
+        (pState as? UiState.Success)?.data to classroom
+    }
+
+    val messagesState: StateFlow<UiState<List<ChatMessage>>> =
+        activeProfileAndClass.flatMapLatest { (profile, classroom) ->
+            if (profile == null || classroom == null) {
+                flowOf(UiState.Success(emptyList()))
+            } else {
+                repository.observeMessages(classroom.id, profile.uid, profile.email)
+                    .map<List<ChatMessage>, UiState<List<ChatMessage>>> { UiState.Success(it) }
+                    .unwrapErrors("messages")
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+
+    val classworkState: StateFlow<UiState<List<ClassworkItem>>> =
+        activeProfileAndClass.flatMapLatest { (profile, classroom) ->
+            if (profile == null || classroom == null) {
+                flowOf(UiState.Success(emptyList()))
+            } else {
+                repository.observeClasswork(classroom.id, profile.uid, profile.email)
+                    .map<List<ClassworkItem>, UiState<List<ClassworkItem>>> { UiState.Success(it) }
+                    .unwrapErrors("classwork")
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+
+    val progressState: StateFlow<UiState<List<DailyProgressEntry>>> =
+        activeProfileAndClass.flatMapLatest { (profile, classroom) ->
+            if (profile == null || classroom == null) {
+                flowOf(UiState.Success(emptyList()))
+            } else {
+                repository.observeDailyProgress(classroom.id, profile.uid, profile.email)
+                    .map<List<DailyProgressEntry>, UiState<List<DailyProgressEntry>>> { UiState.Success(it) }
+                    .unwrapErrors("progress")
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+
+    val assessmentsState: StateFlow<UiState<List<AssessmentQuiz>>> =
+        activeProfileAndClass.flatMapLatest { (profile, classroom) ->
+            if (profile == null || classroom == null) {
+                flowOf(UiState.Success(emptyList()))
+            } else {
+                repository.observeAssessments(classroom.id, profile.uid, profile.email)
+                    .map<List<AssessmentQuiz>, UiState<List<AssessmentQuiz>>> { UiState.Success(it) }
+                    .unwrapErrors("assessments")
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+
+    val proctorSessionsState: StateFlow<UiState<List<ProctorSession>>> =
+        activeProfileAndClass.flatMapLatest { (profile, classroom) ->
+            if (profile == null || classroom == null) {
+                flowOf(UiState.Success(emptyList()))
+            } else {
+                repository.observeProctorSessions(classroom.id, profile.parsedRole.isStaff, profile.uid)
+                    .map<List<ProctorSession>, UiState<List<ProctorSession>>> { UiState.Success(it) }
+                    .unwrapErrors("proctor_sessions")
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+
+    val parentRequestsState: StateFlow<UiState<List<ParentLinkRequest>>> =
+        profileState.flatMapLatest { state ->
+            val profile = (state as? UiState.Success)?.data
+            if (profile == null) {
+                flowOf(UiState.Success(emptyList()))
+            } else {
+                repository.observeParentLinkRequests(profile.uid, profile.parsedRole.isStaff)
+                    .map<List<ParentLinkRequest>, UiState<List<ParentLinkRequest>>> { UiState.Success(it) }
+                    .unwrapErrors("parent_link_requests")
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+
+    val liveParticipantsState: StateFlow<UiState<List<LiveParticipant>>> =
+        activeProfileAndClass.flatMapLatest { (profile, classroom) ->
+            if (profile == null || classroom == null) {
+                flowOf(UiState.Success(emptyList()))
+            } else {
+                repository.observeLiveParticipants(classroom.id, profile.uid, profile.email)
+                    .map<List<LiveParticipant>, UiState<List<LiveParticipant>>> { UiState.Success(it) }
+                    .unwrapErrors("live_participants")
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+
+    val pollsState: StateFlow<UiState<List<LivePoll>>> =
+        activeProfileAndClass.flatMapLatest { (profile, classroom) ->
+            if (profile == null || classroom == null) {
+                flowOf(UiState.Success(emptyList()))
+            } else {
+                repository.observePolls(classroom.id, profile.uid, profile.email)
+                    .map<List<LivePoll>, UiState<List<LivePoll>>> { UiState.Success(it) }
+                    .unwrapErrors("polls")
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+
+    fun selectClass(classId: String) {
+        _selectedClassId.value = classId
+        _activeQuiz.value = null
+        _isInLiveRoom.value = false
+    }
+
+    fun selectTab(index: Int) {
+        _selectedTabIndex.value = index.coerceIn(0, 3)
+    }
+
+    fun showFeedback(message: String) {
+        _feedbackMessage.value = message
+    }
+
+    fun clearFeedback() {
+        _feedbackMessage.value = null
+    }
+
+    fun completeOnboarding(
+        name: String,
+        email: String,
+        role: UserRole,
+        institutionName: String,
+        dailyProgressEnabled: Boolean,
+        linkedStudentEmail: String,
+        parentClassCode: String
+    ) {
+        viewModelScope.launch {
+            _isMutating.value = true
+            val result = repository.saveUserProfile(
+                uid = currentUserId,
+                name = name,
+                email = email,
+                role = role,
+                institutionName = institutionName,
+                dailyProgressEnabled = dailyProgressEnabled,
+                linkedStudentEmail = linkedStudentEmail
+            )
+            result.onSuccess { saved ->
+                if (role.isStaff) {
+                    repository.seedDefaultSchoolIfNeeded(saved)
+                }
+                if (role == UserRole.PARENT && linkedStudentEmail.isNotBlank() && parentClassCode.isNotBlank()) {
+                    repository.createParentLinkRequest(saved, linkedStudentEmail, parentClassCode)
+                        .onFailure { _feedbackMessage.value = it.localizedMessage ?: "Profile saved; class code lookup failed." }
+                }
+            }.onFailure {
+                _feedbackMessage.value = it.localizedMessage ?: "Failed to save profile."
+            }
+            _isMutating.value = false
+        }
+    }
+
+    fun createClassroom(title: String, description: String, channelType: ChannelType) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        viewModelScope.launch {
+            _isMutating.value = true
+            repository.createClassroom(
+                ownerProfile = profile,
+                title = title,
+                description = description,
+                channelType = channelType,
+                dailyProgressEnabled = profile.dailyProgressEnabled
+            ).onSuccess { newId ->
+                _selectedClassId.value = newId
+                _feedbackMessage.value = "Created '$title'."
+            }.onFailure {
+                _feedbackMessage.value = it.localizedMessage ?: "Unable to create classroom."
+            }
+            _isMutating.value = false
+        }
+    }
+
+    fun toggleMuteChat(muted: Boolean) {
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.toggleMuteStudentChat(classroom.id, muted)
+                .onFailure { _feedbackMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun toggleProctorMode(active: Boolean) {
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.toggleProctorMode(classroom.id, active)
+                .onFailure { _feedbackMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun sendMessage(text: String) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.sendMessage(classroom, profile, text)
+                .onFailure { _feedbackMessage.value = it.localizedMessage ?: "Message failed." }
+        }
+    }
+
+    fun sendVoiceNote(durationSec: Long, localPath: String) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val classroom = selectedClassroom.value ?: return
+        val mins = durationSec / 60L
+        val secs = durationSec % 60L
+        val formatted = String.format(Locale.US, "%d:%02d", mins, secs)
+        viewModelScope.launch {
+            repository.sendMessage(
+                classroom = classroom,
+                senderProfile = profile,
+                text = "Voice Recitation Note ($formatted)",
+                audioDurationSec = durationSec,
+                audioLocalPath = localPath
+            ).onFailure { _feedbackMessage.value = it.localizedMessage ?: "Voice note failed." }
+        }
+    }
+
+    fun togglePinMessage(message: ChatMessage) {
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.togglePinMessage(classroom, message, !message.pinned)
+                .onFailure { _feedbackMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun addClasswork(
+        title: String,
+        description: String,
+        itemType: ClassworkType,
+        resourceUrl: String,
+        dueDateLabel: String
+    ) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.addClasswork(classroom, profile, title, description, itemType, resourceUrl, dueDateLabel)
+                .onSuccess { _feedbackMessage.value = "Posted to Classwork." }
+                .onFailure { _feedbackMessage.value = it.localizedMessage ?: "Failed to post classwork." }
+        }
+    }
+
+    fun saveDailyProgress(entry: DailyProgressEntry) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.upsertDailyProgress(classroom, profile.uid, entry)
+                .onSuccess { _feedbackMessage.value = "Saved Daily Progress for ${entry.studentName}." }
+                .onFailure { _feedbackMessage.value = it.localizedMessage ?: "Failed to save progress." }
+        }
+    }
+
+    fun createAssessment(
+        title: String,
+        description: String,
+        proctorEnabled: Boolean,
+        durationMinutes: Long,
+        questions: List<QuizQuestion>
+    ) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.createAssessment(classroom, profile.uid, title, description, proctorEnabled, durationMinutes, questions)
+                .onSuccess { _feedbackMessage.value = "Assessment '$title' published." }
+                .onFailure { _feedbackMessage.value = it.localizedMessage ?: "Failed to create assessment." }
+        }
+    }
+
+    fun startAssessment(quiz: AssessmentQuiz) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val classroom = selectedClassroom.value ?: return
+        _activeQuiz.value = quiz
+        if (quiz.proctorEnabled || classroom.proctorModeActive) {
+            viewModelScope.launch {
+                val event = "${nowTime()} • Entered proctored assessment: ${quiz.title}"
+                repository.upsertStudentProctorSession(
+                    classroom = classroom,
+                    studentProfile = profile,
+                    assessment = quiz,
+                    status = ProctorStatus.ACTIVE,
+                    tabSwitchCount = 0L,
+                    focusLossCount = 0L,
+                    copyPasteCount = 0L,
+                    recentEvents = listOf(event)
+                )
+            }
+        }
+    }
+
+    fun exitAssessment() {
+        _activeQuiz.value = null
+    }
+
+    fun recordProctorEvent(
+        eventLabel: String,
+        isTabSwitch: Boolean = false,
+        isFocusLoss: Boolean = false,
+        isCopyPaste: Boolean = false
+    ) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val classroom = selectedClassroom.value ?: return
+        val quiz = _activeQuiz.value ?: return
+        if (profile.parsedRole.isStaff) return
+        val currentSession = (proctorSessionsState.value as? UiState.Success)
+            ?.data?.firstOrNull { it.studentUid == profile.uid }
+        if (currentSession?.testLocked == true) return
+
+        val nextTab = (currentSession?.tabSwitchCount ?: 0L) + if (isTabSwitch) 1L else 0L
+        val nextFocus = (currentSession?.focusLossCount ?: 0L) + if (isFocusLoss) 1L else 0L
+        val nextCopy = (currentSession?.copyPasteCount ?: 0L) + if (isCopyPaste) 1L else 0L
+        val totalViolations = nextTab + nextFocus + nextCopy
+        val nextStatus = when {
+            totalViolations >= 3L || isCopyPaste -> ProctorStatus.FLAGGED
+            totalViolations >= 1L -> ProctorStatus.TAB_SWITCHED
+            else -> ProctorStatus.ACTIVE
+        }
+        val stampedEvent = "${nowTime()} • $eventLabel"
+        val events = (currentSession?.recentEvents.orEmpty() + stampedEvent).takeLast(30)
+
+        viewModelScope.launch {
+            repository.upsertStudentProctorSession(
+                classroom = classroom,
+                studentProfile = profile,
+                assessment = quiz,
+                status = nextStatus,
+                tabSwitchCount = nextTab,
+                focusLossCount = nextFocus,
+                copyPasteCount = nextCopy,
+                recentEvents = events
+            )
+        }
+    }
+
+    fun submitAssessment(scorePercent: Long) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val classroom = selectedClassroom.value ?: return
+        val quiz = _activeQuiz.value ?: return
+        val currentSession = (proctorSessionsState.value as? UiState.Success)
+            ?.data?.firstOrNull { it.studentUid == profile.uid }
+
+        viewModelScope.launch {
+            val events = (currentSession?.recentEvents.orEmpty() + "${nowTime()} • Submitted ($scorePercent%)").takeLast(30)
+            repository.upsertStudentProctorSession(
+                classroom = classroom,
+                studentProfile = profile,
+                assessment = quiz,
+                status = ProctorStatus.SUBMITTED,
+                tabSwitchCount = currentSession?.tabSwitchCount ?: 0L,
+                focusLossCount = currentSession?.focusLossCount ?: 0L,
+                copyPasteCount = currentSession?.copyPasteCount ?: 0L,
+                recentEvents = events,
+                submittedScore = scorePercent
+            ).onSuccess {
+                _feedbackMessage.value = "Assessment submitted! Score: $scorePercent%"
+                _activeQuiz.value = null
+            }.onFailure {
+                _feedbackMessage.value = it.localizedMessage ?: "Submission blocked."
+            }
+        }
+    }
+
+    fun sendProctorWarning(studentUid: String, warning: String) {
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.sendProctorWarning(classroom.id, studentUid, warning)
+                .onSuccess { _feedbackMessage.value = "Warning sent to student." }
+                .onFailure { _feedbackMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun setProctorTestLocked(studentUid: String, locked: Boolean) {
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.setProctorTestLocked(classroom.id, studentUid, locked)
+                .onSuccess {
+                    _feedbackMessage.value = if (locked) "Test locked for student." else "Test unlocked."
+                }
+                .onFailure { _feedbackMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun enrollStudentEmail(email: String) {
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.enrollStudentEmail(classroom, email)
+                .onSuccess {
+                    _feedbackMessage.value = "Enrolled ${email.trim().lowercase()}. Classes sync automatically on sign-in."
+                }
+                .onFailure { _feedbackMessage.value = it.localizedMessage ?: "Invalid email address." }
+        }
+    }
+
+    fun submitParentLinkRequest(studentIdentifier: String, classCodeOrId: String) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        viewModelScope.launch {
+            repository.createParentLinkRequest(profile, studentIdentifier, classCodeOrId)
+                .onSuccess { _feedbackMessage.value = "Parent link request sent for Teacher/Admin approval." }
+                .onFailure { _feedbackMessage.value = it.localizedMessage ?: "Could not submit link request." }
+        }
+    }
+
+    fun resolveParentLinkRequest(request: ParentLinkRequest, approved: Boolean) {
+        viewModelScope.launch {
+            repository.resolveParentLinkRequest(request, approved)
+                .onSuccess {
+                    _feedbackMessage.value = if (approved) {
+                        "Approved ${request.parentName} for ${request.classTitle}."
+                    } else {
+                        "Declined request from ${request.parentName}."
+                    }
+                }
+                .onFailure { _feedbackMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun enterLiveClassroom() {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val classroom = selectedClassroom.value ?: return
+        _isInLiveRoom.value = true
+        if (profile.parsedRole.isStaff && !classroom.liveSessionActive) {
+            viewModelScope.launch {
+                repository.setLiveSessionActive(classroom, true, profile.name)
+            }
+        }
+    }
+
+    fun leaveLiveClassroom() {
+        val profile = (profileState.value as? UiState.Success)?.data
+        val classroom = selectedClassroom.value
+        _isInLiveRoom.value = false
+        if (profile != null && classroom != null) {
+            viewModelScope.launch {
+                repository.leaveLiveSession(classroom.id, profile.uid)
+            }
+        }
+    }
+
+    fun endLiveSessionForAll() {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val classroom = selectedClassroom.value ?: return
+        _isInLiveRoom.value = false
+        viewModelScope.launch {
+            repository.leaveLiveSession(classroom.id, profile.uid)
+            repository.setLiveSessionActive(classroom, false, "")
+                .onSuccess { _feedbackMessage.value = "Ended live class session." }
+        }
+    }
+
+    fun syncLivePresence(
+        cameraEnabled: Boolean,
+        micMuted: Boolean,
+        handRaised: Boolean,
+        speaking: Boolean,
+        reaction: String
+    ) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val classroom = selectedClassroom.value ?: return
+        if (!_isInLiveRoom.value) return
+        viewModelScope.launch {
+            repository.joinOrUpdateLiveParticipant(
+                classroom = classroom,
+                profile = profile,
+                cameraEnabled = cameraEnabled,
+                micMuted = micMuted,
+                handRaised = handRaised,
+                speaking = speaking,
+                reaction = reaction
+            )
+        }
+    }
+
+    fun setParticipantMicMuted(participantUid: String, muted: Boolean, lowerHand: Boolean = false) {
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.setParticipantMicMuted(classroom.id, participantUid, muted, lowerHand)
+                .onFailure { _feedbackMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun muteAllLiveStudents() {
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.muteAllLiveStudents(classroom)
+                .onSuccess { _feedbackMessage.value = "Muted all student microphones." }
+                .onFailure { _feedbackMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun createPoll(question: String, options: List<String>) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.createPoll(classroom, profile.uid, question, options)
+                .onSuccess { _feedbackMessage.value = "Live poll launched!" }
+                .onFailure { _feedbackMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun votePoll(poll: LivePoll, optionIndex: Int) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.votePoll(classroom.id, poll, profile.uid, optionIndex)
+                .onFailure { _feedbackMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun closePoll(pollId: String) {
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.closePoll(classroom.id, pollId)
+                .onFailure { _feedbackMessage.value = it.localizedMessage }
+        }
+    }
+
+    private fun nowTime(): String =
+        SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+
+    private fun <T> Flow<UiState<T>>.unwrapErrors(label: String): Flow<UiState<T>> =
+        this.catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val root = firestoreError ?: error
+            Log.w(TAG, "Error observing $label", root)
+            emit(UiState.Error(root.message ?: "Failed to observe $label"))
+        }
+
+    private companion object {
+        const val TAG = "AcademyVM"
+        const val STOP_TIMEOUT_MILLIS = 5000L
+    }
+}

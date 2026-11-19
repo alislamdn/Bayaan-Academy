@@ -1,0 +1,1115 @@
+package com.example.data.repository
+
+import com.example.data.model.AssessmentQuiz
+import com.example.data.model.ChannelType
+import com.example.data.model.ChatMessage
+import com.example.data.model.Classroom
+import com.example.data.model.ClassworkItem
+import com.example.data.model.ClassworkType
+import com.example.data.model.DailyProgressEntry
+import com.example.data.model.LinkRequestStatus
+import com.example.data.model.LiveParticipant
+import com.example.data.model.LivePoll
+import com.example.data.model.ParentLinkRequest
+import com.example.data.model.ProctorSession
+import com.example.data.model.ProctorStatus
+import com.example.data.model.QuizQuestion
+import com.example.data.model.UserProfile
+import com.example.data.model.UserRole
+import com.google.firebase.Timestamp
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import java.util.Date
+import java.util.UUID
+
+/**
+ * Shared in-memory Demo Sandbox repository for 1-click testing of all 4 roles
+ * (Admin, Teacher, Student, Parent) without requiring multiple Google accounts.
+ */
+object DemoAcademyStore {
+    const val ADMIN_UID = "demo_admin_uid"
+    const val TEACHER_UID = "demo_teacher_uid"
+    const val STUDENT_UID = "demo_student_uid"
+    const val PARENT_UID = "demo_parent_uid"
+    const val DEMO_STUDENT_EMAIL = "amina@bayaan.edu"
+
+    private fun tsOffset(minutesAgo: Int): Timestamp =
+        Timestamp(Date(System.currentTimeMillis() - minutesAgo * 60_000L))
+
+    val profiles = MutableStateFlow(
+        mapOf(
+            ADMIN_UID to UserProfile(
+                id = ADMIN_UID,
+                uid = ADMIN_UID,
+                name = "Dr. Yusuf Rahman",
+                email = "admin@bayaan.edu",
+                role = UserRole.ADMIN.name,
+                institutionName = "Bayaan Academy • Al-Noor Masjid",
+                dailyProgressEnabled = true,
+                createdAt = tsOffset(1440),
+                updatedAt = tsOffset(10)
+            ),
+            TEACHER_UID to UserProfile(
+                id = TEACHER_UID,
+                uid = TEACHER_UID,
+                name = "Ustadha Maryam Aziz",
+                email = "maryam@bayaan.edu",
+                role = UserRole.TEACHER.name,
+                institutionName = "Bayaan Academy",
+                dailyProgressEnabled = true,
+                createdAt = tsOffset(1440),
+                updatedAt = tsOffset(10)
+            ),
+            STUDENT_UID to UserProfile(
+                id = STUDENT_UID,
+                uid = STUDENT_UID,
+                name = "Amina Hassan",
+                email = DEMO_STUDENT_EMAIL,
+                role = UserRole.STUDENT.name,
+                dailyProgressEnabled = true,
+                createdAt = tsOffset(720),
+                updatedAt = tsOffset(5)
+            ),
+            PARENT_UID to UserProfile(
+                id = PARENT_UID,
+                uid = PARENT_UID,
+                name = "Brother Tariq Hassan",
+                email = "tariq.parent@bayaan.edu",
+                role = UserRole.PARENT.name,
+                linkedStudentEmail = DEMO_STUDENT_EMAIL,
+                dailyProgressEnabled = true,
+                createdAt = tsOffset(720),
+                updatedAt = tsOffset(5)
+            )
+        )
+    )
+
+    val classrooms = MutableStateFlow(
+        listOf(
+            Classroom(
+                id = "quran_tajweed",
+                title = "Quran & Tajweed",
+                description = "Makharij, Noon Sakinah rules, and daily Hifz fluency.",
+                channelType = ChannelType.CLASS.name,
+                ownerId = TEACHER_UID,
+                staffUids = listOf(ADMIN_UID, TEACHER_UID),
+                studentUids = listOf(STUDENT_UID),
+                enrolledEmails = listOf(DEMO_STUDENT_EMAIL, "zayd@bayaan.edu", "bilal.new@bayaan.edu"),
+                approvedParentUids = listOf(PARENT_UID),
+                muteStudentChat = false,
+                proctorModeActive = true,
+                dailyProgressEnabled = true,
+                pinnedAnnouncementId = "msg_qt_1",
+                pinnedAnnouncementText = "Assalamu alaikum! Surah Al-Mulk verses 1–10 Tajweed assessment is live with Proctor Mode ON.",
+                liveSessionActive = true,
+                liveHostName = "Ustadha Maryam Aziz",
+                createdAt = tsOffset(1400),
+                updatedAt = tsOffset(5)
+            ),
+            Classroom(
+                id = "islamic_studies",
+                title = "Islamic Studies",
+                description = "Seerah, character (Adab), and foundational Fiqh.",
+                channelType = ChannelType.CLASS.name,
+                ownerId = TEACHER_UID,
+                staffUids = listOf(ADMIN_UID, TEACHER_UID),
+                studentUids = listOf(STUDENT_UID),
+                enrolledEmails = listOf(DEMO_STUDENT_EMAIL, "zayd@bayaan.edu"),
+                approvedParentUids = listOf(PARENT_UID),
+                muteStudentChat = false,
+                proctorModeActive = false,
+                dailyProgressEnabled = true,
+                pinnedAnnouncementId = "msg_is_1",
+                pinnedAnnouncementText = "Read Chapter 4 on the Makkan period before Thursday's live discussion.",
+                createdAt = tsOffset(1300),
+                updatedAt = tsOffset(12)
+            ),
+            Classroom(
+                id = "arabic_level_1",
+                title = "Arabic Level 1",
+                description = "Alphabet mastery, harakat, and core conversational roots.",
+                channelType = ChannelType.CLASS.name,
+                ownerId = TEACHER_UID,
+                staffUids = listOf(ADMIN_UID, TEACHER_UID),
+                studentUids = listOf(STUDENT_UID),
+                enrolledEmails = listOf(DEMO_STUDENT_EMAIL, "zayd@bayaan.edu"),
+                approvedParentUids = listOf(PARENT_UID),
+                muteStudentChat = false,
+                proctorModeActive = false,
+                dailyProgressEnabled = true,
+                pinnedAnnouncementId = "",
+                pinnedAnnouncementText = "",
+                createdAt = tsOffset(1200),
+                updatedAt = tsOffset(20)
+            ),
+            Classroom(
+                id = "teacher_announcements",
+                title = "Teacher Announcements",
+                description = "Official school notices from Bayaan Academy faculty & leadership.",
+                channelType = ChannelType.ANNOUNCEMENTS.name,
+                ownerId = ADMIN_UID,
+                staffUids = listOf(ADMIN_UID, TEACHER_UID),
+                studentUids = listOf(STUDENT_UID),
+                enrolledEmails = listOf(DEMO_STUDENT_EMAIL),
+                approvedParentUids = listOf(PARENT_UID),
+                muteStudentChat = true,
+                proctorModeActive = false,
+                dailyProgressEnabled = false,
+                pinnedAnnouncementId = "msg_ta_1",
+                pinnedAnnouncementText = "Term 2 Parent-Teacher Conferences open next Monday.",
+                createdAt = tsOffset(1440),
+                updatedAt = tsOffset(30)
+            ),
+            Classroom(
+                id = "general_school_chat",
+                title = "General School Chat",
+                description = "Community lounge for students, parents, and teachers.",
+                channelType = ChannelType.GENERAL_CHAT.name,
+                ownerId = ADMIN_UID,
+                staffUids = listOf(ADMIN_UID, TEACHER_UID),
+                studentUids = listOf(STUDENT_UID),
+                enrolledEmails = listOf(DEMO_STUDENT_EMAIL),
+                approvedParentUids = listOf(PARENT_UID),
+                muteStudentChat = false,
+                proctorModeActive = false,
+                dailyProgressEnabled = false,
+                pinnedAnnouncementId = "",
+                pinnedAnnouncementText = "",
+                createdAt = tsOffset(1440),
+                updatedAt = tsOffset(40)
+            )
+        )
+    )
+
+    val messagesByClass = MutableStateFlow(
+        mapOf(
+            "quran_tajweed" to listOf(
+                ChatMessage(
+                    id = "msg_qt_1",
+                    senderId = TEACHER_UID,
+                    senderName = "Ustadha Maryam Aziz",
+                    senderRole = UserRole.TEACHER.name,
+                    text = "Assalamu alaikum! Surah Al-Mulk verses 1–10 Tajweed assessment is live with Proctor Mode ON.",
+                    pinned = true,
+                    classOwnerId = TEACHER_UID,
+                    createdAt = tsOffset(28)
+                ),
+                ChatMessage(
+                    id = "msg_qt_2",
+                    senderId = STUDENT_UID,
+                    senderName = "Amina Hassan",
+                    senderRole = UserRole.STUDENT.name,
+                    text = "Wa alaikum assalam Ustadha! Ready for the Madd Munfasil review.",
+                    pinned = false,
+                    classOwnerId = TEACHER_UID,
+                    createdAt = tsOffset(16)
+                ),
+                ChatMessage(
+                    id = "msg_qt_3",
+                    senderId = PARENT_UID,
+                    senderName = "Brother Tariq Hassan",
+                    senderRole = UserRole.PARENT.name,
+                    text = "JazakAllahu khayran for posting the practice audio sheet!",
+                    pinned = false,
+                    classOwnerId = TEACHER_UID,
+                    createdAt = tsOffset(9)
+                )
+            ),
+            "islamic_studies" to listOf(
+                ChatMessage(
+                    id = "msg_is_1",
+                    senderId = TEACHER_UID,
+                    senderName = "Ustadha Maryam Aziz",
+                    senderRole = UserRole.TEACHER.name,
+                    text = "Read Chapter 4 on the Makkan period before Thursday's live discussion.",
+                    pinned = true,
+                    classOwnerId = TEACHER_UID,
+                    createdAt = tsOffset(45)
+                )
+            ),
+            "arabic_level_1" to listOf(
+                ChatMessage(
+                    id = "msg_ar_1",
+                    senderId = TEACHER_UID,
+                    senderName = "Ustadha Maryam Aziz",
+                    senderRole = UserRole.TEACHER.name,
+                    text = "Ahlan wa sahlan! Practice connecting Jim, Ha, and Kha in your workbook.",
+                    pinned = false,
+                    classOwnerId = TEACHER_UID,
+                    createdAt = tsOffset(60)
+                )
+            ),
+            "teacher_announcements" to listOf(
+                ChatMessage(
+                    id = "msg_ta_1",
+                    senderId = ADMIN_UID,
+                    senderName = "Dr. Yusuf Rahman",
+                    senderRole = UserRole.ADMIN.name,
+                    text = "Term 2 Parent-Teacher Conferences open next Monday. Daily Progress Sheets are synced live.",
+                    pinned = true,
+                    classOwnerId = ADMIN_UID,
+                    createdAt = tsOffset(120)
+                )
+            ),
+            "general_school_chat" to listOf(
+                ChatMessage(
+                    id = "msg_gc_1",
+                    senderId = ADMIN_UID,
+                    senderName = "Dr. Yusuf Rahman",
+                    senderRole = UserRole.ADMIN.name,
+                    text = "Welcome to Bayaan Academy! Remember to keep respectful Adab in all channels.",
+                    pinned = false,
+                    classOwnerId = ADMIN_UID,
+                    createdAt = tsOffset(180)
+                )
+            )
+        )
+    )
+
+    val classworkByClass = MutableStateFlow(
+        mapOf(
+            "quran_tajweed" to listOf(
+                ClassworkItem(
+                    id = "cw_qt_1",
+                    title = "Noon Sakinah & Tanween Chart (PDF)",
+                    description = "Visual guide covering Idgham, Ikhfa, Izhar, and Iqlab with Surah examples.",
+                    itemType = ClassworkType.STUDY_MATERIAL.name,
+                    resourceUrl = "https://quran.com/67",
+                    dueDateLabel = "Review Daily",
+                    authorId = TEACHER_UID,
+                    authorName = "Ustadha Maryam Aziz",
+                    createdAt = tsOffset(120)
+                ),
+                ClassworkItem(
+                    id = "cw_qt_2",
+                    title = "Live Recitation Room — Surah Al-Mulk",
+                    description = "Join the live recitation session at 5:00 PM.",
+                    itemType = ClassworkType.LESSON_LINK.name,
+                    resourceUrl = "https://bayaan.academy/live/tajweed",
+                    dueDateLabel = "Today 5:00 PM",
+                    authorId = TEACHER_UID,
+                    authorName = "Ustadha Maryam Aziz",
+                    createdAt = tsOffset(60)
+                )
+            ),
+            "islamic_studies" to listOf(
+                ClassworkItem(
+                    id = "cw_is_1",
+                    title = "Reflection Essay: Patience in Makkah",
+                    description = "Write 150 words summarizing 3 lessons from early Makkan perseverance.",
+                    itemType = ClassworkType.ASSIGNMENT.name,
+                    resourceUrl = "",
+                    dueDateLabel = "Due Friday",
+                    authorId = TEACHER_UID,
+                    authorName = "Ustadha Maryam Aziz",
+                    createdAt = tsOffset(90)
+                )
+            ),
+            "arabic_level_1" to listOf(
+                ClassworkItem(
+                    id = "cw_ar_1",
+                    title = "Sun & Moon Letters Interactive Sheet",
+                    description = "Identify Al-Shamsiyyah vs Al-Qamariyyah prefixes.",
+                    itemType = ClassworkType.STUDY_MATERIAL.name,
+                    resourceUrl = "https://bayaan.academy/arabic/sun-moon",
+                    dueDateLabel = "This Week",
+                    authorId = TEACHER_UID,
+                    authorName = "Ustadha Maryam Aziz",
+                    createdAt = tsOffset(150)
+                )
+            )
+        )
+    )
+
+    val progressByClass = MutableStateFlow(
+        mapOf(
+            "quran_tajweed" to listOf(
+                DailyProgressEntry(
+                    id = "prog_amina",
+                    studentEmail = DEMO_STUDENT_EMAIL,
+                    studentName = "Amina Hassan",
+                    studentUid = STUDENT_UID,
+                    dateLabel = "Today",
+                    memorizationCompleted = true,
+                    tajweedPracticed = true,
+                    homeworkSubmitted = true,
+                    adabParticipation = true,
+                    teacherNotes = "MashaAllah, strong Ghunnah timing on verses 1–5.",
+                    updatedByUid = TEACHER_UID,
+                    createdAt = tsOffset(40),
+                    updatedAt = tsOffset(10)
+                ),
+                DailyProgressEntry(
+                    id = "prog_zayd",
+                    studentEmail = "zayd@bayaan.edu",
+                    studentName = "Zayd Omar",
+                    studentUid = "demo_zayd_uid",
+                    dateLabel = "Today",
+                    memorizationCompleted = true,
+                    tajweedPracticed = false,
+                    homeworkSubmitted = true,
+                    adabParticipation = true,
+                    teacherNotes = "Needs extra practice on Qalqalah endings.",
+                    updatedByUid = TEACHER_UID,
+                    createdAt = tsOffset(45),
+                    updatedAt = tsOffset(15)
+                )
+            )
+        )
+    )
+
+    val assessmentsByClass = MutableStateFlow(
+        mapOf(
+            "quran_tajweed" to listOf(
+                AssessmentQuiz(
+                    id = "quiz_tajweed_1",
+                    title = "Noon Sakinah & Tanween Assessment",
+                    description = "Proctored assessment. Switching apps, losing window focus, or pasting text triggers live alerts.",
+                    proctorEnabled = true,
+                    durationMinutes = 15L,
+                    questions = listOf(
+                        QuizQuestion(
+                            prompt = "Which letters belong to Izhar Halqi (clear pronunciation)?",
+                            options = listOf(
+                                "ء هـ ع ح غ خ",
+                                "ي ر م ل و ن",
+                                "ب only",
+                                "ت ث ج د ذ"
+                            ),
+                            correctIndex = 0L
+                        ),
+                        QuizQuestion(
+                            prompt = "When Noon Sakinah is followed by the letter Ba (ب), which rule applies?",
+                            options = listOf("Idgham", "Iqlab", "Izhar", "Madd Lazim"),
+                            correctIndex = 1L
+                        ),
+                        QuizQuestion(
+                            prompt = "How many counts (harakat) is Ghunnah held in Ikhfa Haqiqi?",
+                            options = listOf("1 count", "2 counts", "4–5 counts", "6 counts"),
+                            correctIndex = 1L
+                        )
+                    ),
+                    authorId = TEACHER_UID,
+                    createdAt = tsOffset(90)
+                )
+            ),
+            "arabic_level_1" to listOf(
+                AssessmentQuiz(
+                    id = "quiz_arabic_1",
+                    title = "Sun & Moon Letters Quick Drill",
+                    description = "Practice identifying Al-Shamsiyyah words.",
+                    proctorEnabled = false,
+                    durationMinutes = 10L,
+                    questions = listOf(
+                        QuizQuestion(
+                            prompt = "Which word begins with a Sun Letter (Al-Shamsiyyah)?",
+                            options = listOf("Al-Qamar (القمر)", "Al-Shams (الشمس)", "Al-Bayt (البيت)", "Al-Kitab (الكتاب)"),
+                            correctIndex = 1L
+                        )
+                    ),
+                    authorId = TEACHER_UID,
+                    createdAt = tsOffset(100)
+                )
+            )
+        )
+    )
+
+    val proctorByClass = MutableStateFlow(
+        mapOf(
+            "quran_tajweed" to listOf(
+                ProctorSession(
+                    id = STUDENT_UID,
+                    studentUid = STUDENT_UID,
+                    studentName = "Amina Hassan",
+                    studentEmail = DEMO_STUDENT_EMAIL,
+                    assessmentId = "quiz_tajweed_1",
+                    assessmentTitle = "Noon Sakinah & Tanween Assessment",
+                    status = ProctorStatus.ACTIVE.name,
+                    tabSwitchCount = 0L,
+                    focusLossCount = 0L,
+                    copyPasteCount = 0L,
+                    warningMessage = "",
+                    testLocked = false,
+                    recentEvents = listOf("13:25:10 • Entered proctored assessment"),
+                    classOwnerId = TEACHER_UID,
+                    staffUids = listOf(ADMIN_UID, TEACHER_UID),
+                    createdAt = tsOffset(10),
+                    updatedAt = tsOffset(2)
+                ),
+                ProctorSession(
+                    id = "demo_zayd_uid",
+                    studentUid = "demo_zayd_uid",
+                    studentName = "Zayd Omar",
+                    studentEmail = "zayd@bayaan.edu",
+                    assessmentId = "quiz_tajweed_1",
+                    assessmentTitle = "Noon Sakinah & Tanween Assessment",
+                    status = ProctorStatus.TAB_SWITCHED.name,
+                    tabSwitchCount = 2L,
+                    focusLossCount = 2L,
+                    copyPasteCount = 0L,
+                    warningMessage = "",
+                    testLocked = false,
+                    recentEvents = listOf(
+                        "13:26:02 • Window focus lost (split-screen / app switch)",
+                        "13:28:19 • App moved to background"
+                    ),
+                    classOwnerId = TEACHER_UID,
+                    staffUids = listOf(ADMIN_UID, TEACHER_UID),
+                    createdAt = tsOffset(12),
+                    updatedAt = tsOffset(1)
+                ),
+                ProctorSession(
+                    id = "demo_bilal_uid",
+                    studentUid = "demo_bilal_uid",
+                    studentName = "Bilal Siddiqui",
+                    studentEmail = "bilal.new@bayaan.edu",
+                    assessmentId = "quiz_tajweed_1",
+                    assessmentTitle = "Noon Sakinah & Tanween Assessment",
+                    status = ProctorStatus.FLAGGED.name,
+                    tabSwitchCount = 3L,
+                    focusLossCount = 4L,
+                    copyPasteCount = 2L,
+                    warningMessage = "Multiple clipboard paste attempts detected.",
+                    testLocked = false,
+                    recentEvents = listOf(
+                        "13:24:11 • Clipboard paste attempt blocked",
+                        "13:27:45 • App switched away for 14s"
+                    ),
+                    classOwnerId = TEACHER_UID,
+                    staffUids = listOf(ADMIN_UID, TEACHER_UID),
+                    createdAt = tsOffset(15),
+                    updatedAt = tsOffset(1)
+                )
+            )
+        )
+    )
+
+    val parentRequests = MutableStateFlow(
+        listOf(
+            ParentLinkRequest(
+                id = "req_khadija",
+                parentUid = "demo_parent_khadija",
+                parentName = "Sister Khadija Noor",
+                parentEmail = "khadija.noor@bayaan.edu",
+                studentIdentifier = "zayd@bayaan.edu",
+                classId = "quran_tajweed",
+                classTitle = "Quran & Tajweed",
+                classOwnerId = TEACHER_UID,
+                staffUids = listOf(ADMIN_UID, TEACHER_UID),
+                status = LinkRequestStatus.PENDING.name,
+                createdAt = tsOffset(22),
+                updatedAt = tsOffset(22)
+            )
+        )
+    )
+
+    val liveParticipantsByClass = MutableStateFlow(
+        mapOf(
+            "quran_tajweed" to listOf(
+                LiveParticipant(
+                    id = TEACHER_UID,
+                    uid = TEACHER_UID,
+                    name = "Ustadha Maryam Aziz",
+                    role = UserRole.TEACHER.name,
+                    cameraEnabled = true,
+                    micMuted = false,
+                    handRaised = false,
+                    speaking = true,
+                    reaction = "✨",
+                    classOwnerId = TEACHER_UID,
+                    createdAt = tsOffset(15),
+                    updatedAt = tsOffset(1)
+                ),
+                LiveParticipant(
+                    id = "demo_zayd_uid",
+                    uid = "demo_zayd_uid",
+                    name = "Zayd Omar",
+                    role = UserRole.STUDENT.name,
+                    cameraEnabled = false,
+                    micMuted = true,
+                    handRaised = true,
+                    speaking = false,
+                    reaction = "✋",
+                    classOwnerId = TEACHER_UID,
+                    createdAt = tsOffset(10),
+                    updatedAt = tsOffset(1)
+                )
+            )
+        )
+    )
+
+    val pollsByClass = MutableStateFlow(
+        mapOf(
+            "quran_tajweed" to listOf(
+                LivePoll(
+                    id = "poll_tajweed_1",
+                    question = "Which Tajweed rule applies when Noon Sakinah meets Ba (ب) in مِنْ بَعْدِ?",
+                    options = listOf("Izhar Halqi", "Iqlab", "Idgham", "Ikhfa"),
+                    optionCounts = listOf(1L, 7L, 2L, 1L),
+                    votedUids = listOf("demo_zayd_uid"),
+                    active = true,
+                    authorId = TEACHER_UID,
+                    classOwnerId = TEACHER_UID,
+                    createdAt = tsOffset(12),
+                    updatedAt = tsOffset(2)
+                )
+            )
+        )
+    )
+}
+
+class DemoAcademyRepository : AcademyRepository {
+
+    override fun observeUserProfile(uid: String): Flow<UserProfile?> =
+        DemoAcademyStore.profiles.map { it[uid] }
+
+    override suspend fun saveUserProfile(
+        uid: String,
+        name: String,
+        email: String,
+        role: UserRole,
+        institutionName: String,
+        dailyProgressEnabled: Boolean,
+        linkedStudentEmail: String
+    ): Result<UserProfile> {
+        val profile = UserProfile(
+            id = uid,
+            uid = uid,
+            name = name.trim().ifBlank { "Bayaan Demo User" },
+            email = email.trim().lowercase().ifBlank { "demo@bayaan.edu" },
+            role = role.name,
+            institutionName = institutionName.trim(),
+            dailyProgressEnabled = dailyProgressEnabled,
+            linkedStudentEmail = linkedStudentEmail.trim().lowercase(),
+            createdAt = Timestamp.now(),
+            updatedAt = Timestamp.now()
+        )
+        DemoAcademyStore.profiles.update { it + (uid to profile) }
+        return Result.success(profile)
+    }
+
+    override suspend fun seedDefaultSchoolIfNeeded(profile: UserProfile): Result<Unit> =
+        Result.success(Unit)
+
+    override fun observeClassroomsForUser(profile: UserProfile): Flow<List<Classroom>> =
+        DemoAcademyStore.classrooms.map { list ->
+            val role = profile.parsedRole
+            val email = profile.email.trim().lowercase()
+            list.filter { c ->
+                when (role) {
+                    UserRole.ADMIN, UserRole.TEACHER -> true
+                    UserRole.STUDENT -> profile.uid in c.studentUids || email in c.enrolledEmails || c.parsedChannelType != ChannelType.CLASS
+                    UserRole.PARENT -> profile.uid in c.approvedParentUids || c.parsedChannelType != ChannelType.CLASS
+                }
+            }.sortedWith(compareBy<Classroom> { it.parsedChannelType.ordinal }.thenBy { it.title })
+        }
+
+    override suspend fun createClassroom(
+        ownerProfile: UserProfile,
+        title: String,
+        description: String,
+        channelType: ChannelType,
+        dailyProgressEnabled: Boolean
+    ): Result<String> {
+        val clean = title.trim()
+        if (clean.length < 2) return Result.failure(IllegalArgumentException("Class title must be at least 2 characters."))
+        val id = "class_${UUID.randomUUID().toString().take(8)}"
+        val newClass = Classroom(
+            id = id,
+            title = clean,
+            description = description.trim(),
+            channelType = channelType.name,
+            ownerId = ownerProfile.uid,
+            staffUids = listOf(DemoAcademyStore.ADMIN_UID, DemoAcademyStore.TEACHER_UID, ownerProfile.uid).distinct(),
+            studentUids = listOf(DemoAcademyStore.STUDENT_UID),
+            enrolledEmails = listOf(DemoAcademyStore.DEMO_STUDENT_EMAIL),
+            approvedParentUids = listOf(DemoAcademyStore.PARENT_UID),
+            dailyProgressEnabled = dailyProgressEnabled,
+            createdAt = Timestamp.now(),
+            updatedAt = Timestamp.now()
+        )
+        DemoAcademyStore.classrooms.update { it + newClass }
+        return Result.success(id)
+    }
+
+    override suspend fun toggleMuteStudentChat(classId: String, muted: Boolean): Result<Unit> {
+        DemoAcademyStore.classrooms.update { list ->
+            list.map { if (it.id == classId) it.copy(muteStudentChat = muted, updatedAt = Timestamp.now()) else it }
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun toggleProctorMode(classId: String, active: Boolean): Result<Unit> {
+        DemoAcademyStore.classrooms.update { list ->
+            list.map { if (it.id == classId) it.copy(proctorModeActive = active, updatedAt = Timestamp.now()) else it }
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun enrollStudentEmail(classroom: Classroom, studentEmail: String): Result<Unit> {
+        val normalized = studentEmail.trim().lowercase()
+        if (!normalized.contains("@")) return Result.failure(IllegalArgumentException("Enter a valid student email address."))
+        DemoAcademyStore.classrooms.update { list ->
+            list.map {
+                if (it.id == classroom.id) {
+                    it.copy(enrolledEmails = (it.enrolledEmails + normalized).distinct(), updatedAt = Timestamp.now())
+                } else it
+            }
+        }
+        return Result.success(Unit)
+    }
+
+    override fun observeMessages(classId: String, uid: String, email: String): Flow<List<ChatMessage>> =
+        DemoAcademyStore.messagesByClass.map { it[classId].orEmpty() }
+
+    override suspend fun sendMessage(
+        classroom: Classroom,
+        senderProfile: UserProfile,
+        text: String,
+        audioDurationSec: Long?,
+        audioLocalPath: String?
+    ): Result<Unit> {
+        val clean = text.trim()
+        if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Message cannot be empty."))
+        if (classroom.muteStudentChat && !senderProfile.parsedRole.isStaff) {
+            return Result.failure(IllegalStateException("Student chat is muted during the live lesson."))
+        }
+        val msg = ChatMessage(
+            id = "msg_${UUID.randomUUID().toString().take(8)}",
+            senderId = senderProfile.uid,
+            senderName = senderProfile.name,
+            senderRole = senderProfile.parsedRole.name,
+            text = clean,
+            pinned = false,
+            audioDurationSec = audioDurationSec,
+            audioLocalPath = audioLocalPath,
+            classOwnerId = classroom.ownerId,
+            createdAt = Timestamp.now(),
+            updatedAt = Timestamp.now()
+        )
+        DemoAcademyStore.messagesByClass.update { map ->
+            map + (classroom.id to (map[classroom.id].orEmpty() + msg))
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun togglePinMessage(classroom: Classroom, message: ChatMessage, pinned: Boolean): Result<Unit> {
+        DemoAcademyStore.messagesByClass.update { map ->
+            val updated = map[classroom.id].orEmpty().map {
+                if (it.id == message.id) it.copy(pinned = pinned) else it
+            }
+            map + (classroom.id to updated)
+        }
+        DemoAcademyStore.classrooms.update { list ->
+            list.map {
+                if (it.id == classroom.id) {
+                    it.copy(
+                        pinnedAnnouncementId = if (pinned) message.id else "",
+                        pinnedAnnouncementText = if (pinned) message.text else ""
+                    )
+                } else it
+            }
+        }
+        return Result.success(Unit)
+    }
+
+    override fun observeClasswork(classId: String, uid: String, email: String): Flow<List<ClassworkItem>> =
+        DemoAcademyStore.classworkByClass.map { it[classId].orEmpty() }
+
+    override suspend fun addClasswork(
+        classroom: Classroom,
+        authorProfile: UserProfile,
+        title: String,
+        description: String,
+        itemType: ClassworkType,
+        resourceUrl: String,
+        dueDateLabel: String
+    ): Result<Unit> {
+        val clean = title.trim()
+        if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Title is required."))
+        val item = ClassworkItem(
+            id = "cw_${UUID.randomUUID().toString().take(8)}",
+            title = clean,
+            description = description.trim(),
+            itemType = itemType.name,
+            resourceUrl = resourceUrl.trim(),
+            dueDateLabel = dueDateLabel.trim(),
+            authorId = authorProfile.uid,
+            authorName = authorProfile.name,
+            createdAt = Timestamp.now(),
+            updatedAt = Timestamp.now()
+        )
+        DemoAcademyStore.classworkByClass.update { map ->
+            map + (classroom.id to (listOf(item) + map[classroom.id].orEmpty()))
+        }
+        return Result.success(Unit)
+    }
+
+    override fun observeDailyProgress(classId: String, uid: String, email: String): Flow<List<DailyProgressEntry>> =
+        DemoAcademyStore.progressByClass.map { it[classId].orEmpty() }
+
+    override suspend fun upsertDailyProgress(
+        classroom: Classroom,
+        staffUid: String,
+        entry: DailyProgressEntry
+    ): Result<Unit> {
+        val docId = entry.id.ifBlank { "prog_${entry.studentEmail.hashCode()}" }
+        val updatedEntry = entry.copy(
+            id = docId,
+            updatedByUid = staffUid,
+            updatedAt = Timestamp.now(),
+            createdAt = entry.createdAt ?: Timestamp.now()
+        )
+        DemoAcademyStore.progressByClass.update { map ->
+            val current = map[classroom.id].orEmpty().toMutableList()
+            val idx = current.indexOfFirst { it.id == docId || it.studentEmail.equals(entry.studentEmail, true) }
+            if (idx >= 0) current[idx] = updatedEntry else current.add(updatedEntry)
+            map + (classroom.id to current)
+        }
+        return Result.success(Unit)
+    }
+
+    override fun observeAssessments(classId: String, uid: String, email: String): Flow<List<AssessmentQuiz>> =
+        DemoAcademyStore.assessmentsByClass.map { it[classId].orEmpty() }
+
+    override suspend fun createAssessment(
+        classroom: Classroom,
+        authorUid: String,
+        title: String,
+        description: String,
+        proctorEnabled: Boolean,
+        durationMinutes: Long,
+        questions: List<QuizQuestion>
+    ): Result<Unit> {
+        val clean = title.trim()
+        if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Quiz title is required."))
+        val quiz = AssessmentQuiz(
+            id = "quiz_${UUID.randomUUID().toString().take(8)}",
+            title = clean,
+            description = description.trim(),
+            proctorEnabled = proctorEnabled,
+            durationMinutes = durationMinutes,
+            questions = questions,
+            authorId = authorUid,
+            createdAt = Timestamp.now(),
+            updatedAt = Timestamp.now()
+        )
+        DemoAcademyStore.assessmentsByClass.update { map ->
+            map + (classroom.id to (listOf(quiz) + map[classroom.id].orEmpty()))
+        }
+        return Result.success(Unit)
+    }
+
+    override fun observeProctorSessions(classId: String, isStaff: Boolean, uid: String): Flow<List<ProctorSession>> =
+        DemoAcademyStore.proctorByClass.map { map ->
+            val list = map[classId].orEmpty()
+            if (isStaff) list else list.filter { it.studentUid == uid }
+        }
+
+    override suspend fun upsertStudentProctorSession(
+        classroom: Classroom,
+        studentProfile: UserProfile,
+        assessment: AssessmentQuiz,
+        status: ProctorStatus,
+        tabSwitchCount: Long,
+        focusLossCount: Long,
+        copyPasteCount: Long,
+        recentEvents: List<String>,
+        submittedScore: Long?
+    ): Result<Unit> {
+        DemoAcademyStore.proctorByClass.update { map ->
+            val list = map[classroom.id].orEmpty().toMutableList()
+            val idx = list.indexOfFirst { it.studentUid == studentProfile.uid }
+            val existing = if (idx >= 0) list[idx] else null
+            if (existing?.testLocked == true) {
+                return Result.failure(IllegalStateException("Assessment is locked by your teacher."))
+            }
+            val next = ProctorSession(
+                id = studentProfile.uid,
+                studentUid = studentProfile.uid,
+                studentName = studentProfile.name,
+                studentEmail = studentProfile.email,
+                assessmentId = assessment.id,
+                assessmentTitle = assessment.title,
+                status = status.name,
+                tabSwitchCount = tabSwitchCount,
+                focusLossCount = focusLossCount,
+                copyPasteCount = copyPasteCount,
+                warningMessage = existing?.warningMessage.orEmpty(),
+                testLocked = existing?.testLocked ?: false,
+                submittedScore = submittedScore ?: existing?.submittedScore,
+                recentEvents = recentEvents.takeLast(30),
+                classOwnerId = classroom.ownerId,
+                staffUids = classroom.staffUids,
+                createdAt = existing?.createdAt ?: Timestamp.now(),
+                updatedAt = Timestamp.now()
+            )
+            if (idx >= 0) list[idx] = next else list.add(0, next)
+            map + (classroom.id to list)
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun sendProctorWarning(classId: String, studentUid: String, warningMessage: String): Result<Unit> {
+        DemoAcademyStore.proctorByClass.update { map ->
+            val updated = map[classId].orEmpty().map {
+                if (it.studentUid == studentUid) {
+                    it.copy(
+                        status = ProctorStatus.FLAGGED.name,
+                        warningMessage = warningMessage.trim(),
+                        updatedAt = Timestamp.now()
+                    )
+                } else it
+            }
+            map + (classId to updated)
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun setProctorTestLocked(classId: String, studentUid: String, locked: Boolean): Result<Unit> {
+        DemoAcademyStore.proctorByClass.update { map ->
+            val updated = map[classId].orEmpty().map {
+                if (it.studentUid == studentUid) {
+                    it.copy(
+                        status = if (locked) ProctorStatus.LOCKED.name else ProctorStatus.ACTIVE.name,
+                        testLocked = locked,
+                        updatedAt = Timestamp.now()
+                    )
+                } else it
+            }
+            map + (classId to updated)
+        }
+        return Result.success(Unit)
+    }
+
+    override fun observeParentLinkRequests(uid: String, isStaff: Boolean): Flow<List<ParentLinkRequest>> =
+        DemoAcademyStore.parentRequests.map { list ->
+            if (isStaff) list else list.filter { it.parentUid == uid }
+        }
+
+    override suspend fun createParentLinkRequest(
+        parentProfile: UserProfile,
+        studentIdentifier: String,
+        classCodeOrId: String
+    ): Result<Unit> {
+        val cleanStudent = studentIdentifier.trim()
+        if (cleanStudent.isEmpty()) return Result.failure(IllegalArgumentException("Enter student email or username."))
+        val matchingClass = DemoAcademyStore.classrooms.value.firstOrNull {
+            it.id.equals(classCodeOrId.trim(), true) || it.title.equals(classCodeOrId.trim(), true)
+        } ?: DemoAcademyStore.classrooms.value.first()
+
+        val req = ParentLinkRequest(
+            id = "req_${UUID.randomUUID().toString().take(8)}",
+            parentUid = parentProfile.uid,
+            parentName = parentProfile.name,
+            parentEmail = parentProfile.email,
+            studentIdentifier = cleanStudent,
+            classId = matchingClass.id,
+            classTitle = matchingClass.title,
+            classOwnerId = matchingClass.ownerId,
+            staffUids = matchingClass.staffUids,
+            status = LinkRequestStatus.PENDING.name,
+            createdAt = Timestamp.now(),
+            updatedAt = Timestamp.now()
+        )
+        DemoAcademyStore.parentRequests.update { listOf(req) + it }
+        return Result.success(Unit)
+    }
+
+    override suspend fun resolveParentLinkRequest(request: ParentLinkRequest, approved: Boolean): Result<Unit> {
+        DemoAcademyStore.parentRequests.update { list ->
+            list.map {
+                if (it.id == request.id) {
+                    it.copy(
+                        status = if (approved) LinkRequestStatus.APPROVED.name else LinkRequestStatus.REJECTED.name,
+                        updatedAt = Timestamp.now()
+                    )
+                } else it
+            }
+        }
+        if (approved) {
+            DemoAcademyStore.classrooms.update { list ->
+                list.map {
+                    if (it.id == request.classId) {
+                        it.copy(approvedParentUids = (it.approvedParentUids + request.parentUid).distinct())
+                    } else it
+                }
+            }
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun setLiveSessionActive(
+        classroom: Classroom,
+        active: Boolean,
+        hostName: String
+    ): Result<Unit> {
+        DemoAcademyStore.classrooms.update { list ->
+            list.map {
+                if (it.id == classroom.id) {
+                    it.copy(
+                        liveSessionActive = active,
+                        liveHostName = if (active) hostName else "",
+                        updatedAt = Timestamp.now()
+                    )
+                } else it
+            }
+        }
+        return Result.success(Unit)
+    }
+
+    override fun observeLiveParticipants(classId: String, uid: String, email: String): Flow<List<LiveParticipant>> =
+        DemoAcademyStore.liveParticipantsByClass.map { map ->
+            map[classId].orEmpty()
+                .sortedWith(
+                    compareByDescending<LiveParticipant> { it.parsedRole.isStaff }
+                        .thenByDescending { it.handRaised }
+                        .thenBy { it.name }
+                )
+        }
+
+    override suspend fun joinOrUpdateLiveParticipant(
+        classroom: Classroom,
+        profile: UserProfile,
+        cameraEnabled: Boolean,
+        micMuted: Boolean,
+        handRaised: Boolean,
+        speaking: Boolean,
+        reaction: String
+    ): Result<Unit> {
+        DemoAcademyStore.liveParticipantsByClass.update { map ->
+            val current = map[classroom.id].orEmpty().toMutableList()
+            val idx = current.indexOfFirst { it.uid == profile.uid }
+            val existing = if (idx >= 0) current[idx] else null
+            val updated = LiveParticipant(
+                id = profile.uid,
+                uid = profile.uid,
+                name = profile.name,
+                role = profile.parsedRole.name,
+                cameraEnabled = cameraEnabled,
+                micMuted = micMuted,
+                handRaised = handRaised,
+                speaking = speaking,
+                reaction = reaction,
+                classOwnerId = classroom.ownerId,
+                createdAt = existing?.createdAt ?: Timestamp.now(),
+                updatedAt = Timestamp.now()
+            )
+            if (idx >= 0) current[idx] = updated else current.add(updated)
+            map + (classroom.id to current)
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun leaveLiveSession(classId: String, uid: String): Result<Unit> {
+        DemoAcademyStore.liveParticipantsByClass.update { map ->
+            val filtered = map[classId].orEmpty().filterNot { it.uid == uid }
+            map + (classId to filtered)
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun setParticipantMicMuted(
+        classId: String,
+        participantUid: String,
+        muted: Boolean,
+        lowerHand: Boolean
+    ): Result<Unit> {
+        DemoAcademyStore.liveParticipantsByClass.update { map ->
+            val updated = map[classId].orEmpty().map { p ->
+                if (p.uid == participantUid) {
+                    p.copy(
+                        micMuted = muted,
+                        speaking = false,
+                        handRaised = if (lowerHand) false else p.handRaised,
+                        updatedAt = Timestamp.now()
+                    )
+                } else p
+            }
+            map + (classId to updated)
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun muteAllLiveStudents(classroom: Classroom): Result<Unit> {
+        DemoAcademyStore.liveParticipantsByClass.update { map ->
+            val updated = map[classroom.id].orEmpty().map { p ->
+                if (!p.parsedRole.isStaff) {
+                    p.copy(micMuted = true, speaking = false, updatedAt = Timestamp.now())
+                } else p
+            }
+            map + (classroom.id to updated)
+        }
+        return Result.success(Unit)
+    }
+
+    override fun observePolls(classId: String, uid: String, email: String): Flow<List<LivePoll>> =
+        DemoAcademyStore.pollsByClass.map { it[classId].orEmpty() }
+
+    override suspend fun createPoll(
+        classroom: Classroom,
+        authorUid: String,
+        question: String,
+        options: List<String>
+    ): Result<Unit> {
+        val cleanQ = question.trim()
+        val cleanOptions = options.map { it.trim() }.filter { it.isNotEmpty() }.take(4)
+        if (cleanQ.length < 2 || cleanOptions.size < 2) {
+            return Result.failure(IllegalArgumentException("Enter a poll question and at least 2 options."))
+        }
+        val poll = LivePoll(
+            id = "poll_${UUID.randomUUID().toString().take(8)}",
+            question = cleanQ,
+            options = cleanOptions,
+            optionCounts = List(cleanOptions.size) { 0L },
+            votedUids = emptyList(),
+            active = true,
+            authorId = authorUid,
+            classOwnerId = classroom.ownerId,
+            createdAt = Timestamp.now(),
+            updatedAt = Timestamp.now()
+        )
+        DemoAcademyStore.pollsByClass.update { map ->
+            map + (classroom.id to (listOf(poll) + map[classroom.id].orEmpty()))
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun votePoll(
+        classId: String,
+        poll: LivePoll,
+        voterUid: String,
+        optionIndex: Int
+    ): Result<Unit> {
+        if (!poll.active) return Result.failure(IllegalStateException("Poll is closed."))
+        if (voterUid in poll.votedUids) return Result.failure(IllegalStateException("You have already voted."))
+        if (optionIndex !in poll.options.indices) return Result.failure(IllegalArgumentException("Invalid option."))
+        DemoAcademyStore.pollsByClass.update { map ->
+            val updated = map[classId].orEmpty().map { p ->
+                if (p.id == poll.id && voterUid !in p.votedUids) {
+                    val counts = p.optionCounts.toMutableList()
+                    counts[optionIndex] = counts[optionIndex] + 1L
+                    p.copy(
+                        optionCounts = counts,
+                        votedUids = p.votedUids + voterUid,
+                        updatedAt = Timestamp.now()
+                    )
+                } else p
+            }
+            map + (classId to updated)
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun closePoll(classId: String, pollId: String): Result<Unit> {
+        DemoAcademyStore.pollsByClass.update { map ->
+            val updated = map[classId].orEmpty().map { p ->
+                if (p.id == pollId) p.copy(active = false, updatedAt = Timestamp.now()) else p
+            }
+            map + (classId to updated)
+        }
+        return Result.success(Unit)
+    }
+}

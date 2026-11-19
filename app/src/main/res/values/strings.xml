@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Bayaan Academy</string>
+    <string name="tagline">Online School Classroom &amp; Proctored Portal</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="demo_login_heading">Instant 1-Click Demo Login</string>
+    <string name="create_class">+ Create Class</string>
+    <string name="mute_student_chat">Mute Student Chat</string>
+    <string name="proctor_mode">Proctor Mode</string>
+    <string name="daily_progress_sheet">Daily Progress Sheet</string>
+</resources>

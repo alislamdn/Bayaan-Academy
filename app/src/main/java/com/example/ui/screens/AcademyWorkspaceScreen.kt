@@ -1,0 +1,489 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Assignment
+import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.Classroom
+import com.example.data.model.LiveParticipant
+import com.example.data.model.LivePoll
+import com.example.data.model.UiState
+import com.example.data.model.UserProfile
+import com.example.data.model.UserRole
+import com.example.ui.components.RoleBadgeChip
+import com.example.ui.theme.EmeraldContainer
+import com.example.ui.theme.EmeraldDeep
+import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.PureWhite
+import com.example.ui.theme.RoseDanger
+import com.example.ui.theme.Slate600
+import com.example.ui.viewmodel.AcademyViewModel
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AcademyWorkspaceScreen(
+    viewModel: AcademyViewModel,
+    profile: UserProfile,
+    onSwitchDemoRole: ((UserRole) -> Unit)?,
+    onSignOut: () -> Unit
+) {
+    val classroomsState by viewModel.classroomsState.collectAsStateWithLifecycle()
+    val selectedClassroom by viewModel.selectedClassroom.collectAsStateWithLifecycle()
+    val selectedTabIndex by viewModel.selectedTabIndex.collectAsStateWithLifecycle()
+    val messagesState by viewModel.messagesState.collectAsStateWithLifecycle()
+    val classworkState by viewModel.classworkState.collectAsStateWithLifecycle()
+    val progressState by viewModel.progressState.collectAsStateWithLifecycle()
+    val assessmentsState by viewModel.assessmentsState.collectAsStateWithLifecycle()
+    val proctorSessionsState by viewModel.proctorSessionsState.collectAsStateWithLifecycle()
+    val parentRequestsState by viewModel.parentRequestsState.collectAsStateWithLifecycle()
+    val liveParticipantsState by viewModel.liveParticipantsState.collectAsStateWithLifecycle()
+    val pollsState by viewModel.pollsState.collectAsStateWithLifecycle()
+    val isInLiveRoom by viewModel.isInLiveRoom.collectAsStateWithLifecycle()
+    val feedbackMessage by viewModel.feedbackMessage.collectAsStateWithLifecycle()
+    val activeQuiz by viewModel.activeQuiz.collectAsStateWithLifecycle()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(feedbackMessage) {
+        val msg = feedbackMessage
+        if (msg != null) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearFeedback()
+        }
+    }
+
+    val currentQuiz = activeQuiz
+    val currentClass = selectedClassroom
+
+    // Full-screen Live Video & Voice Classroom Stage
+    if (isInLiveRoom && currentClass != null) {
+        val participants = (liveParticipantsState as? UiState.Success)?.data.orEmpty()
+        val polls = (pollsState as? UiState.Success)?.data.orEmpty()
+        LiveClassroomScreen(
+            classroom = currentClass,
+            profile = profile,
+            participants = participants,
+            polls = polls,
+            onSyncPresence = viewModel::syncLivePresence,
+            onMuteParticipant = viewModel::setParticipantMicMuted,
+            onMuteAllStudents = viewModel::muteAllLiveStudents,
+            onCreatePoll = viewModel::createPoll,
+            onVotePoll = viewModel::votePoll,
+            onClosePoll = viewModel::closePoll,
+            onEndSessionForAll = viewModel::endLiveSessionForAll,
+            onLeaveRoom = viewModel::leaveLiveClassroom
+        )
+        return
+    }
+
+    // If Student is taking a Proctored Quiz, render full-screen Proctored Assessment
+    if (currentQuiz != null && currentClass != null) {
+        val liveSessions = (proctorSessionsState as? UiState.Success)?.data.orEmpty()
+        val mySession = liveSessions.firstOrNull { it.studentUid == profile.uid }
+        ProctoredQuizSessionScreen(
+            quiz = currentQuiz,
+            classroomProctorActive = currentClass.proctorModeActive,
+            liveSession = mySession,
+            onRecordProctorEvent = viewModel::recordProctorEvent,
+            onSubmitScore = viewModel::submitAssessment,
+            onExit = viewModel::exitAssessment
+        )
+        return
+    }
+
+    val classrooms = (classroomsState as? UiState.Success)?.data.orEmpty()
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isExpandedWidth = maxWidth >= 840.dp
+        val drawerState = rememberDrawerState(DrawerValue.Closed)
+        val scope = rememberCoroutineScope()
+
+        val sidebarContent: @Composable () -> Unit = {
+            SidebarDrawerContent(
+                profile = profile,
+                classrooms = classrooms,
+                selectedClassId = currentClass?.id,
+                isDemoMode = viewModel.isDemoMode,
+                onSelectClass = { id ->
+                    viewModel.selectClass(id)
+                    if (!isExpandedWidth) scope.launch { drawerState.close() }
+                },
+                onCreateClass = viewModel::createClassroom,
+                onSwitchDemoRole = onSwitchDemoRole,
+                onSignOut = onSignOut
+            )
+        }
+
+        val workspaceScaffold: @Composable () -> Unit = {
+            Scaffold(
+                contentWindowInsets = WindowInsets.safeDrawing,
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+                topBar = {
+                    TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ),
+                        navigationIcon = {
+                            if (!isExpandedWidth) {
+                                IconButton(
+                                    onClick = { scope.launch { drawerState.open() } },
+                                    modifier = Modifier.size(48.dp).testTag("open_sidebar_button")
+                                ) {
+                                    Icon(Icons.Rounded.Menu, contentDescription = "Open Classes Sidebar")
+                                }
+                            }
+                        },
+                        title = {
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = currentClass?.title ?: "Bayaan Academy",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    RoleBadgeChip(role = profile.parsedRole)
+                                }
+                                if (currentClass?.description?.isNotBlank() == true) {
+                                    Text(
+                                        text = currentClass.description,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Slate600,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        },
+                        actions = {
+                            if (currentClass != null) {
+                                Button(
+                                    onClick = viewModel::enterLiveClassroom,
+                                    shape = RoundedCornerShape(50),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (currentClass.liveSessionActive) EmeraldPrimary else EmeraldContainer,
+                                        contentColor = if (currentClass.liveSessionActive) PureWhite else EmeraldDeep
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 12.dp),
+                                    modifier = Modifier
+                                        .padding(end = 6.dp)
+                                        .height(40.dp)
+                                        .testTag("join_live_room_button")
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Videocam,
+                                        contentDescription = "Join Video & Voice Class",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = if (currentClass.liveSessionActive) "Live" else "Video",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            if (viewModel.isDemoMode) {
+                                Surface(
+                                    color = EmeraldContainer,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.padding(end = 10.dp)
+                                ) {
+                                    Text(
+                                        text = "DEMO",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = EmeraldDeep,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    )
+                }
+            ) { innerPadding ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    if (classroomsState is UiState.Loading) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
+                        }
+                    } else if (currentClass == null) {
+                        EmptyClassroomDashboard(profile = profile)
+                    } else {
+                        val liveParticipants = (liveParticipantsState as? UiState.Success)?.data.orEmpty()
+                        val polls = (pollsState as? UiState.Success)?.data.orEmpty()
+                        if (currentClass.liveSessionActive) {
+                            Surface(
+                                color = EmeraldContainer.copy(alpha = 0.55f),
+                                border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.35f)),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                ) {
+                                    Surface(color = RoseDanger, shape = RoundedCornerShape(50)) {
+                                        Text(
+                                            text = "LIVE",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = PureWhite,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Live Video & Voice Class Active",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = EmeraldDeep
+                                        )
+                                        Text(
+                                            text = buildString {
+                                                if (currentClass.liveHostName.isNotBlank()) {
+                                                    append("Host: ${currentClass.liveHostName} • ")
+                                                }
+                                                append("${liveParticipants.size} active")
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Slate600
+                                        )
+                                    }
+                                    Button(
+                                        onClick = viewModel::enterLiveClassroom,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = EmeraldPrimary,
+                                            contentColor = PureWhite
+                                        ),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.height(40.dp).testTag("banner_join_live_button")
+                                    ) {
+                                        Text("Join Room", fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+
+                        ClassroomTabsContent(
+                            classroom = currentClass,
+                            profile = profile,
+                            selectedTabIndex = selectedTabIndex,
+                            onSelectTab = viewModel::selectTab,
+                            messagesState = messagesState,
+                            classworkState = classworkState,
+                            progressState = progressState,
+                            assessmentsState = assessmentsState,
+                            proctorSessionsState = proctorSessionsState,
+                            parentRequestsState = parentRequestsState,
+                            activePoll = polls.firstOrNull { it.active },
+                            viewModel = viewModel
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isExpandedWidth) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.width(288.dp).fillMaxHeight()) {
+                    sidebarContent()
+                }
+                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    workspaceScaffold()
+                }
+            }
+        } else {
+            ModalNavigationDrawer(
+                drawerState = drawerState,
+                drawerContent = {
+                    ModalDrawerSheet(modifier = Modifier.width(300.dp)) {
+                        sidebarContent()
+                    }
+                }
+            ) {
+                workspaceScaffold()
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ClassroomTabsContent(
+    classroom: Classroom,
+    profile: UserProfile,
+    selectedTabIndex: Int,
+    onSelectTab: (Int) -> Unit,
+    messagesState: UiState<List<com.example.data.model.ChatMessage>>,
+    classworkState: UiState<List<com.example.data.model.ClassworkItem>>,
+    progressState: UiState<List<com.example.data.model.DailyProgressEntry>>,
+    assessmentsState: UiState<List<com.example.data.model.AssessmentQuiz>>,
+    proctorSessionsState: UiState<List<com.example.data.model.ProctorSession>>,
+    parentRequestsState: UiState<List<com.example.data.model.ParentLinkRequest>>,
+    activePoll: LivePoll?,
+    viewModel: AcademyViewModel
+) {
+    val tabTitles = listOf("Live Chat", "Classwork", "Proctor", "Roster")
+    val tabIcons = listOf(
+        Icons.AutoMirrored.Rounded.Chat,
+        Icons.AutoMirrored.Rounded.Assignment,
+        Icons.Rounded.Shield,
+        Icons.Rounded.Groups
+    )
+
+    PrimaryTabRow(
+        selectedTabIndex = selectedTabIndex,
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentColor = EmeraldPrimary
+    ) {
+        tabTitles.forEachIndexed { idx, label ->
+            Tab(
+                selected = selectedTabIndex == idx,
+                onClick = { onSelectTab(idx) },
+                icon = { Icon(tabIcons[idx], contentDescription = null, modifier = Modifier.size(18.dp)) },
+                text = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                modifier = Modifier.testTag("workspace_tab_$idx")
+            )
+        }
+    }
+
+    when (selectedTabIndex) {
+        0 -> LiveMessagingTab(
+            classroom = classroom,
+            profile = profile,
+            messagesState = messagesState,
+            activePoll = activePoll,
+            onSendMessage = viewModel::sendMessage,
+            onSendVoiceNote = viewModel::sendVoiceNote,
+            onTogglePin = viewModel::togglePinMessage,
+            onToggleMuteStudentChat = viewModel::toggleMuteChat,
+            onVotePoll = viewModel::votePoll,
+            onClosePoll = viewModel::closePoll,
+            onFeedback = viewModel::showFeedback
+        )
+        1 -> ClassworkProgressTab(
+            classroom = classroom,
+            profile = profile,
+            classworkState = classworkState,
+            progressState = progressState,
+            onAddClasswork = viewModel::addClasswork,
+            onSaveDailyProgress = viewModel::saveDailyProgress
+        )
+        2 -> ProctorAssessmentsTab(
+            classroom = classroom,
+            profile = profile,
+            assessmentsState = assessmentsState,
+            proctorSessionsState = proctorSessionsState,
+            onToggleProctorMode = viewModel::toggleProctorMode,
+            onCreateAssessment = viewModel::createAssessment,
+            onStartAssessment = viewModel::startAssessment,
+            onSendWarning = viewModel::sendProctorWarning,
+            onSetTestLocked = viewModel::setProctorTestLocked
+        )
+        else -> RosterEnrollmentTab(
+            classroom = classroom,
+            profile = profile,
+            parentRequestsState = parentRequestsState,
+            onEnrollStudentEmail = viewModel::enrollStudentEmail,
+            onSubmitParentLinkRequest = viewModel::submitParentLinkRequest,
+            onResolveParentLink = viewModel::resolveParentLinkRequest
+        )
+    }
+}
+
+@Composable
+private fun EmptyClassroomDashboard(profile: UserProfile) {
+    Column(
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxSize().padding(28.dp)
+    ) {
+        Text(
+            text = when (profile.parsedRole) {
+                UserRole.STUDENT -> "Waiting for Class Enrollment"
+                UserRole.PARENT -> "Waiting for Teacher Link Approval"
+                else -> "Select or Create a Class"
+            },
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = when (profile.parsedRole) {
+                UserRole.STUDENT -> "Your classes will appear automatically as soon as your teacher adds ${profile.email} to a class Roster."
+                UserRole.PARENT -> "Once a teacher or admin approves your link request for ${profile.linkedStudentEmail}, classes will appear here."
+                else -> "Open the sidebar and tap Create Class to add a classroom."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = Slate600
+        )
+    }
+}

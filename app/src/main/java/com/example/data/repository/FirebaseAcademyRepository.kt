@@ -1,0 +1,1317 @@
+package com.example.data.repository
+
+import android.content.Context
+import com.example.R
+import com.example.data.firebase.OperationType
+import com.example.data.firebase.handleFirestoreError
+import com.example.data.model.AssessmentQuiz
+import com.example.data.model.ChannelType
+import com.example.data.model.ChatMessage
+import com.example.data.model.Classroom
+import com.example.data.model.ClassworkItem
+import com.example.data.model.ClassworkType
+import com.example.data.model.DailyProgressEntry
+import com.example.data.model.LinkRequestStatus
+import com.example.data.model.LiveParticipant
+import com.example.data.model.LivePoll
+import com.example.data.model.ParentLinkRequest
+import com.example.data.model.ProctorSession
+import com.example.data.model.ProctorStatus
+import com.example.data.model.QuizQuestion
+import com.example.data.model.UserProfile
+import com.example.data.model.UserRole
+import com.google.firebase.Firebase
+import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
+import java.util.UUID
+
+class FirebaseAcademyRepository(
+    private val db: FirebaseFirestore,
+    private val auth: FirebaseAuth = Firebase.auth
+) : AcademyRepository {
+
+    constructor(context: Context) : this(
+        FirebaseFirestore.getInstance(
+            context.applicationContext.getString(R.string.firestore_database_id)
+        )
+    )
+
+    private fun requireUserId(): String =
+        auth.currentUser?.uid
+            ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
+
+    private fun sanitizeId(raw: String): String =
+        raw.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(120).ifBlank { "id_${UUID.randomUUID().toString().take(8)}" }
+
+    private fun <T> Flow<T>.logAndRethrow(uid: String, operation: OperationType, path: String): Flow<T> =
+        this.catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val toLog = firestoreError ?: (error as? Exception)
+            if (toLog != null && auth.currentUser?.uid == uid) {
+                handleFirestoreError(toLog, operation, path)
+            }
+            throw error
+        }
+
+    override fun observeUserProfile(uid: String): Flow<UserProfile?> = flow {
+        val activeUid = requireUserId()
+        check(activeUid == uid)
+        val path = "users/$uid"
+        db.collection("users").document(uid)
+            .snapshots()
+            .map { it.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+            .logAndRethrow(uid, OperationType.GET, path)
+            .collect { emit(it) }
+    }
+
+    override suspend fun saveUserProfile(
+        uid: String,
+        name: String,
+        email: String,
+        role: UserRole,
+        institutionName: String,
+        dailyProgressEnabled: Boolean,
+        linkedStudentEmail: String
+    ): Result<UserProfile> {
+        val path = "users/$uid"
+        return try {
+            val activeUid = requireUserId()
+            check(activeUid == uid)
+            val cleanName = name.trim().take(80).ifBlank { "Bayaan Member" }
+            val cleanEmail = email.trim().lowercase().take(150).ifBlank { "member@bayaan.edu" }
+            val docRef = db.collection("users").document(uid)
+            val existing = docRef.get().await()
+            if (existing.exists()) {
+                val updates = mapOf(
+                    "name" to cleanName,
+                    "institutionName" to institutionName.trim().take(120),
+                    "dailyProgressEnabled" to dailyProgressEnabled,
+                    "linkedStudentEmail" to linkedStudentEmail.trim().lowercase().take(150),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                docRef.update(updates).await()
+            } else {
+                val payload = mapOf(
+                    "uid" to uid,
+                    "name" to cleanName,
+                    "email" to cleanEmail,
+                    "role" to role.name,
+                    "institutionName" to institutionName.trim().take(120),
+                    "dailyProgressEnabled" to dailyProgressEnabled,
+                    "linkedStudentEmail" to linkedStudentEmail.trim().lowercase().take(150),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                docRef.set(payload).await()
+            }
+            val saved = docRef.get().await()
+                .toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                ?: UserProfile(
+                    id = uid,
+                    uid = uid,
+                    name = cleanName,
+                    email = cleanEmail,
+                    role = role.name,
+                    institutionName = institutionName.trim(),
+                    dailyProgressEnabled = dailyProgressEnabled,
+                    linkedStudentEmail = linkedStudentEmail.trim().lowercase()
+                )
+            Result.success(saved)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun seedDefaultSchoolIfNeeded(profile: UserProfile): Result<Unit> {
+        if (!profile.parsedRole.isStaff) return Result.success(Unit)
+        val uid = profile.uid
+        val path = "classrooms"
+        return try {
+            requireUserId()
+            val existing = db.collection("classrooms")
+                .whereArrayContains("staffUids", uid)
+                .limit(1)
+                .get()
+                .await()
+            if (!existing.isEmpty) return Result.success(Unit)
+
+            val prefix = sanitizeId(uid.take(10))
+            val seeds = listOf(
+                Triple("${prefix}_quran_tajweed", "Quran & Tajweed", ChannelType.CLASS) to
+                    "Makharij, Noon Sakinah rules, and daily Hifz recitation.",
+                Triple("${prefix}_islamic_studies", "Islamic Studies", ChannelType.CLASS) to
+                    "Aqeedah, Seerah, and foundational Fiqh modules.",
+                Triple("${prefix}_arabic_level_1", "Arabic Level 1", ChannelType.CLASS) to
+                    "Classical Arabic morphology, vocabulary, and reading.",
+                Triple("${prefix}_teacher_announcements", "Teacher Announcements", ChannelType.ANNOUNCEMENTS) to
+                    "Official notices from Bayaan Academy faculty.",
+                Triple("${prefix}_general_chat", "General School Chat", ChannelType.GENERAL_CHAT) to
+                    "School-wide community lounge for students, parents, and teachers."
+            )
+
+            val batch = db.batch()
+            val defaultStudentEmail = "student.demo@bayaan.edu"
+            for ((meta, desc) in seeds) {
+                val (classId, title, type) = meta
+                val classRef = db.collection("classrooms").document(classId)
+                val pinnedText = if (type == ChannelType.CLASS) {
+                    "Welcome to $title! Please review today's lesson link before class."
+                } else ""
+                val classMap = mutableMapOf<String, Any>(
+                    "title" to title,
+                    "description" to desc,
+                    "channelType" to type.name,
+                    "ownerId" to uid,
+                    "staffUids" to listOf(uid),
+                    "studentUids" to emptyList<String>(),
+                    "enrolledEmails" to listOf(defaultStudentEmail),
+                    "approvedParentUids" to emptyList<String>(),
+                    "muteStudentChat" to false,
+                    "proctorModeActive" to (title == "Quran & Tajweed"),
+                    "dailyProgressEnabled" to profile.dailyProgressEnabled,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (pinnedText.isNotEmpty()) {
+                    classMap["pinnedAnnouncementId"] = "welcome_msg"
+                    classMap["pinnedAnnouncementText"] = pinnedText
+                }
+                batch.set(classRef, classMap)
+
+                val codeRef = db.collection("class_codes").document(classId)
+                batch.set(
+                    codeRef,
+                    mapOf(
+                        "title" to title,
+                        "classOwnerId" to uid,
+                        "staffUids" to listOf(uid),
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+
+                val msgRef = classRef.collection("messages").document("welcome_msg")
+                batch.set(
+                    msgRef,
+                    mapOf(
+                        "senderId" to uid,
+                        "senderName" to profile.name.ifBlank { "Teacher" },
+                        "senderRole" to profile.role,
+                        "text" to (pinnedText.ifBlank { "Welcome to $title! Feel free to ask questions here." }),
+                        "pinned" to pinnedText.isNotEmpty(),
+                        "classOwnerId" to uid,
+                        "memberUids" to listOf(uid),
+                        "enrolledEmails" to listOf(defaultStudentEmail),
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+
+                if (type == ChannelType.CLASS) {
+                    val cwRef = classRef.collection("classwork").document("cw_intro")
+                    batch.set(
+                        cwRef,
+                        mapOf(
+                            "title" to "$title — Week 1 Study Guide",
+                            "description" to "Review key terminology and practice aloud for 15 minutes.",
+                            "itemType" to ClassworkType.STUDY_MATERIAL.name,
+                            "resourceUrl" to "https://quran.com",
+                            "dueDateLabel" to "This Friday",
+                            "authorId" to uid,
+                            "authorName" to profile.name.ifBlank { "Teacher" },
+                            "classOwnerId" to uid,
+                            "memberUids" to listOf(uid),
+                            "enrolledEmails" to listOf(defaultStudentEmail),
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+
+                    val quizRef = classRef.collection("assessments").document("quiz_intro")
+                    batch.set(
+                        quizRef,
+                        mapOf(
+                            "title" to "$title Checkpoint Quiz",
+                            "description" to "Proctored quick check — stay on screen until submitted.",
+                            "proctorEnabled" to true,
+                            "durationMinutes" to 10L,
+                            "questions" to listOf(
+                                mapOf(
+                                    "prompt" to "Which principle ensures clear recitation and accuracy in $title?",
+                                    "options" to listOf(
+                                        "Consistent Makharij & focus",
+                                        "Rushing without pauses",
+                                        "Skipping vowel marks",
+                                        "Ignoring teacher feedback"
+                                    ),
+                                    "correctIndex" to 0L
+                                ),
+                                mapOf(
+                                    "prompt" to "Before starting a class session at Bayaan Academy, students should:",
+                                    "options" to listOf(
+                                        "Switch apps repeatedly",
+                                        "Review the pinned announcement & materials",
+                                        "Mute the teacher",
+                                        "Skip daily practice"
+                                    ),
+                                    "correctIndex" to 1L
+                                )
+                            ),
+                            "authorId" to uid,
+                            "classOwnerId" to uid,
+                            "memberUids" to listOf(uid),
+                            "enrolledEmails" to listOf(defaultStudentEmail),
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    override fun observeClassroomsForUser(profile: UserProfile): Flow<List<Classroom>> = flow {
+        val uid = requireUserId()
+        val emailLower = profile.email.trim().lowercase()
+        val role = profile.parsedRole
+        val baseFlow: Flow<List<Classroom>> = when (role) {
+            UserRole.ADMIN, UserRole.TEACHER -> {
+                db.collection("classrooms")
+                    .whereArrayContains("staffUids", uid)
+                    .snapshots()
+                    .map { it.toObjects(Classroom::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+            }
+            UserRole.STUDENT -> {
+                val byUid = db.collection("classrooms")
+                    .whereArrayContains("studentUids", uid)
+                    .snapshots()
+                    .map { it.toObjects(Classroom::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+                if (emailLower.isNotBlank()) {
+                    val byEmail = db.collection("classrooms")
+                        .whereArrayContains("enrolledEmails", emailLower)
+                        .snapshots()
+                        .map { it.toObjects(Classroom::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+                    combine(byUid, byEmail) { a, b ->
+                        (a + b).distinctBy { it.id }
+                    }
+                } else {
+                    byUid
+                }
+            }
+            UserRole.PARENT -> {
+                db.collection("classrooms")
+                    .whereArrayContains("approvedParentUids", uid)
+                    .snapshots()
+                    .map { it.toObjects(Classroom::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+            }
+        }
+
+        baseFlow
+            .map { list ->
+                if (role == UserRole.STUDENT) {
+                    list.forEach { classroom ->
+                        if (uid !in classroom.studentUids && emailLower in classroom.enrolledEmails) {
+                            claimStudentUidSilently(classroom, uid)
+                        }
+                    }
+                }
+                list.sortedWith(
+                    compareBy<Classroom> { it.parsedChannelType.ordinal }
+                        .thenBy { it.title }
+                )
+            }
+            .logAndRethrow(uid, OperationType.LIST, "classrooms")
+            .collect { emit(it) }
+    }
+
+    private suspend fun claimStudentUidSilently(classroom: Classroom, uid: String) {
+        try {
+            val updatedStudents = (classroom.studentUids + uid).distinct()
+            db.collection("classrooms").document(classroom.id).update(
+                mapOf(
+                    "studentUids" to updatedStudents,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "classrooms/${classroom.id}")
+        }
+    }
+
+    override suspend fun createClassroom(
+        ownerProfile: UserProfile,
+        title: String,
+        description: String,
+        channelType: ChannelType,
+        dailyProgressEnabled: Boolean
+    ): Result<String> {
+        val uid = ownerProfile.uid
+        val classId = sanitizeId("${title.lowercase().replace(" ", "_")}_${UUID.randomUUID().toString().take(6)}")
+        val path = "classrooms/$classId"
+        return try {
+            requireUserId()
+            val cleanTitle = title.trim().take(80)
+            require(cleanTitle.length >= 2) { "Class title must be at least 2 characters." }
+            val cleanDesc = description.trim().take(240)
+            val batch = db.batch()
+            val classRef = db.collection("classrooms").document(classId)
+            batch.set(
+                classRef,
+                mapOf(
+                    "title" to cleanTitle,
+                    "description" to cleanDesc,
+                    "channelType" to channelType.name,
+                    "ownerId" to uid,
+                    "staffUids" to listOf(uid),
+                    "studentUids" to emptyList<String>(),
+                    "enrolledEmails" to emptyList<String>(),
+                    "approvedParentUids" to emptyList<String>(),
+                    "muteStudentChat" to false,
+                    "proctorModeActive" to false,
+                    "dailyProgressEnabled" to dailyProgressEnabled,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.set(
+                db.collection("class_codes").document(classId),
+                mapOf(
+                    "title" to cleanTitle,
+                    "classOwnerId" to uid,
+                    "staffUids" to listOf(uid),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.commit().await()
+            Result.success(classId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun toggleMuteStudentChat(classId: String, muted: Boolean): Result<Unit> =
+        updateClassroomField(classId, "muteStudentChat", muted)
+
+    override suspend fun toggleProctorMode(classId: String, active: Boolean): Result<Unit> =
+        updateClassroomField(classId, "proctorModeActive", active)
+
+    private suspend fun updateClassroomField(classId: String, field: String, value: Any): Result<Unit> {
+        val path = "classrooms/$classId"
+        return try {
+            requireUserId()
+            db.collection("classrooms").document(classId).update(
+                mapOf(
+                    field to value,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun enrollStudentEmail(classroom: Classroom, studentEmail: String): Result<Unit> {
+        val path = "classrooms/${classroom.id}"
+        return try {
+            requireUserId()
+            val normalized = studentEmail.trim().lowercase()
+            require(normalized.contains("@") && normalized.length in 3..150) {
+                "Enter a valid student email address."
+            }
+            val updatedEmails = (classroom.enrolledEmails + normalized).distinct().take(100)
+            db.collection("classrooms").document(classroom.id).update(
+                mapOf(
+                    "enrolledEmails" to updatedEmails,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            syncSubcollectionMembership(classroom.id, classroom.allMemberUids(), updatedEmails)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun syncSubcollectionMembership(
+        classId: String,
+        memberUids: List<String>,
+        enrolledEmails: List<String>
+    ) {
+        val subcollections = listOf("messages", "classwork", "progress", "assessments", "live_participants", "polls")
+        val classRef = db.collection("classrooms").document(classId)
+        for (sub in subcollections) {
+            try {
+                val docs = classRef.collection(sub).get().await()
+                if (!docs.isEmpty) {
+                    val batch = db.batch()
+                    for (doc in docs.documents) {
+                        batch.update(
+                            doc.reference,
+                            mapOf(
+                                "memberUids" to memberUids.take(200),
+                                "enrolledEmails" to enrolledEmails.take(100),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                    }
+                    batch.commit().await()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleFirestoreError(e, OperationType.UPDATE, "classrooms/$classId/$sub")
+            }
+        }
+    }
+
+    private fun <T> observeClassSubcollection(
+        classId: String,
+        subcollection: String,
+        uid: String,
+        email: String,
+        mapper: (DocumentSnapshot) -> T?
+    ): Flow<List<T>> = flow {
+        requireUserId()
+        val path = "classrooms/$classId/$subcollection"
+        val col = db.collection("classrooms").document(classId).collection(subcollection)
+        val byUid = col.whereArrayContains("memberUids", uid).snapshots()
+            .map { snap -> snap.documents.mapNotNull(mapper) }
+        val normalizedEmail = email.trim().lowercase()
+        val combined = if (normalizedEmail.isNotBlank()) {
+            val byEmail = col.whereArrayContains("enrolledEmails", normalizedEmail).snapshots()
+                .map { snap -> snap.documents.mapNotNull(mapper) }
+            combine(byUid, byEmail) { a, b -> (a + b) }
+        } else {
+            byUid
+        }
+        combined
+            .logAndRethrow(uid, OperationType.LIST, path)
+            .collect { emit(it) }
+    }
+
+    override fun observeMessages(classId: String, uid: String, email: String): Flow<List<ChatMessage>> =
+        observeClassSubcollection(classId, "messages", uid, email) {
+            it.toObject(ChatMessage::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        }.map { list ->
+            list.distinctBy { it.id }
+                .sortedBy { it.createdAt ?: Timestamp(0, 0) }
+        }
+
+    override suspend fun sendMessage(
+        classroom: Classroom,
+        senderProfile: UserProfile,
+        text: String,
+        audioDurationSec: Long?,
+        audioLocalPath: String?
+    ): Result<Unit> {
+        val path = "classrooms/${classroom.id}/messages"
+        return try {
+            val uid = requireUserId()
+            val cleanText = text.trim().take(1000)
+            require(cleanText.isNotEmpty()) { "Message cannot be empty." }
+            val docRef = db.collection("classrooms").document(classroom.id)
+                .collection("messages").document()
+            val payload = mutableMapOf<String, Any>(
+                "senderId" to uid,
+                "senderName" to senderProfile.name.trim().take(80).ifBlank { "Member" },
+                "senderRole" to senderProfile.parsedRole.name,
+                "text" to cleanText,
+                "pinned" to false,
+                "classOwnerId" to classroom.ownerId,
+                "memberUids" to (classroom.allMemberUids() + uid).distinct().take(200),
+                "enrolledEmails" to classroom.enrolledEmails.take(100),
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (audioDurationSec != null && audioDurationSec > 0L) {
+                payload["audioDurationSec"] = audioDurationSec.coerceIn(1L, 300L)
+            }
+            if (!audioLocalPath.isNullOrBlank()) {
+                payload["audioLocalPath"] = audioLocalPath.take(500)
+            }
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun togglePinMessage(
+        classroom: Classroom,
+        message: ChatMessage,
+        pinned: Boolean
+    ): Result<Unit> {
+        val path = "classrooms/${classroom.id}/messages/${message.id}"
+        return try {
+            requireUserId()
+            val batch = db.batch()
+            val msgRef = db.collection("classrooms").document(classroom.id)
+                .collection("messages").document(message.id)
+            batch.update(
+                msgRef,
+                mapOf(
+                    "pinned" to pinned,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            val classRef = db.collection("classrooms").document(classroom.id)
+            batch.update(
+                classRef,
+                mapOf(
+                    "pinnedAnnouncementId" to if (pinned) message.id else "",
+                    "pinnedAnnouncementText" to if (pinned) message.text.take(500) else "",
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override fun observeClasswork(classId: String, uid: String, email: String): Flow<List<ClassworkItem>> =
+        observeClassSubcollection(classId, "classwork", uid, email) {
+            it.toObject(ClassworkItem::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        }.map { list ->
+            list.distinctBy { it.id }
+                .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+        }
+
+    override suspend fun addClasswork(
+        classroom: Classroom,
+        authorProfile: UserProfile,
+        title: String,
+        description: String,
+        itemType: ClassworkType,
+        resourceUrl: String,
+        dueDateLabel: String
+    ): Result<Unit> {
+        val path = "classrooms/${classroom.id}/classwork"
+        return try {
+            val uid = requireUserId()
+            val cleanTitle = title.trim().take(120)
+            require(cleanTitle.isNotEmpty()) { "Title is required." }
+            val docRef = db.collection("classrooms").document(classroom.id)
+                .collection("classwork").document()
+            val payload = mapOf(
+                "title" to cleanTitle,
+                "description" to description.trim().take(1000),
+                "itemType" to itemType.name,
+                "resourceUrl" to resourceUrl.trim().take(500).ifBlank { null },
+                "dueDateLabel" to dueDateLabel.trim().take(60).ifBlank { null },
+                "authorId" to uid,
+                "authorName" to authorProfile.name.trim().take(80).ifBlank { "Teacher" },
+                "classOwnerId" to classroom.ownerId,
+                "memberUids" to classroom.allMemberUids().take(200),
+                "enrolledEmails" to classroom.enrolledEmails.take(100),
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            ).filterValues { it != null } as Map<String, Any>
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override fun observeDailyProgress(classId: String, uid: String, email: String): Flow<List<DailyProgressEntry>> =
+        observeClassSubcollection(classId, "progress", uid, email) {
+            it.toObject(DailyProgressEntry::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        }.map { list ->
+            list.distinctBy { it.id }
+                .sortedBy { it.studentName }
+        }
+
+    override suspend fun upsertDailyProgress(
+        classroom: Classroom,
+        staffUid: String,
+        entry: DailyProgressEntry
+    ): Result<Unit> {
+        val docId = sanitizeId(entry.id.ifBlank { "${entry.studentEmail}_${entry.dateLabel}" })
+        val path = "classrooms/${classroom.id}/progress/$docId"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("classrooms").document(classroom.id)
+                .collection("progress").document(docId)
+            val snap = docRef.get().await()
+            if (snap.exists()) {
+                docRef.update(
+                    mapOf(
+                        "studentName" to entry.studentName.trim().take(80).ifBlank { entry.studentEmail },
+                        "studentUid" to entry.studentUid.take(128),
+                        "memorizationCompleted" to entry.memorizationCompleted,
+                        "tajweedPracticed" to entry.tajweedPracticed,
+                        "homeworkSubmitted" to entry.homeworkSubmitted,
+                        "adabParticipation" to entry.adabParticipation,
+                        "teacherNotes" to entry.teacherNotes.trim().take(500),
+                        "updatedByUid" to uid,
+                        "memberUids" to classroom.allMemberUids().take(200),
+                        "enrolledEmails" to classroom.enrolledEmails.take(100),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                docRef.set(
+                    mapOf(
+                        "studentEmail" to entry.studentEmail.trim().lowercase().take(150),
+                        "studentName" to entry.studentName.trim().take(80).ifBlank { entry.studentEmail },
+                        "studentUid" to entry.studentUid.take(128),
+                        "dateLabel" to entry.dateLabel.trim().take(40).ifBlank { "Today" },
+                        "memorizationCompleted" to entry.memorizationCompleted,
+                        "tajweedPracticed" to entry.tajweedPracticed,
+                        "homeworkSubmitted" to entry.homeworkSubmitted,
+                        "adabParticipation" to entry.adabParticipation,
+                        "teacherNotes" to entry.teacherNotes.trim().take(500),
+                        "updatedByUid" to uid,
+                        "classOwnerId" to classroom.ownerId,
+                        "memberUids" to classroom.allMemberUids().take(200),
+                        "enrolledEmails" to classroom.enrolledEmails.take(100),
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    override fun observeAssessments(classId: String, uid: String, email: String): Flow<List<AssessmentQuiz>> =
+        observeClassSubcollection(classId, "assessments", uid, email) {
+            it.toObject(AssessmentQuiz::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        }.map { list ->
+            list.distinctBy { it.id }
+                .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+        }
+
+    override suspend fun createAssessment(
+        classroom: Classroom,
+        authorUid: String,
+        title: String,
+        description: String,
+        proctorEnabled: Boolean,
+        durationMinutes: Long,
+        questions: List<QuizQuestion>
+    ): Result<Unit> {
+        val path = "classrooms/${classroom.id}/assessments"
+        return try {
+            val uid = requireUserId()
+            val cleanTitle = title.trim().take(120)
+            require(cleanTitle.isNotEmpty()) { "Quiz title is required." }
+            val docRef = db.collection("classrooms").document(classroom.id)
+                .collection("assessments").document()
+            val serializedQuestions = questions.take(20).map { q ->
+                mapOf(
+                    "prompt" to q.prompt.trim().take(300),
+                    "options" to q.options.take(4).map { it.trim().take(150) },
+                    "correctIndex" to q.correctIndex.coerceIn(0L, 3L)
+                )
+            }
+            docRef.set(
+                mapOf(
+                    "title" to cleanTitle,
+                    "description" to description.trim().take(500),
+                    "proctorEnabled" to proctorEnabled,
+                    "durationMinutes" to durationMinutes.coerceIn(1L, 240L),
+                    "questions" to serializedQuestions,
+                    "authorId" to uid,
+                    "classOwnerId" to classroom.ownerId,
+                    "memberUids" to classroom.allMemberUids().take(200),
+                    "enrolledEmails" to classroom.enrolledEmails.take(100),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override fun observeProctorSessions(
+        classId: String,
+        isStaff: Boolean,
+        uid: String
+    ): Flow<List<ProctorSession>> = flow {
+        requireUserId()
+        val path = "classrooms/$classId/proctor_sessions"
+        val col = db.collection("classrooms").document(classId).collection("proctor_sessions")
+        val query = if (isStaff) {
+            col.whereArrayContains("staffUids", uid)
+        } else {
+            col.whereEqualTo("studentUid", uid)
+        }
+        query.snapshots()
+            .map { snap ->
+                snap.toObjects(ProctorSession::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedByDescending { it.updatedAt ?: Timestamp(0, 0) }
+            }
+            .logAndRethrow(uid, OperationType.LIST, path)
+            .collect { emit(it) }
+    }
+
+    override suspend fun upsertStudentProctorSession(
+        classroom: Classroom,
+        studentProfile: UserProfile,
+        assessment: AssessmentQuiz,
+        status: ProctorStatus,
+        tabSwitchCount: Long,
+        focusLossCount: Long,
+        copyPasteCount: Long,
+        recentEvents: List<String>,
+        submittedScore: Long?
+    ): Result<Unit> {
+        val uid = studentProfile.uid
+        val path = "classrooms/${classroom.id}/proctor_sessions/$uid"
+        return try {
+            requireUserId()
+            val docRef = db.collection("classrooms").document(classroom.id)
+                .collection("proctor_sessions").document(uid)
+            val existing = docRef.get().await()
+            val boundedEvents = recentEvents.takeLast(30)
+            if (existing.exists()) {
+                val alreadyLocked = existing.getBoolean("testLocked") == true
+                if (alreadyLocked) {
+                    return Result.failure(IllegalStateException("Assessment is locked by your teacher."))
+                }
+                val updates = mutableMapOf<String, Any>(
+                    "assessmentId" to assessment.id,
+                    "assessmentTitle" to assessment.title.take(120),
+                    "status" to status.name,
+                    "tabSwitchCount" to tabSwitchCount.coerceIn(0L, 1000L),
+                    "focusLossCount" to focusLossCount.coerceIn(0L, 1000L),
+                    "copyPasteCount" to copyPasteCount.coerceIn(0L, 1000L),
+                    "recentEvents" to boundedEvents,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (submittedScore != null) {
+                    updates["submittedScore"] = submittedScore.coerceIn(0L, 100L)
+                }
+                docRef.update(updates).await()
+            } else {
+                val payload = mutableMapOf<String, Any>(
+                    "studentUid" to uid,
+                    "studentName" to studentProfile.name.trim().take(80).ifBlank { "Student" },
+                    "studentEmail" to studentProfile.email.trim().lowercase().take(150).ifBlank { "student@bayaan.edu" },
+                    "assessmentId" to assessment.id,
+                    "assessmentTitle" to assessment.title.take(120),
+                    "status" to status.name,
+                    "tabSwitchCount" to tabSwitchCount.coerceIn(0L, 1000L),
+                    "focusLossCount" to focusLossCount.coerceIn(0L, 1000L),
+                    "copyPasteCount" to copyPasteCount.coerceIn(0L, 1000L),
+                    "warningMessage" to "",
+                    "testLocked" to false,
+                    "recentEvents" to boundedEvents,
+                    "classOwnerId" to classroom.ownerId,
+                    "staffUids" to classroom.staffUids.take(20),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (submittedScore != null) {
+                    payload["submittedScore"] = submittedScore.coerceIn(0L, 100L)
+                }
+                docRef.set(payload).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun sendProctorWarning(
+        classId: String,
+        studentUid: String,
+        warningMessage: String
+    ): Result<Unit> {
+        val path = "classrooms/$classId/proctor_sessions/$studentUid"
+        return try {
+            requireUserId()
+            db.collection("classrooms").document(classId)
+                .collection("proctor_sessions").document(studentUid)
+                .update(
+                    mapOf(
+                        "status" to ProctorStatus.FLAGGED.name,
+                        "warningMessage" to warningMessage.trim().take(300),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun setProctorTestLocked(
+        classId: String,
+        studentUid: String,
+        locked: Boolean
+    ): Result<Unit> {
+        val path = "classrooms/$classId/proctor_sessions/$studentUid"
+        return try {
+            requireUserId()
+            db.collection("classrooms").document(classId)
+                .collection("proctor_sessions").document(studentUid)
+                .update(
+                    mapOf(
+                        "status" to if (locked) ProctorStatus.LOCKED.name else ProctorStatus.ACTIVE.name,
+                        "testLocked" to locked,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override fun observeParentLinkRequests(uid: String, isStaff: Boolean): Flow<List<ParentLinkRequest>> = flow {
+        requireUserId()
+        val path = "parent_link_requests"
+        val query = if (isStaff) {
+            db.collection(path).whereArrayContains("staffUids", uid)
+        } else {
+            db.collection(path).whereEqualTo("parentUid", uid)
+        }
+        query.snapshots()
+            .map { snap ->
+                snap.toObjects(ParentLinkRequest::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+            }
+            .logAndRethrow(uid, OperationType.LIST, path)
+            .collect { emit(it) }
+    }
+
+    override suspend fun createParentLinkRequest(
+        parentProfile: UserProfile,
+        studentIdentifier: String,
+        classCodeOrId: String
+    ): Result<Unit> {
+        val path = "parent_link_requests"
+        return try {
+            val uid = requireUserId()
+            val cleanCode = sanitizeId(classCodeOrId.trim())
+            val cleanStudent = studentIdentifier.trim().take(150)
+            require(cleanStudent.isNotEmpty()) { "Student email or username is required." }
+            val codeSnap = db.collection("class_codes").document(cleanCode).get().await()
+            if (!codeSnap.exists()) {
+                return Result.failure(IllegalArgumentException("No class found for Class Code '$cleanCode'. Ask the teacher for the exact Class Code shown in Roster."))
+            }
+            val classTitle = codeSnap.getString("title") ?: "Classroom"
+            val classOwnerId = codeSnap.getString("classOwnerId") ?: ""
+            val staffUids = (codeSnap.get("staffUids") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+
+            val docRef = db.collection(path).document()
+            docRef.set(
+                mapOf(
+                    "parentUid" to uid,
+                    "parentName" to parentProfile.name.trim().take(80).ifBlank { "Parent" },
+                    "parentEmail" to parentProfile.email.trim().lowercase().take(150).ifBlank { "parent@bayaan.edu" },
+                    "studentIdentifier" to cleanStudent,
+                    "classId" to cleanCode,
+                    "classTitle" to classTitle.take(80),
+                    "classOwnerId" to classOwnerId,
+                    "staffUids" to staffUids.take(20),
+                    "status" to LinkRequestStatus.PENDING.name,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun resolveParentLinkRequest(
+        request: ParentLinkRequest,
+        approved: Boolean
+    ): Result<Unit> {
+        val path = "parent_link_requests/${request.id}"
+        return try {
+            requireUserId()
+            val status = if (approved) LinkRequestStatus.APPROVED else LinkRequestStatus.REJECTED
+            db.collection("parent_link_requests").document(request.id).update(
+                mapOf(
+                    "status" to status.name,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            if (approved) {
+                val classRef = db.collection("classrooms").document(request.classId)
+                val snap = classRef.get().await()
+                val classroom = snap.toObject(Classroom::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                if (classroom != null) {
+                    val updatedParents = (classroom.approvedParentUids + request.parentUid).distinct().take(100)
+                    classRef.update(
+                        mapOf(
+                            "approvedParentUids" to updatedParents,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                    val allMembers = (classroom.allMemberUids() + request.parentUid).distinct()
+                    syncSubcollectionMembership(classroom.id, allMembers, classroom.enrolledEmails)
+                }
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun setLiveSessionActive(
+        classroom: Classroom,
+        active: Boolean,
+        hostName: String
+    ): Result<Unit> {
+        val path = "classrooms/${classroom.id}"
+        return try {
+            requireUserId()
+            db.collection("classrooms").document(classroom.id).update(
+                mapOf(
+                    "liveSessionActive" to active,
+                    "liveHostName" to if (active) hostName.trim().take(80) else "",
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override fun observeLiveParticipants(classId: String, uid: String, email: String): Flow<List<LiveParticipant>> =
+        observeClassSubcollection(classId, "live_participants", uid, email) {
+            it.toObject(LiveParticipant::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        }.map { list ->
+            list.distinctBy { it.uid }
+                .sortedWith(
+                    compareByDescending<LiveParticipant> { it.parsedRole.isStaff }
+                        .thenByDescending { it.handRaised }
+                        .thenBy { it.name }
+                )
+        }
+
+    override suspend fun joinOrUpdateLiveParticipant(
+        classroom: Classroom,
+        profile: UserProfile,
+        cameraEnabled: Boolean,
+        micMuted: Boolean,
+        handRaised: Boolean,
+        speaking: Boolean,
+        reaction: String
+    ): Result<Unit> {
+        val uid = profile.uid
+        val path = "classrooms/${classroom.id}/live_participants/$uid"
+        return try {
+            requireUserId()
+            val docRef = db.collection("classrooms").document(classroom.id)
+                .collection("live_participants").document(uid)
+            val snap = docRef.get().await()
+            val memberUids = (classroom.allMemberUids() + uid).distinct().take(200)
+            val enrolledEmails = classroom.enrolledEmails.take(100)
+            if (snap.exists()) {
+                docRef.update(
+                    mapOf(
+                        "cameraEnabled" to cameraEnabled,
+                        "micMuted" to micMuted,
+                        "handRaised" to handRaised,
+                        "speaking" to speaking,
+                        "reaction" to reaction.take(24),
+                        "memberUids" to memberUids,
+                        "enrolledEmails" to enrolledEmails,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                docRef.set(
+                    mapOf(
+                        "uid" to uid,
+                        "name" to profile.name.trim().take(80).ifBlank { "Member" },
+                        "role" to profile.parsedRole.name,
+                        "cameraEnabled" to cameraEnabled,
+                        "micMuted" to micMuted,
+                        "handRaised" to handRaised,
+                        "speaking" to speaking,
+                        "reaction" to reaction.take(24),
+                        "classOwnerId" to classroom.ownerId,
+                        "memberUids" to memberUids,
+                        "enrolledEmails" to enrolledEmails,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun leaveLiveSession(classId: String, uid: String): Result<Unit> {
+        val path = "classrooms/$classId/live_participants/$uid"
+        return try {
+            requireUserId()
+            db.collection("classrooms").document(classId)
+                .collection("live_participants").document(uid)
+                .delete()
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun setParticipantMicMuted(
+        classId: String,
+        participantUid: String,
+        muted: Boolean,
+        lowerHand: Boolean
+    ): Result<Unit> {
+        val path = "classrooms/$classId/live_participants/$participantUid"
+        return try {
+            requireUserId()
+            val updates = mutableMapOf<String, Any>(
+                "micMuted" to muted,
+                "speaking" to false,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (lowerHand) {
+                updates["handRaised"] = false
+            }
+            db.collection("classrooms").document(classId)
+                .collection("live_participants").document(participantUid)
+                .update(updates)
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun muteAllLiveStudents(classroom: Classroom): Result<Unit> {
+        val path = "classrooms/${classroom.id}/live_participants"
+        return try {
+            val uid = requireUserId()
+            val docs = db.collection("classrooms").document(classroom.id)
+                .collection("live_participants")
+                .whereArrayContains("memberUids", uid)
+                .get()
+                .await()
+            if (!docs.isEmpty) {
+                val batch = db.batch()
+                var changed = false
+                for (doc in docs.documents) {
+                    val role = doc.getString("role") ?: "STUDENT"
+                    if (!UserRole.fromRaw(role).isStaff) {
+                        batch.update(
+                            doc.reference,
+                            mapOf(
+                                "micMuted" to true,
+                                "speaking" to false,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                        changed = true
+                    }
+                }
+                if (changed) batch.commit().await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override fun observePolls(classId: String, uid: String, email: String): Flow<List<LivePoll>> =
+        observeClassSubcollection(classId, "polls", uid, email) {
+            it.toObject(LivePoll::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        }.map { list ->
+            list.distinctBy { it.id }
+                .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+        }
+
+    override suspend fun createPoll(
+        classroom: Classroom,
+        authorUid: String,
+        question: String,
+        options: List<String>
+    ): Result<Unit> {
+        val path = "classrooms/${classroom.id}/polls"
+        return try {
+            val uid = requireUserId()
+            val cleanQ = question.trim().take(200)
+            val cleanOptions = options.map { it.trim().take(80) }.filter { it.isNotEmpty() }.take(4)
+            require(cleanQ.length >= 2 && cleanOptions.size >= 2) { "Enter a question and at least 2 options." }
+            val docRef = db.collection("classrooms").document(classroom.id)
+                .collection("polls").document()
+            docRef.set(
+                mapOf(
+                    "question" to cleanQ,
+                    "options" to cleanOptions,
+                    "optionCounts" to List(cleanOptions.size) { 0L },
+                    "votedUids" to emptyList<String>(),
+                    "active" to true,
+                    "authorId" to uid,
+                    "classOwnerId" to classroom.ownerId,
+                    "memberUids" to classroom.allMemberUids().take(200),
+                    "enrolledEmails" to classroom.enrolledEmails.take(100),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun votePoll(
+        classId: String,
+        poll: LivePoll,
+        voterUid: String,
+        optionIndex: Int
+    ): Result<Unit> {
+        val path = "classrooms/$classId/polls/${poll.id}"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("classrooms").document(classId)
+                .collection("polls").document(poll.id)
+            db.runTransaction { tx ->
+                val snap = tx.get(docRef)
+                val current = snap.toObject(LivePoll::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    ?: throw IllegalStateException("Poll not found.")
+                if (!current.active) throw IllegalStateException("Poll is already closed.")
+                if (uid in current.votedUids) throw IllegalStateException("You have already voted in this poll.")
+                val nextCounts = current.optionCounts.toMutableList()
+                if (optionIndex !in nextCounts.indices) throw IllegalArgumentException("Invalid option.")
+                nextCounts[optionIndex] = nextCounts[optionIndex] + 1L
+                val nextVoters = (current.votedUids + uid).distinct()
+                tx.update(
+                    docRef,
+                    mapOf(
+                        "optionCounts" to nextCounts,
+                        "votedUids" to nextVoters,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }.await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun closePoll(classId: String, pollId: String): Result<Unit> {
+        val path = "classrooms/$classId/polls/$pollId"
+        return try {
+            requireUserId()
+            db.collection("classrooms").document(classId)
+                .collection("polls").document(pollId)
+                .update(
+                    mapOf(
+                        "active" to false,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+}

@@ -1,0 +1,305 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Bayaan Academy user profile and workspace role configuration.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "name": { "type": "string", "description": "Display name." },
+        "email": { "type": "string", "description": "Lowercase email address." },
+        "role": { "type": "string", "enum": ["ADMIN", "TEACHER", "STUDENT", "PARENT"] },
+        "institutionName": { "type": "string", "description": "Optional Institution or Masjid name for Admins." },
+        "dailyProgressEnabled": { "type": "boolean", "description": "Toggle for Daily Progress Sheet module." },
+        "linkedStudentEmail": { "type": "string", "description": "Optional student email/username entered by Parent." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on create." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["uid", "name", "email", "role", "dailyProgressEnabled", "createdAt", "updatedAt"]
+    },
+    "Classroom": {
+      "title": "Classroom",
+      "description": "A Bayaan Academy class or school-wide channel with roster and chat/proctor controls.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "channelType": { "type": "string", "enum": ["CLASS", "ANNOUNCEMENTS", "GENERAL_CHAT"] },
+        "ownerId": { "type": "string" },
+        "staffUids": { "type": "array" },
+        "studentUids": { "type": "array" },
+        "enrolledEmails": { "type": "array" },
+        "approvedParentUids": { "type": "array" },
+        "muteStudentChat": { "type": "boolean" },
+        "proctorModeActive": { "type": "boolean" },
+        "dailyProgressEnabled": { "type": "boolean" },
+        "pinnedAnnouncementId": { "type": "string" },
+        "pinnedAnnouncementText": { "type": "string" },
+        "liveSessionActive": { "type": "boolean" },
+        "liveHostName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "description", "channelType", "ownerId",
+        "staffUids", "studentUids", "enrolledEmails", "approvedParentUids",
+        "muteStudentChat", "proctorModeActive", "dailyProgressEnabled",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Live classroom or channel message (text or voice recitation note).",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string", "enum": ["ADMIN", "TEACHER", "STUDENT", "PARENT"] },
+        "text": { "type": "string" },
+        "pinned": { "type": "boolean" },
+        "audioDurationSec": { "type": "integer" },
+        "audioLocalPath": { "type": "string" },
+        "classOwnerId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "enrolledEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "senderId", "senderName", "senderRole", "text", "pinned",
+        "classOwnerId", "memberUids", "enrolledEmails", "createdAt", "updatedAt"
+      ]
+    },
+    "LiveParticipant": {
+      "title": "LiveParticipant",
+      "description": "Active participant in a classroom's live video/voice stage.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "role": { "type": "string", "enum": ["ADMIN", "TEACHER", "STUDENT", "PARENT"] },
+        "cameraEnabled": { "type": "boolean" },
+        "micMuted": { "type": "boolean" },
+        "handRaised": { "type": "boolean" },
+        "speaking": { "type": "boolean" },
+        "reaction": { "type": "string" },
+        "classOwnerId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "enrolledEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid", "name", "role", "cameraEnabled", "micMuted", "handRaised", "speaking",
+        "reaction", "classOwnerId", "memberUids", "enrolledEmails", "createdAt", "updatedAt"
+      ]
+    },
+    "LivePoll": {
+      "title": "LivePoll",
+      "description": "Real-time quick classroom poll.",
+      "type": "object",
+      "properties": {
+        "question": { "type": "string" },
+        "options": { "type": "array" },
+        "optionCounts": { "type": "array" },
+        "votedUids": { "type": "array" },
+        "active": { "type": "boolean" },
+        "authorId": { "type": "string" },
+        "classOwnerId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "enrolledEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "question", "options", "optionCounts", "votedUids", "active",
+        "authorId", "classOwnerId", "memberUids", "enrolledEmails", "createdAt", "updatedAt"
+      ]
+    },
+    "ClassworkItem": {
+      "title": "ClassworkItem",
+      "description": "Lesson link, assignment, or study material posted by staff.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "itemType": { "type": "string", "enum": ["LESSON_LINK", "ASSIGNMENT", "STUDY_MATERIAL"] },
+        "resourceUrl": { "type": "string" },
+        "dueDateLabel": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "classOwnerId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "enrolledEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "description", "itemType", "authorId", "authorName",
+        "classOwnerId", "memberUids", "enrolledEmails", "createdAt", "updatedAt"
+      ]
+    },
+    "DailyProgressEntry": {
+      "title": "DailyProgressEntry",
+      "description": "Daily Progress Sheet checklist for a student in a classroom.",
+      "type": "object",
+      "properties": {
+        "studentEmail": { "type": "string" },
+        "studentName": { "type": "string" },
+        "studentUid": { "type": "string" },
+        "dateLabel": { "type": "string" },
+        "memorizationCompleted": { "type": "boolean" },
+        "tajweedPracticed": { "type": "boolean" },
+        "homeworkSubmitted": { "type": "boolean" },
+        "adabParticipation": { "type": "boolean" },
+        "teacherNotes": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "classOwnerId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "enrolledEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "studentEmail", "studentName", "dateLabel",
+        "memorizationCompleted", "tajweedPracticed", "homeworkSubmitted", "adabParticipation",
+        "teacherNotes", "updatedByUid", "classOwnerId", "memberUids", "enrolledEmails",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "AssessmentQuiz": {
+      "title": "AssessmentQuiz",
+      "description": "Quiz or assessment with optional Proctor Mode enforcement.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "proctorEnabled": { "type": "boolean" },
+        "durationMinutes": { "type": "integer" },
+        "questions": { "type": "array" },
+        "authorId": { "type": "string" },
+        "classOwnerId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "enrolledEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "description", "proctorEnabled", "durationMinutes", "questions",
+        "authorId", "classOwnerId", "memberUids", "enrolledEmails", "createdAt", "updatedAt"
+      ]
+    },
+    "ProctorSession": {
+      "title": "ProctorSession",
+      "description": "Live proctoring telemetry, focus/copy-paste alerts, warnings, and test lock state.",
+      "type": "object",
+      "properties": {
+        "studentUid": { "type": "string" },
+        "studentName": { "type": "string" },
+        "studentEmail": { "type": "string" },
+        "assessmentId": { "type": "string" },
+        "assessmentTitle": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "TAB_SWITCHED", "FLAGGED", "LOCKED", "SUBMITTED"] },
+        "tabSwitchCount": { "type": "integer" },
+        "focusLossCount": { "type": "integer" },
+        "copyPasteCount": { "type": "integer" },
+        "warningMessage": { "type": "string" },
+        "testLocked": { "type": "boolean" },
+        "submittedScore": { "type": "integer" },
+        "recentEvents": { "type": "array" },
+        "classOwnerId": { "type": "string" },
+        "staffUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "studentUid", "studentName", "studentEmail", "assessmentId", "assessmentTitle",
+        "status", "tabSwitchCount", "focusLossCount", "copyPasteCount",
+        "warningMessage", "testLocked", "recentEvents", "classOwnerId", "staffUids",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "ParentLinkRequest": {
+      "title": "ParentLinkRequest",
+      "description": "Pending request from a Parent to link with a Student in a classroom.",
+      "type": "object",
+      "properties": {
+        "parentUid": { "type": "string" },
+        "parentName": { "type": "string" },
+        "parentEmail": { "type": "string" },
+        "studentIdentifier": { "type": "string" },
+        "classId": { "type": "string" },
+        "classTitle": { "type": "string" },
+        "classOwnerId": { "type": "string" },
+        "staffUids": { "type": "array" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "parentUid", "parentName", "parentEmail", "studentIdentifier",
+        "classId", "classTitle", "classOwnerId", "staffUids", "status",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "ClassCode": {
+      "title": "ClassCode",
+      "description": "Publicly resolvable class join code metadata (no PII) for parent link requests.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "classOwnerId": { "type": "string" },
+        "staffUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "classOwnerId", "staffUids", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/class_codes/{classId}": {
+      "schema": { "$ref": "#/entities/ClassCode" },
+      "description": "Exact-ID join code lookup for parent link routing."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profile documents."
+    },
+    "/classrooms/{classId}": {
+      "schema": { "$ref": "#/entities/Classroom" },
+      "description": "School classrooms and announcement/general channels."
+    },
+    "/classrooms/{classId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time chat messages inside a classroom or channel."
+    },
+    "/classrooms/{classId}/classwork/{itemId}": {
+      "schema": { "$ref": "#/entities/ClassworkItem" },
+      "description": "Lesson links, assignments, and study materials."
+    },
+    "/classrooms/{classId}/progress/{progressId}": {
+      "schema": { "$ref": "#/entities/DailyProgressEntry" },
+      "description": "Daily Progress Sheet entries per student."
+    },
+    "/classrooms/{classId}/assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/AssessmentQuiz" },
+      "description": "Quizzes and proctored assessments."
+    },
+    "/classrooms/{classId}/proctor_sessions/{studentUid}": {
+      "schema": { "$ref": "#/entities/ProctorSession" },
+      "description": "Live proctor telemetry and warning/lock state per student."
+    },
+    "/classrooms/{classId}/live_participants/{participantUid}": {
+      "schema": { "$ref": "#/entities/LiveParticipant" },
+      "description": "Live video/voice classroom stage participants and presence."
+    },
+    "/classrooms/{classId}/polls/{pollId}": {
+      "schema": { "$ref": "#/entities/LivePoll" },
+      "description": "Real-time quick polls inside a classroom."
+    },
+    "/parent_link_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/ParentLinkRequest" },
+      "description": "Parent-to-student link approval queue."
+    }
+  }
+}

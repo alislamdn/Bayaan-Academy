@@ -1,0 +1,6 @@
+{
+  "name": "Bayaan Academy",
+  "description": "Online school classroom, messaging, daily progress, and proctored assessment portal for Bayaan Academy.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

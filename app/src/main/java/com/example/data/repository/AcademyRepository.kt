@@ -1,0 +1,184 @@
+package com.example.data.repository
+
+import com.example.data.model.AssessmentQuiz
+import com.example.data.model.ChannelType
+import com.example.data.model.ChatMessage
+import com.example.data.model.Classroom
+import com.example.data.model.ClassworkItem
+import com.example.data.model.ClassworkType
+import com.example.data.model.DailyProgressEntry
+import com.example.data.model.LiveParticipant
+import com.example.data.model.LivePoll
+import com.example.data.model.ParentLinkRequest
+import com.example.data.model.ProctorSession
+import com.example.data.model.ProctorStatus
+import com.example.data.model.QuizQuestion
+import com.example.data.model.UserProfile
+import com.example.data.model.UserRole
+import kotlinx.coroutines.flow.Flow
+
+interface AcademyRepository {
+    fun observeUserProfile(uid: String): Flow<UserProfile?>
+
+    suspend fun saveUserProfile(
+        uid: String,
+        name: String,
+        email: String,
+        role: UserRole,
+        institutionName: String,
+        dailyProgressEnabled: Boolean,
+        linkedStudentEmail: String
+    ): Result<UserProfile>
+
+    suspend fun seedDefaultSchoolIfNeeded(profile: UserProfile): Result<Unit>
+
+    fun observeClassroomsForUser(profile: UserProfile): Flow<List<Classroom>>
+
+    suspend fun createClassroom(
+        ownerProfile: UserProfile,
+        title: String,
+        description: String,
+        channelType: ChannelType,
+        dailyProgressEnabled: Boolean
+    ): Result<String>
+
+    suspend fun toggleMuteStudentChat(classId: String, muted: Boolean): Result<Unit>
+
+    suspend fun toggleProctorMode(classId: String, active: Boolean): Result<Unit>
+
+    suspend fun enrollStudentEmail(classroom: Classroom, studentEmail: String): Result<Unit>
+
+    fun observeMessages(classId: String, uid: String, email: String): Flow<List<ChatMessage>>
+
+    suspend fun sendMessage(
+        classroom: Classroom,
+        senderProfile: UserProfile,
+        text: String,
+        audioDurationSec: Long? = null,
+        audioLocalPath: String? = null
+    ): Result<Unit>
+
+    suspend fun togglePinMessage(
+        classroom: Classroom,
+        message: ChatMessage,
+        pinned: Boolean
+    ): Result<Unit>
+
+    fun observeClasswork(classId: String, uid: String, email: String): Flow<List<ClassworkItem>>
+
+    suspend fun addClasswork(
+        classroom: Classroom,
+        authorProfile: UserProfile,
+        title: String,
+        description: String,
+        itemType: ClassworkType,
+        resourceUrl: String,
+        dueDateLabel: String
+    ): Result<Unit>
+
+    fun observeDailyProgress(classId: String, uid: String, email: String): Flow<List<DailyProgressEntry>>
+
+    suspend fun upsertDailyProgress(
+        classroom: Classroom,
+        staffUid: String,
+        entry: DailyProgressEntry
+    ): Result<Unit>
+
+    fun observeAssessments(classId: String, uid: String, email: String): Flow<List<AssessmentQuiz>>
+
+    suspend fun createAssessment(
+        classroom: Classroom,
+        authorUid: String,
+        title: String,
+        description: String,
+        proctorEnabled: Boolean,
+        durationMinutes: Long,
+        questions: List<QuizQuestion>
+    ): Result<Unit>
+
+    fun observeProctorSessions(classId: String, isStaff: Boolean, uid: String): Flow<List<ProctorSession>>
+
+    suspend fun upsertStudentProctorSession(
+        classroom: Classroom,
+        studentProfile: UserProfile,
+        assessment: AssessmentQuiz,
+        status: ProctorStatus,
+        tabSwitchCount: Long,
+        focusLossCount: Long,
+        copyPasteCount: Long,
+        recentEvents: List<String>,
+        submittedScore: Long? = null
+    ): Result<Unit>
+
+    suspend fun sendProctorWarning(
+        classId: String,
+        studentUid: String,
+        warningMessage: String
+    ): Result<Unit>
+
+    suspend fun setProctorTestLocked(
+        classId: String,
+        studentUid: String,
+        locked: Boolean
+    ): Result<Unit>
+
+    fun observeParentLinkRequests(uid: String, isStaff: Boolean): Flow<List<ParentLinkRequest>>
+
+    suspend fun createParentLinkRequest(
+        parentProfile: UserProfile,
+        studentIdentifier: String,
+        classCodeOrId: String
+    ): Result<Unit>
+
+    suspend fun resolveParentLinkRequest(
+        request: ParentLinkRequest,
+        approved: Boolean
+    ): Result<Unit>
+
+    suspend fun setLiveSessionActive(
+        classroom: Classroom,
+        active: Boolean,
+        hostName: String
+    ): Result<Unit>
+
+    fun observeLiveParticipants(classId: String, uid: String, email: String): Flow<List<LiveParticipant>>
+
+    suspend fun joinOrUpdateLiveParticipant(
+        classroom: Classroom,
+        profile: UserProfile,
+        cameraEnabled: Boolean,
+        micMuted: Boolean,
+        handRaised: Boolean,
+        speaking: Boolean,
+        reaction: String
+    ): Result<Unit>
+
+    suspend fun leaveLiveSession(classId: String, uid: String): Result<Unit>
+
+    suspend fun setParticipantMicMuted(
+        classId: String,
+        participantUid: String,
+        muted: Boolean,
+        lowerHand: Boolean = false
+    ): Result<Unit>
+
+    suspend fun muteAllLiveStudents(classroom: Classroom): Result<Unit>
+
+    fun observePolls(classId: String, uid: String, email: String): Flow<List<LivePoll>>
+
+    suspend fun createPoll(
+        classroom: Classroom,
+        authorUid: String,
+        question: String,
+        options: List<String>
+    ): Result<Unit>
+
+    suspend fun votePoll(
+        classId: String,
+        poll: LivePoll,
+        voterUid: String,
+        optionIndex: Int
+    ): Result<Unit>
+
+    suspend fun closePoll(classId: String, pollId: String): Result<Unit>
+}

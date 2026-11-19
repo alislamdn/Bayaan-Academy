@@ -1,0 +1,767 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED PRIMITIVES ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function hasVerifiedEmail() {
+      return isSignedIn() &&
+             ('email_verified' in request.auth.token) &&
+             request.auth.token.email_verified == true &&
+             ('email' in request.auth.token) &&
+             request.auth.token.email is string;
+    }
+
+    function authEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    function isBootstrappedAdmin() {
+      return hasVerifiedEmail() && authEmailLower() == 'dawude627@gmail.com';
+    }
+
+    function isStringBounded(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isBoundedList(val, maxLen) {
+      return val is list && val.size() <= maxLen && (val.size() == 0 || val[0] is string);
+    }
+
+    function hasValidTimestampsOnCreate(data) {
+      return data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function hasValidTimestampsOnUpdate(data, oldData) {
+      return data.createdAt == oldData.createdAt &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- CLASSROOM ACCESS HELPERS ---
+    function isClassStaff(classData) {
+      return classData.ownerId == request.auth.uid ||
+             request.auth.uid in classData.staffUids ||
+             isBootstrappedAdmin();
+    }
+
+    function isEnrolledByEmail(classData) {
+      return hasVerifiedEmail() && (authEmailLower() in classData.enrolledEmails);
+    }
+
+    function isClassMember(classData) {
+      return isClassStaff(classData) ||
+             (request.auth.uid in classData.studentUids) ||
+             (request.auth.uid in classData.approvedParentUids) ||
+             isEnrolledByEmail(classData);
+    }
+
+    function isDenormalizedSubdocMember(data) {
+      return data.classOwnerId == request.auth.uid ||
+             (request.auth.uid in data.memberUids) ||
+             (hasVerifiedEmail() && (authEmailLower() in data.enrolledEmails)) ||
+             isBootstrappedAdmin();
+    }
+
+    function parentClassRef(classId) {
+      return /databases/$(database)/documents/classrooms/$(classId);
+    }
+
+    function parentClassExists(classId) {
+      return exists(parentClassRef(classId));
+    }
+
+    function parentClassData(classId) {
+      return get(parentClassRef(classId)).data;
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+    function isValidUserProfile(data) {
+      return isStringBounded(data.uid, 1, 128) &&
+             isStringBounded(data.name, 1, 80) &&
+             isStringBounded(data.email, 3, 150) &&
+             data.role in ['ADMIN', 'TEACHER', 'STUDENT', 'PARENT'] &&
+             data.dailyProgressEnabled is bool &&
+             (!('institutionName' in data) || isStringBounded(data.institutionName, 0, 120)) &&
+             (!('linkedStudentEmail' in data) || isStringBounded(data.linkedStudentEmail, 0, 150));
+    }
+
+    function isValidClassroom(data) {
+      return isStringBounded(data.title, 2, 80) &&
+             isStringBounded(data.description, 0, 240) &&
+             data.channelType in ['CLASS', 'ANNOUNCEMENTS', 'GENERAL_CHAT'] &&
+             isStringBounded(data.ownerId, 1, 128) &&
+             isBoundedList(data.staffUids, 20) &&
+             isBoundedList(data.studentUids, 100) &&
+             isBoundedList(data.enrolledEmails, 100) &&
+             isBoundedList(data.approvedParentUids, 100) &&
+             data.muteStudentChat is bool &&
+             data.proctorModeActive is bool &&
+             data.dailyProgressEnabled is bool &&
+             (!('pinnedAnnouncementId' in data) || isStringBounded(data.pinnedAnnouncementId, 0, 128)) &&
+             (!('pinnedAnnouncementText' in data) || isStringBounded(data.pinnedAnnouncementText, 0, 500)) &&
+             (!('liveSessionActive' in data) || data.liveSessionActive is bool) &&
+             (!('liveHostName' in data) || isStringBounded(data.liveHostName, 0, 80));
+    }
+
+    function isValidMessage(data) {
+      return isStringBounded(data.senderId, 1, 128) &&
+             isStringBounded(data.senderName, 1, 80) &&
+             data.senderRole in ['ADMIN', 'TEACHER', 'STUDENT', 'PARENT'] &&
+             isStringBounded(data.text, 1, 1000) &&
+             data.pinned is bool &&
+             (!('audioDurationSec' in data) || (data.audioDurationSec is int && data.audioDurationSec >= 0 && data.audioDurationSec <= 300)) &&
+             (!('audioLocalPath' in data) || isStringBounded(data.audioLocalPath, 0, 500)) &&
+             isStringBounded(data.classOwnerId, 1, 128) &&
+             isBoundedList(data.memberUids, 200) &&
+             isBoundedList(data.enrolledEmails, 100);
+    }
+
+    function isValidLiveParticipant(data) {
+      return isStringBounded(data.uid, 1, 128) &&
+             isStringBounded(data.name, 1, 80) &&
+             data.role in ['ADMIN', 'TEACHER', 'STUDENT', 'PARENT'] &&
+             data.cameraEnabled is bool &&
+             data.micMuted is bool &&
+             data.handRaised is bool &&
+             data.speaking is bool &&
+             isStringBounded(data.reaction, 0, 24) &&
+             isStringBounded(data.classOwnerId, 1, 128) &&
+             isBoundedList(data.memberUids, 200) &&
+             isBoundedList(data.enrolledEmails, 100);
+    }
+
+    function isValidLivePoll(data) {
+      return isStringBounded(data.question, 2, 200) &&
+             data.options is list && data.options.size() >= 2 && data.options.size() <= 4 && (data.options[0] is string) &&
+             data.optionCounts is list && data.optionCounts.size() == data.options.size() && (data.optionCounts[0] is int) &&
+             isBoundedList(data.votedUids, 300) &&
+             data.active is bool &&
+             isStringBounded(data.authorId, 1, 128) &&
+             isStringBounded(data.classOwnerId, 1, 128) &&
+             isBoundedList(data.memberUids, 200) &&
+             isBoundedList(data.enrolledEmails, 100);
+    }
+
+    function isValidClasswork(data) {
+      return isStringBounded(data.title, 1, 120) &&
+             isStringBounded(data.description, 0, 1000) &&
+             data.itemType in ['LESSON_LINK', 'ASSIGNMENT', 'STUDY_MATERIAL'] &&
+             (!('resourceUrl' in data) || isStringBounded(data.resourceUrl, 0, 500)) &&
+             (!('dueDateLabel' in data) || isStringBounded(data.dueDateLabel, 0, 60)) &&
+             isStringBounded(data.authorId, 1, 128) &&
+             isStringBounded(data.authorName, 1, 80) &&
+             isStringBounded(data.classOwnerId, 1, 128) &&
+             isBoundedList(data.memberUids, 200) &&
+             isBoundedList(data.enrolledEmails, 100);
+    }
+
+    function isValidProgressEntry(data) {
+      return isStringBounded(data.studentEmail, 3, 150) &&
+             isStringBounded(data.studentName, 1, 80) &&
+             (!('studentUid' in data) || isStringBounded(data.studentUid, 0, 128)) &&
+             isStringBounded(data.dateLabel, 1, 40) &&
+             data.memorizationCompleted is bool &&
+             data.tajweedPracticed is bool &&
+             data.homeworkSubmitted is bool &&
+             data.adabParticipation is bool &&
+             isStringBounded(data.teacherNotes, 0, 500) &&
+             isStringBounded(data.updatedByUid, 1, 128) &&
+             isStringBounded(data.classOwnerId, 1, 128) &&
+             isBoundedList(data.memberUids, 200) &&
+             isBoundedList(data.enrolledEmails, 100);
+    }
+
+    function isValidAssessment(data) {
+      return isStringBounded(data.title, 1, 120) &&
+             isStringBounded(data.description, 0, 500) &&
+             data.proctorEnabled is bool &&
+             data.durationMinutes is int && data.durationMinutes >= 1 && data.durationMinutes <= 240 &&
+             data.questions is list && data.questions.size() <= 20 &&
+             isStringBounded(data.authorId, 1, 128) &&
+             isStringBounded(data.classOwnerId, 1, 128) &&
+             isBoundedList(data.memberUids, 200) &&
+             isBoundedList(data.enrolledEmails, 100);
+    }
+
+    function isValidProctorSession(data) {
+      return isStringBounded(data.studentUid, 1, 128) &&
+             isStringBounded(data.studentName, 1, 80) &&
+             isStringBounded(data.studentEmail, 3, 150) &&
+             isStringBounded(data.assessmentId, 1, 128) &&
+             isStringBounded(data.assessmentTitle, 1, 120) &&
+             data.status in ['ACTIVE', 'TAB_SWITCHED', 'FLAGGED', 'LOCKED', 'SUBMITTED'] &&
+             data.tabSwitchCount is int && data.tabSwitchCount >= 0 && data.tabSwitchCount <= 1000 &&
+             data.focusLossCount is int && data.focusLossCount >= 0 && data.focusLossCount <= 1000 &&
+             data.copyPasteCount is int && data.copyPasteCount >= 0 && data.copyPasteCount <= 1000 &&
+             isStringBounded(data.warningMessage, 0, 300) &&
+             data.testLocked is bool &&
+             (!('submittedScore' in data) || (data.submittedScore is int && data.submittedScore >= 0 && data.submittedScore <= 100)) &&
+             isBoundedList(data.recentEvents, 30) &&
+             isStringBounded(data.classOwnerId, 1, 128) &&
+             isBoundedList(data.staffUids, 20);
+    }
+
+    function isValidParentLinkRequest(data) {
+      return isStringBounded(data.parentUid, 1, 128) &&
+             isStringBounded(data.parentName, 1, 80) &&
+             isStringBounded(data.parentEmail, 3, 150) &&
+             isStringBounded(data.studentIdentifier, 1, 150) &&
+             isStringBounded(data.classId, 1, 128) &&
+             isStringBounded(data.classTitle, 1, 80) &&
+             isStringBounded(data.classOwnerId, 1, 128) &&
+             isBoundedList(data.staffUids, 20) &&
+             data.status in ['PENDING', 'APPROVED', 'REJECTED'];
+    }
+
+    // --- 1. USERS ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isBootstrappedAdmin());
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().keys().hasAll(['uid', 'name', 'email', 'role', 'dailyProgressEnabled', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['uid', 'name', 'email', 'role', 'institutionName', 'dailyProgressEnabled', 'linkedStudentEmail', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming()) &&
+                       hasValidTimestampsOnCreate(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().email == existing().email &&
+                       (
+                         isBootstrappedAdmin() ||
+                         (
+                           request.auth.uid == userId &&
+                           incoming().role == existing().role &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'institutionName', 'dailyProgressEnabled', 'linkedStudentEmail', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isBootstrappedAdmin());
+    }
+
+    // --- 2. CLASSROOMS & CHANNELS ---
+    match /classrooms/{classId} {
+      allow get: if isSignedIn() && isValidId(classId) && isClassMember(existing());
+      allow list: if isSignedIn() && isClassMember(existing());
+
+      allow create: if isSignedIn() &&
+                       isValidId(classId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       (request.auth.uid in incoming().staffUids) &&
+                       incoming().keys().hasAll([
+                         'title', 'description', 'channelType', 'ownerId',
+                         'staffUids', 'studentUids', 'enrolledEmails', 'approvedParentUids',
+                         'muteStudentChat', 'proctorModeActive', 'dailyProgressEnabled',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'title', 'description', 'channelType', 'ownerId',
+                         'staffUids', 'studentUids', 'enrolledEmails', 'approvedParentUids',
+                         'muteStudentChat', 'proctorModeActive', 'dailyProgressEnabled',
+                         'pinnedAnnouncementId', 'pinnedAnnouncementText',
+                         'liveSessionActive', 'liveHostName',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidClassroom(incoming()) &&
+                       hasValidTimestampsOnCreate(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(classId) &&
+                       isValidClassroom(incoming()) &&
+                       hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().channelType == existing().channelType &&
+                       (
+                         (
+                           isClassStaff(existing()) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'title', 'description', 'staffUids', 'studentUids', 'enrolledEmails',
+                             'approvedParentUids', 'muteStudentChat', 'proctorModeActive',
+                             'dailyProgressEnabled', 'pinnedAnnouncementId', 'pinnedAnnouncementText',
+                             'liveSessionActive', 'liveHostName', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           isEnrolledByEmail(existing()) &&
+                           (request.auth.uid in incoming().studentUids) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['studentUids', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(classId) && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+
+      // --- 2a. LIVE MESSAGES ---
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(classId) && isValidId(messageId) && isDenormalizedSubdocMember(existing());
+        allow list: if isSignedIn() && isDenormalizedSubdocMember(existing());
+
+        allow create: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(messageId) &&
+                         incoming().senderId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'senderId', 'senderName', 'senderRole', 'text', 'pinned',
+                           'classOwnerId', 'memberUids', 'enrolledEmails', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'senderId', 'senderName', 'senderRole', 'text', 'pinned',
+                           'audioDurationSec', 'audioLocalPath',
+                           'classOwnerId', 'memberUids', 'enrolledEmails', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidMessage(incoming()) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         parentClassExists(classId) &&
+                         isClassMember(parentClassData(classId)) &&
+                         (!parentClassData(classId).muteStudentChat || isClassStaff(parentClassData(classId))) &&
+                         (!incoming().pinned || isClassStaff(parentClassData(classId)));
+
+        allow update: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(messageId) &&
+                         isValidMessage(incoming()) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().senderId == existing().senderId &&
+                         incoming().classOwnerId == existing().classOwnerId &&
+                         parentClassExists(classId) &&
+                         (
+                           (isClassStaff(parentClassData(classId)) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['pinned', 'memberUids', 'enrolledEmails', 'updatedAt'])) ||
+                           (existing().senderId == request.auth.uid &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['text', 'updatedAt']))
+                         );
+
+        allow delete: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(messageId) &&
+                         (existing().senderId == request.auth.uid ||
+                          (parentClassExists(classId) && isClassStaff(parentClassData(classId))));
+      }
+
+      // --- 2b. CLASSWORK & ASSIGNMENTS ---
+      match /classwork/{itemId} {
+        allow get: if isSignedIn() && isValidId(classId) && isValidId(itemId) && isDenormalizedSubdocMember(existing());
+        allow list: if isSignedIn() && isDenormalizedSubdocMember(existing());
+
+        allow create: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(itemId) &&
+                         incoming().authorId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'title', 'description', 'itemType', 'authorId', 'authorName',
+                           'classOwnerId', 'memberUids', 'enrolledEmails', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'title', 'description', 'itemType', 'resourceUrl', 'dueDateLabel',
+                           'authorId', 'authorName', 'classOwnerId', 'memberUids', 'enrolledEmails',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidClasswork(incoming()) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         parentClassExists(classId) &&
+                         isClassStaff(parentClassData(classId));
+
+        allow update: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(itemId) &&
+                         isValidClasswork(incoming()) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().authorId == existing().authorId &&
+                         parentClassExists(classId) &&
+                         isClassStaff(parentClassData(classId)) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'description', 'itemType', 'resourceUrl', 'dueDateLabel',
+                           'memberUids', 'enrolledEmails', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(itemId) &&
+                         parentClassExists(classId) &&
+                         isClassStaff(parentClassData(classId));
+      }
+
+      // --- 2c. DAILY PROGRESS SHEET ---
+      match /progress/{progressId} {
+        allow get: if isSignedIn() && isValidId(classId) && isValidId(progressId) && isDenormalizedSubdocMember(existing());
+        allow list: if isSignedIn() && isDenormalizedSubdocMember(existing());
+
+        allow create: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(progressId) &&
+                         incoming().updatedByUid == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'studentEmail', 'studentName', 'dateLabel',
+                           'memorizationCompleted', 'tajweedPracticed', 'homeworkSubmitted', 'adabParticipation',
+                           'teacherNotes', 'updatedByUid', 'classOwnerId', 'memberUids', 'enrolledEmails',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'studentEmail', 'studentName', 'studentUid', 'dateLabel',
+                           'memorizationCompleted', 'tajweedPracticed', 'homeworkSubmitted', 'adabParticipation',
+                           'teacherNotes', 'updatedByUid', 'classOwnerId', 'memberUids', 'enrolledEmails',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidProgressEntry(incoming()) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         parentClassExists(classId) &&
+                         isClassStaff(parentClassData(classId));
+
+        allow update: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(progressId) &&
+                         isValidProgressEntry(incoming()) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         parentClassExists(classId) &&
+                         isClassStaff(parentClassData(classId)) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'studentName', 'studentUid', 'memorizationCompleted', 'tajweedPracticed',
+                           'homeworkSubmitted', 'adabParticipation', 'teacherNotes', 'updatedByUid',
+                           'memberUids', 'enrolledEmails', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(progressId) &&
+                         parentClassExists(classId) &&
+                         isClassStaff(parentClassData(classId));
+      }
+
+      // --- 2d. ASSESSMENTS & QUIZZES ---
+      match /assessments/{assessmentId} {
+        allow get: if isSignedIn() && isValidId(classId) && isValidId(assessmentId) && isDenormalizedSubdocMember(existing());
+        allow list: if isSignedIn() && isDenormalizedSubdocMember(existing());
+
+        allow create: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(assessmentId) &&
+                         incoming().authorId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'title', 'description', 'proctorEnabled', 'durationMinutes', 'questions',
+                           'authorId', 'classOwnerId', 'memberUids', 'enrolledEmails', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'title', 'description', 'proctorEnabled', 'durationMinutes', 'questions',
+                           'authorId', 'classOwnerId', 'memberUids', 'enrolledEmails', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidAssessment(incoming()) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         parentClassExists(classId) &&
+                         isClassStaff(parentClassData(classId));
+
+        allow update: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(assessmentId) &&
+                         isValidAssessment(incoming()) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().authorId == existing().authorId &&
+                         parentClassExists(classId) &&
+                         isClassStaff(parentClassData(classId)) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'description', 'proctorEnabled', 'durationMinutes', 'questions',
+                           'memberUids', 'enrolledEmails', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(assessmentId) &&
+                         parentClassExists(classId) &&
+                         isClassStaff(parentClassData(classId));
+      }
+
+      // --- 2e. LIVE PROCTOR SESSIONS ---
+      match /proctor_sessions/{studentUid} {
+        allow get: if isSignedIn() &&
+                      isValidId(classId) &&
+                      isValidId(studentUid) &&
+                      (request.auth.uid == existing().studentUid ||
+                       request.auth.uid in existing().staffUids ||
+                       existing().classOwnerId == request.auth.uid ||
+                       isBootstrappedAdmin());
+
+        allow list: if isSignedIn() &&
+                       (request.auth.uid == existing().studentUid ||
+                        request.auth.uid in existing().staffUids ||
+                        existing().classOwnerId == request.auth.uid ||
+                        isBootstrappedAdmin());
+
+        allow create: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(studentUid) &&
+                         request.auth.uid == studentUid &&
+                         incoming().studentUid == request.auth.uid &&
+                         incoming().testLocked == false &&
+                         incoming().warningMessage == '' &&
+                         incoming().keys().hasAll([
+                           'studentUid', 'studentName', 'studentEmail', 'assessmentId', 'assessmentTitle',
+                           'status', 'tabSwitchCount', 'focusLossCount', 'copyPasteCount',
+                           'warningMessage', 'testLocked', 'recentEvents', 'classOwnerId', 'staffUids',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'studentUid', 'studentName', 'studentEmail', 'assessmentId', 'assessmentTitle',
+                           'status', 'tabSwitchCount', 'focusLossCount', 'copyPasteCount',
+                           'warningMessage', 'testLocked', 'submittedScore', 'recentEvents',
+                           'classOwnerId', 'staffUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidProctorSession(incoming()) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         parentClassExists(classId) &&
+                         isClassMember(parentClassData(classId));
+
+        allow update: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(studentUid) &&
+                         isValidProctorSession(incoming()) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().studentUid == existing().studentUid &&
+                         parentClassExists(classId) &&
+                         (
+                           (
+                             request.auth.uid == existing().studentUid &&
+                             existing().testLocked == false &&
+                             incoming().testLocked == existing().testLocked &&
+                             incoming().warningMessage == existing().warningMessage &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'assessmentId', 'assessmentTitle', 'status',
+                               'tabSwitchCount', 'focusLossCount', 'copyPasteCount',
+                               'submittedScore', 'recentEvents', 'updatedAt'
+                             ])
+                           ) ||
+                           (
+                             isClassStaff(parentClassData(classId)) &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'status', 'warningMessage', 'testLocked', 'updatedAt'
+                             ])
+                           )
+                         );
+
+        allow delete: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(studentUid) &&
+                         parentClassExists(classId) &&
+                         isClassStaff(parentClassData(classId));
+      }
+
+      // --- 2f. LIVE VIDEO & VOICE CLASSROOM PARTICIPANTS ---
+      match /live_participants/{participantUid} {
+        allow get: if isSignedIn() && isValidId(classId) && isValidId(participantUid) && isDenormalizedSubdocMember(existing());
+        allow list: if isSignedIn() && isDenormalizedSubdocMember(existing());
+
+        allow create: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(participantUid) &&
+                         request.auth.uid == participantUid &&
+                         incoming().uid == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'uid', 'name', 'role', 'cameraEnabled', 'micMuted', 'handRaised', 'speaking',
+                           'reaction', 'classOwnerId', 'memberUids', 'enrolledEmails', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'uid', 'name', 'role', 'cameraEnabled', 'micMuted', 'handRaised', 'speaking',
+                           'reaction', 'classOwnerId', 'memberUids', 'enrolledEmails', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidLiveParticipant(incoming()) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         parentClassExists(classId) &&
+                         isClassMember(parentClassData(classId));
+
+        allow update: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(participantUid) &&
+                         isValidLiveParticipant(incoming()) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().uid == existing().uid &&
+                         incoming().classOwnerId == existing().classOwnerId &&
+                         parentClassExists(classId) &&
+                         (
+                           (
+                             request.auth.uid == participantUid &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'cameraEnabled', 'micMuted', 'handRaised', 'speaking', 'reaction',
+                               'memberUids', 'enrolledEmails', 'updatedAt'
+                             ])
+                           ) ||
+                           (
+                             isClassStaff(parentClassData(classId)) &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'micMuted', 'handRaised', 'speaking', 'memberUids', 'enrolledEmails', 'updatedAt'
+                             ])
+                           )
+                         );
+
+        allow delete: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(participantUid) &&
+                         (request.auth.uid == participantUid ||
+                          (parentClassExists(classId) && isClassStaff(parentClassData(classId))));
+      }
+
+      // --- 2g. LIVE QUICK POLLS ---
+      match /polls/{pollId} {
+        allow get: if isSignedIn() && isValidId(classId) && isValidId(pollId) && isDenormalizedSubdocMember(existing());
+        allow list: if isSignedIn() && isDenormalizedSubdocMember(existing());
+
+        allow create: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(pollId) &&
+                         incoming().authorId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'question', 'options', 'optionCounts', 'votedUids', 'active',
+                           'authorId', 'classOwnerId', 'memberUids', 'enrolledEmails', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'question', 'options', 'optionCounts', 'votedUids', 'active',
+                           'authorId', 'classOwnerId', 'memberUids', 'enrolledEmails', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidLivePoll(incoming()) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         parentClassExists(classId) &&
+                         isClassStaff(parentClassData(classId));
+
+        allow update: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(pollId) &&
+                         isValidLivePoll(incoming()) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().authorId == existing().authorId &&
+                         incoming().classOwnerId == existing().classOwnerId &&
+                         incoming().question == existing().question &&
+                         incoming().options == existing().options &&
+                         parentClassExists(classId) &&
+                         (
+                           (
+                             isClassStaff(parentClassData(classId)) &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'active', 'memberUids', 'enrolledEmails', 'updatedAt'
+                             ])
+                           ) ||
+                           (
+                             isClassMember(parentClassData(classId)) &&
+                             existing().active == true &&
+                             !(request.auth.uid in existing().votedUids) &&
+                             (request.auth.uid in incoming().votedUids) &&
+                             incoming().votedUids.size() == existing().votedUids.size() + 1 &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'optionCounts', 'votedUids', 'updatedAt'
+                             ])
+                           )
+                         );
+
+        allow delete: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(pollId) &&
+                         parentClassExists(classId) &&
+                         isClassStaff(parentClassData(classId));
+      }
+    }
+
+    // --- 3. PARENT LINK REQUESTS ---
+    match /parent_link_requests/{requestId} {
+      allow get: if isSignedIn() &&
+                    isValidId(requestId) &&
+                    (existing().parentUid == request.auth.uid ||
+                     request.auth.uid in existing().staffUids ||
+                     existing().classOwnerId == request.auth.uid ||
+                     isBootstrappedAdmin());
+
+      allow list: if isSignedIn() &&
+                     (existing().parentUid == request.auth.uid ||
+                      request.auth.uid in existing().staffUids ||
+                      existing().classOwnerId == request.auth.uid ||
+                      isBootstrappedAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       incoming().parentUid == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().keys().hasAll([
+                         'parentUid', 'parentName', 'parentEmail', 'studentIdentifier',
+                         'classId', 'classTitle', 'classOwnerId', 'staffUids', 'status',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'parentUid', 'parentName', 'parentEmail', 'studentIdentifier',
+                         'classId', 'classTitle', 'classOwnerId', 'staffUids', 'status',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidParentLinkRequest(incoming()) &&
+                       hasValidTimestampsOnCreate(incoming()) &&
+                       parentClassExists(incoming().classId);
+
+      allow update: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       isValidParentLinkRequest(incoming()) &&
+                       hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                       incoming().parentUid == existing().parentUid &&
+                       incoming().classId == existing().classId &&
+                       (
+                         isBootstrappedAdmin() ||
+                         (
+                           existing().status == 'PENDING' &&
+                           (request.auth.uid in existing().staffUids || existing().classOwnerId == request.auth.uid) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       (existing().parentUid == request.auth.uid ||
+                        request.auth.uid in existing().staffUids ||
+                        existing().classOwnerId == request.auth.uid ||
+                        isBootstrappedAdmin());
+    }
+    // --- 4. CLASS JOIN CODES (NO PII, GET BY EXACT ID ONLY) ---
+    match /class_codes/{classId} {
+      allow get: if isSignedIn() && isValidId(classId);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(classId) &&
+                       incoming().classOwnerId == request.auth.uid &&
+                       (request.auth.uid in incoming().staffUids) &&
+                       incoming().keys().hasAll(['title', 'classOwnerId', 'staffUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'classOwnerId', 'staffUids', 'createdAt', 'updatedAt']) &&
+                       isStringBounded(incoming().title, 2, 80) &&
+                       isBoundedList(incoming().staffUids, 20) &&
+                       hasValidTimestampsOnCreate(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(classId) &&
+                       (existing().classOwnerId == request.auth.uid || request.auth.uid in existing().staffUids || isBootstrappedAdmin()) &&
+                       incoming().classOwnerId == existing().classOwnerId &&
+                       isStringBounded(incoming().title, 2, 80) &&
+                       isBoundedList(incoming().staffUids, 20) &&
+                       hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'staffUids', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(classId) && (existing().classOwnerId == request.auth.uid || isBootstrappedAdmin());
+    }
+  }
+}
