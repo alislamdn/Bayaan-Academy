@@ -2,17 +2,21 @@ package com.example.data.repository
 
 import android.content.Context
 import com.example.R
+import com.example.data.bacwhw.BaCwHwClient
 import com.example.data.firebase.OperationType
 import com.example.data.firebase.handleFirestoreError
 import com.example.data.model.AssessmentQuiz
 import com.example.data.model.AttendanceRecord
 import com.example.data.model.AttendanceStatus
+import com.example.data.model.BayaanBucksTx
+import com.example.data.model.BucksTxType
 import com.example.data.model.ChannelType
 import com.example.data.model.ChatMessage
 import com.example.data.model.Classroom
 import com.example.data.model.ClassworkItem
 import com.example.data.model.ClassworkSubmission
 import com.example.data.model.ClassworkType
+import com.example.data.model.CourseDivision
 import com.example.data.model.DailyProgressEntry
 import com.example.data.model.LinkRequestStatus
 import com.example.data.model.LiveParticipant
@@ -146,159 +150,10 @@ class FirebaseAcademyRepository(
     }
 
     override suspend fun seedDefaultSchoolIfNeeded(profile: UserProfile): Result<Unit> {
-        if (!profile.parsedRole.isStaff) return Result.success(Unit)
-        val uid = profile.uid
-        val path = "classrooms"
-        return try {
-            requireUserId()
-            val existing = db.collection("classrooms")
-                .whereArrayContains("staffUids", uid)
-                .limit(1)
-                .get()
-                .await()
-            if (!existing.isEmpty) return Result.success(Unit)
-
-            val prefix = sanitizeId(uid.take(10))
-            val seeds = listOf(
-                Triple("${prefix}_quran_tajweed", "Quran & Tajweed", ChannelType.CLASS) to
-                    "Makharij, Noon Sakinah rules, and daily Hifz recitation.",
-                Triple("${prefix}_islamic_studies", "Islamic Studies", ChannelType.CLASS) to
-                    "Aqeedah, Seerah, and foundational Fiqh modules.",
-                Triple("${prefix}_arabic_level_1", "Arabic Level 1", ChannelType.CLASS) to
-                    "Classical Arabic morphology, vocabulary, and reading.",
-                Triple("${prefix}_teacher_announcements", "Teacher Announcements", ChannelType.ANNOUNCEMENTS) to
-                    "Official notices from Bayaan Academy faculty.",
-                Triple("${prefix}_general_chat", "General School Chat", ChannelType.GENERAL_CHAT) to
-                    "School-wide community lounge for students, parents, and teachers."
-            )
-
-            val batch = db.batch()
-            val emptyEmails = emptyList<String>()
-            for ((meta, desc) in seeds) {
-                val (classId, title, type) = meta
-                val classRef = db.collection("classrooms").document(classId)
-                val pinnedText = if (type == ChannelType.CLASS) {
-                    "Welcome to $title! Please review today's lesson link before class."
-                } else ""
-                val classMap = mutableMapOf<String, Any>(
-                    "title" to title,
-                    "description" to desc,
-                    "channelType" to type.name,
-                    "ownerId" to uid,
-                    "staffUids" to listOf(uid),
-                    "studentUids" to emptyList<String>(),
-                    "enrolledEmails" to emptyEmails,
-                    "approvedParentUids" to emptyList<String>(),
-                    "muteStudentChat" to false,
-                    "proctorModeActive" to (title == "Quran & Tajweed"),
-                    "dailyProgressEnabled" to profile.dailyProgressEnabled,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-                if (pinnedText.isNotEmpty()) {
-                    classMap["pinnedAnnouncementId"] = "welcome_msg"
-                    classMap["pinnedAnnouncementText"] = pinnedText
-                }
-                batch.set(classRef, classMap)
-
-                val codeRef = db.collection("class_codes").document(classId)
-                batch.set(
-                    codeRef,
-                    mapOf(
-                        "title" to title,
-                        "classOwnerId" to uid,
-                        "staffUids" to listOf(uid),
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-
-                val msgRef = classRef.collection("messages").document("welcome_msg")
-                batch.set(
-                    msgRef,
-                    mapOf(
-                        "senderId" to uid,
-                        "senderName" to profile.name.ifBlank { "Teacher" },
-                        "senderRole" to profile.role,
-                        "text" to (pinnedText.ifBlank { "Welcome to $title! Feel free to ask questions here." }),
-                        "pinned" to pinnedText.isNotEmpty(),
-                        "classOwnerId" to uid,
-                        "memberUids" to listOf(uid),
-                        "enrolledEmails" to emptyEmails,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-
-                if (type == ChannelType.CLASS) {
-                    val cwRef = classRef.collection("classwork").document("cw_intro")
-                    batch.set(
-                        cwRef,
-                        mapOf(
-                            "title" to "$title — Week 1 Study Guide",
-                            "description" to "Review key terminology and practice aloud for 15 minutes.",
-                            "itemType" to ClassworkType.RESOURCE.name,
-                            "resourceCategory" to "PDF Guide",
-                            "resourceUrl" to "https://quran.com",
-                            "dueDateLabel" to "Resource",
-                            "authorId" to uid,
-                            "authorName" to profile.name.ifBlank { "Teacher" },
-                            "classOwnerId" to uid,
-                            "memberUids" to listOf(uid),
-                            "enrolledEmails" to emptyEmails,
-                            "createdAt" to FieldValue.serverTimestamp(),
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    )
-
-                    val quizRef = classRef.collection("assessments").document("quiz_intro")
-                    batch.set(
-                        quizRef,
-                        mapOf(
-                            "title" to "$title Checkpoint Quiz",
-                            "description" to "Proctored quick check — stay on screen until submitted.",
-                            "proctorEnabled" to true,
-                            "durationMinutes" to 10L,
-                            "questions" to listOf(
-                                mapOf(
-                                    "prompt" to "Which principle ensures clear recitation and accuracy in $title?",
-                                    "options" to listOf(
-                                        "Consistent Makharij & focus",
-                                        "Rushing without pauses",
-                                        "Skipping vowel marks",
-                                        "Ignoring teacher feedback"
-                                    ),
-                                    "correctIndex" to 0L
-                                ),
-                                mapOf(
-                                    "prompt" to "Before starting a class session at Bayaan Academy, students should:",
-                                    "options" to listOf(
-                                        "Switch apps repeatedly",
-                                        "Review the pinned announcement & materials",
-                                        "Mute the teacher",
-                                        "Skip daily practice"
-                                    ),
-                                    "correctIndex" to 1L
-                                )
-                            ),
-                            "authorId" to uid,
-                            "classOwnerId" to uid,
-                            "memberUids" to listOf(uid),
-                            "enrolledEmails" to emptyEmails,
-                            "createdAt" to FieldValue.serverTimestamp(),
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    )
-                }
-            }
-            batch.commit().await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, path)
-            Result.failure(e)
-        }
+        // Real Google accounts never receive demo courses or channels automatically.
+        // Staff create their own ES/MS/HS courses (or import starter packs intentionally),
+        // and Students/Parents see courses once enrolled or approved.
+        return Result.success(Unit)
     }
 
     override fun observeClassroomsForUser(profile: UserProfile): Flow<List<Classroom>> = flow {
@@ -376,7 +231,9 @@ class FirebaseAcademyRepository(
         title: String,
         description: String,
         channelType: ChannelType,
-        dailyProgressEnabled: Boolean
+        dailyProgressEnabled: Boolean,
+        division: CourseDivision,
+        baCourseCode: String
     ): Result<String> {
         val uid = ownerProfile.uid
         val classId = sanitizeId("${title.lowercase().replace(" ", "_")}_${UUID.randomUUID().toString().take(6)}")
@@ -386,6 +243,12 @@ class FirebaseAcademyRepository(
             val cleanTitle = title.trim().take(80)
             require(cleanTitle.length >= 2) { "Class title must be at least 2 characters." }
             val cleanDesc = description.trim().take(240)
+            val resolvedCode = if (baCourseCode.isNotBlank()) {
+                baCourseCode.trim().uppercase().take(64)
+            } else if (channelType == ChannelType.CLASS) {
+                BaCwHwClient.generateCourseCode(division, cleanTitle)
+            } else ""
+
             val batch = db.batch()
             val classRef = db.collection("classrooms").document(classId)
             batch.set(
@@ -402,6 +265,14 @@ class FirebaseAcademyRepository(
                     "muteStudentChat" to false,
                     "proctorModeActive" to false,
                     "dailyProgressEnabled" to dailyProgressEnabled,
+                    "division" to division.code,
+                    "baCourseCode" to resolvedCode,
+                    "forceStudentCamerasOn" to false,
+                    "forceCameraStudentUids" to emptyList<String>(),
+                    "mutedChatStudentUids" to emptyList<String>(),
+                    "kickedLiveUids" to emptyList<String>(),
+                    "reactionsLocked" to false,
+                    "autoMuteOnJoin" to false,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -416,6 +287,21 @@ class FirebaseAcademyRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
+            if (resolvedCode.isNotBlank()) {
+                val safeBaCode = sanitizeId(resolvedCode)
+                batch.set(
+                    db.collection("ba_courses").document(safeBaCode),
+                    mapOf(
+                        "classId" to classId,
+                        "title" to cleanTitle,
+                        "division" to division.code,
+                        "classOwnerId" to uid,
+                        "staffUids" to listOf(uid),
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
             batch.commit().await()
             Result.success(classId)
         } catch (e: CancellationException) {
@@ -428,7 +314,7 @@ class FirebaseAcademyRepository(
 
     override suspend fun createMultipleCourses(
         ownerProfile: UserProfile,
-        courses: List<Pair<String, String>>,
+        courses: List<Triple<String, String, CourseDivision>>,
         studentEmails: List<String>,
         dailyProgressEnabled: Boolean
     ): Result<List<String>> {
@@ -436,9 +322,9 @@ class FirebaseAcademyRepository(
         val path = "classrooms"
         return try {
             requireUserId()
-            val cleanedCourses = courses.mapNotNull { (title, desc) ->
+            val cleanedCourses = courses.mapNotNull { (title, desc, div) ->
                 val t = title.trim().take(80)
-                if (t.length >= 2) t to desc.trim().take(240) else null
+                if (t.length >= 2) Triple(t, desc.trim().take(240), div) else null
             }.take(10)
             require(cleanedCourses.isNotEmpty()) { "Enter at least one course title (2+ characters)." }
             val validEmails = studentEmails
@@ -449,8 +335,9 @@ class FirebaseAcademyRepository(
 
             val batch = db.batch()
             val createdIds = mutableListOf<String>()
-            for ((cleanTitle, cleanDesc) in cleanedCourses) {
+            for ((cleanTitle, cleanDesc, division) in cleanedCourses) {
                 val classId = sanitizeId("${cleanTitle.lowercase().replace(" ", "_")}_${UUID.randomUUID().toString().take(6)}")
+                val baCode = BaCwHwClient.generateCourseCode(division, cleanTitle)
                 createdIds.add(classId)
                 val classRef = db.collection("classrooms").document(classId)
                 batch.set(
@@ -467,6 +354,14 @@ class FirebaseAcademyRepository(
                         "muteStudentChat" to false,
                         "proctorModeActive" to false,
                         "dailyProgressEnabled" to dailyProgressEnabled,
+                        "division" to division.code,
+                        "baCourseCode" to baCode,
+                        "forceStudentCamerasOn" to false,
+                        "forceCameraStudentUids" to emptyList<String>(),
+                        "mutedChatStudentUids" to emptyList<String>(),
+                        "kickedLiveUids" to emptyList<String>(),
+                        "reactionsLocked" to false,
+                        "autoMuteOnJoin" to false,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
@@ -475,6 +370,19 @@ class FirebaseAcademyRepository(
                     db.collection("class_codes").document(classId),
                     mapOf(
                         "title" to cleanTitle,
+                        "classOwnerId" to uid,
+                        "staffUids" to listOf(uid),
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                val safeBaCode = sanitizeId(baCode)
+                batch.set(
+                    db.collection("ba_courses").document(safeBaCode),
+                    mapOf(
+                        "classId" to classId,
+                        "title" to cleanTitle,
+                        "division" to division.code,
                         "classOwnerId" to uid,
                         "staffUids" to listOf(uid),
                         "createdAt" to FieldValue.serverTimestamp(),
@@ -1263,7 +1171,8 @@ class FirebaseAcademyRepository(
         micMuted: Boolean,
         handRaised: Boolean,
         speaking: Boolean,
-        reaction: String
+        reaction: String,
+        cameraComplianceStatus: String
     ): Result<Unit> {
         val uid = profile.uid
         val path = "classrooms/${classroom.id}/live_participants/$uid"
@@ -1274,10 +1183,16 @@ class FirebaseAcademyRepository(
             val snap = docRef.get().await()
             val memberUids = (classroom.allMemberUids() + uid).distinct().take(200)
             val enrolledEmails = classroom.enrolledEmails.take(100)
+            val forced = !profile.parsedRole.isStaff && classroom.isCameraForcedForStudent(uid)
+            val safeCompliance = if (cameraComplianceStatus in listOf("ACTIVE", "PERMISSION_REQUIRED", "OFF")) {
+                cameraComplianceStatus
+            } else if (cameraEnabled) "ACTIVE" else "OFF"
+
             if (snap.exists()) {
                 docRef.update(
                     mapOf(
                         "cameraEnabled" to cameraEnabled,
+                        "cameraComplianceStatus" to safeCompliance,
                         "micMuted" to micMuted,
                         "handRaised" to handRaised,
                         "speaking" to speaking,
@@ -1298,6 +1213,8 @@ class FirebaseAcademyRepository(
                         "handRaised" to handRaised,
                         "speaking" to speaking,
                         "reaction" to reaction.take(24),
+                        "cameraForcedByStaff" to forced,
+                        "cameraComplianceStatus" to safeCompliance,
                         "classOwnerId" to classroom.ownerId,
                         "memberUids" to memberUids,
                         "enrolledEmails" to enrolledEmails,
@@ -1516,31 +1433,114 @@ class FirebaseAcademyRepository(
     override suspend fun toggleScreenShareProctorRequired(classId: String, required: Boolean): Result<Unit> =
         updateClassroomField(classId, "screenShareProctorRequired", required)
 
-    override suspend fun updateCanvasCourseLink(
+    override suspend fun toggleForceStudentCameras(classId: String, forced: Boolean): Result<Unit> =
+        updateClassroomField(classId, "forceStudentCamerasOn", forced)
+
+    override suspend fun setStudentCameraForced(
+        classroom: Classroom,
+        studentUid: String,
+        forced: Boolean
+    ): Result<Unit> {
+        val path = "classrooms/${classroom.id}"
+        return try {
+            requireUserId()
+            val updated = if (forced) {
+                (classroom.forceCameraStudentUids + studentUid).distinct().take(100)
+            } else {
+                classroom.forceCameraStudentUids.filterNot { it == studentUid }
+            }
+            db.collection("classrooms").document(classroom.id).update(
+                mapOf(
+                    "forceCameraStudentUids" to updated,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun toggleStudentChatMuted(
+        classroom: Classroom,
+        studentUid: String,
+        muted: Boolean
+    ): Result<Unit> {
+        val updated = if (muted) {
+            (classroom.mutedChatStudentUids + studentUid).distinct().take(100)
+        } else {
+            classroom.mutedChatStudentUids.filterNot { it == studentUid }
+        }
+        return updateClassroomField(classroom.id, "mutedChatStudentUids", updated)
+    }
+
+    override suspend fun kickLiveParticipant(
+        classroom: Classroom,
+        participantUid: String,
+        kicked: Boolean
+    ): Result<Unit> {
+        val path = "classrooms/${classroom.id}"
+        return try {
+            requireUserId()
+            val updated = if (kicked) {
+                (classroom.kickedLiveUids + participantUid).distinct().take(100)
+            } else {
+                classroom.kickedLiveUids.filterNot { it == participantUid }
+            }
+            db.collection("classrooms").document(classroom.id).update(
+                mapOf(
+                    "kickedLiveUids" to updated,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            if (kicked) {
+                runCatching {
+                    db.collection("classrooms").document(classroom.id)
+                        .collection("live_participants").document(participantUid)
+                        .delete().await()
+                }
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun toggleReactionsLocked(classId: String, locked: Boolean): Result<Unit> =
+        updateClassroomField(classId, "reactionsLocked", locked)
+
+    override suspend fun toggleAutoMuteOnJoin(classId: String, autoMute: Boolean): Result<Unit> =
+        updateClassroomField(classId, "autoMuteOnJoin", autoMute)
+
+    override suspend fun updateBaCourseLink(
         classId: String,
         title: String,
+        division: CourseDivision,
         ownerId: String,
         staffUids: List<String>,
-        instanceUrl: String,
-        courseId: String
+        baCourseCode: String
     ): Result<Unit> {
         val path = "classrooms/$classId"
         return try {
             val uid = requireUserId()
-            val rawCourse = courseId.trim().take(64)
-            val cleanUrl = instanceUrl.trim().trimEnd('/').take(200)
-            val classRef = db.collection("classrooms").document(classId)
-            classRef.update(
+            val cleanCode = baCourseCode.trim().uppercase().take(64)
+            db.collection("classrooms").document(classId).update(
                 mapOf(
-                    "canvasCourseId" to rawCourse,
-                    "canvasInstanceUrl" to cleanUrl,
+                    "division" to division.code,
+                    "baCourseCode" to cleanCode,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
 
-            if (rawCourse.isNotBlank()) {
-                val safeCourseId = sanitizeId(rawCourse)
-                val mappingRef = db.collection("canvas_courses").document(safeCourseId)
+            if (cleanCode.isNotBlank()) {
+                val safeCode = sanitizeId(cleanCode)
+                val mappingRef = db.collection("ba_courses").document(safeCode)
                 val existing = mappingRef.get().await()
                 val staffList = (staffUids + uid).filter { it.isNotBlank() }.distinct().take(20)
                 if (existing.exists()) {
@@ -1548,6 +1548,7 @@ class FirebaseAcademyRepository(
                         mapOf(
                             "classId" to classId,
                             "title" to title.trim().take(80).ifBlank { "Bayaan Class" },
+                            "division" to division.code,
                             "staffUids" to staffList,
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
@@ -1557,6 +1558,7 @@ class FirebaseAcademyRepository(
                         mapOf(
                             "classId" to classId,
                             "title" to title.trim().take(80).ifBlank { "Bayaan Class" },
+                            "division" to division.code,
                             "classOwnerId" to ownerId.ifBlank { uid },
                             "staffUids" to staffList,
                             "createdAt" to FieldValue.serverTimestamp(),
@@ -1574,15 +1576,15 @@ class FirebaseAcademyRepository(
         }
     }
 
-    override suspend fun joinClassroomFromCanvasOrCode(
+    override suspend fun joinClassroomByBaCode(
         profile: UserProfile,
         classIdOrCode: String,
-        canvasCourseId: String
+        baCourseCode: String
     ): Result<String> {
         val uid = requireUserId()
         return try {
             val candidateCode = classIdOrCode.trim().takeIf { it.isNotBlank() }?.let { sanitizeId(it) }.orEmpty()
-            val cleanCourse = canvasCourseId.trim()
+            val cleanBaCode = baCourseCode.trim().uppercase()
             var resolvedClassId = ""
 
             if (candidateCode.isNotBlank()) {
@@ -1594,12 +1596,12 @@ class FirebaseAcademyRepository(
                 }
             }
 
-            if (resolvedClassId.isBlank() && cleanCourse.isNotBlank()) {
-                val safeCourseId = sanitizeId(cleanCourse)
-                val mapping = db.collection("canvas_courses").document(safeCourseId).get().await()
+            if (resolvedClassId.isBlank() && cleanBaCode.isNotBlank()) {
+                val safeCode = sanitizeId(cleanBaCode)
+                val mapping = db.collection("ba_courses").document(safeCode).get().await()
                 if (!mapping.exists()) {
                     return Result.failure(
-                        IllegalArgumentException("No Bayaan classroom is linked to Canvas Course #$cleanCourse yet. Ask your teacher to link it in Classwork -> Canvas LMS.")
+                        IllegalArgumentException("No Bayaan classroom matches BA CW/HW code '$cleanBaCode'. Check the code with your teacher.")
                     )
                 }
                 resolvedClassId = mapping.getString("classId").orEmpty()
@@ -1610,7 +1612,7 @@ class FirebaseAcademyRepository(
             }
 
             if (resolvedClassId.isBlank()) {
-                return Result.failure(IllegalArgumentException("Enter a valid Canvas Course URL, Course ID, or Class Code."))
+                return Result.failure(IllegalArgumentException("Enter a valid BA CW/HW Code, Invite Link, or Class Code."))
             }
             if (!profile.parsedRole.isStaff) {
                 db.collection("classrooms").document(resolvedClassId).update(
@@ -1626,7 +1628,7 @@ class FirebaseAcademyRepository(
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, "classrooms/$classIdOrCode")
             Result.failure(
-                IllegalStateException("Unable to join classroom. Ensure the class is linked to Canvas Instructure and not locked.")
+                IllegalStateException("Unable to join classroom. Ensure the BA CW/HW course code is valid and the class is unlocked.")
             )
         }
     }
@@ -1788,6 +1790,150 @@ class FirebaseAcademyRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    override fun observeBucksTransactions(uid: String): Flow<List<BayaanBucksTx>> = flow {
+        requireUserId()
+        val path = "bucks_transactions"
+        db.collection(path)
+            .whereArrayContains("memberUids", uid)
+            .snapshots()
+            .map { snap ->
+                snap.toObjects(BayaanBucksTx::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+            }
+            .logAndRethrow(uid, OperationType.LIST, path)
+            .collect { emit(it) }
+    }
+
+    override suspend fun awardBayaanBucks(
+        classroom: Classroom,
+        staffProfile: UserProfile,
+        toUid: String,
+        toName: String,
+        toEmail: String,
+        amount: Long,
+        reason: String
+    ): Result<Unit> {
+        val path = "bucks_transactions"
+        return try {
+            val uid = requireUserId()
+            val safeAmount = amount.coerceIn(1L, 1000L)
+            val cleanEmail = toEmail.trim().lowercase().take(150).ifBlank { "student@bayaan.edu" }
+            val resolvedToUid = toUid.trim().ifBlank { "email_${sanitizeId(cleanEmail)}" }.take(128)
+            val cleanToName = toName.trim().take(80).ifBlank { cleanEmail.substringBefore("@") }
+            val members = (classroom.allMemberUids() + uid + resolvedToUid).filter { it.isNotBlank() }.distinct().take(200)
+            db.collection(path).document().set(
+                mapOf(
+                    "txType" to BucksTxType.AWARD.name,
+                    "amount" to safeAmount,
+                    "fromUid" to uid,
+                    "fromName" to staffProfile.name.trim().take(80).ifBlank { "Teacher" },
+                    "fromEmail" to staffProfile.email.trim().lowercase().take(150).ifBlank { "teacher@bayaan.edu" },
+                    "toUid" to resolvedToUid,
+                    "toName" to cleanToName,
+                    "toEmail" to cleanEmail,
+                    "reason" to reason.trim().take(200).ifBlank { "Class Excellence" },
+                    "classId" to classroom.id,
+                    "classOwnerId" to classroom.ownerId,
+                    "staffUids" to classroom.staffUids.take(20),
+                    "memberUids" to members,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun donateBayaanBucks(
+        classroom: Classroom,
+        fromProfile: UserProfile,
+        toUid: String,
+        toName: String,
+        toEmail: String,
+        amount: Long,
+        reason: String
+    ): Result<Unit> {
+        val path = "bucks_transactions"
+        return try {
+            val uid = requireUserId()
+            val safeAmount = amount.coerceIn(1L, 500L)
+            val cleanEmail = toEmail.trim().lowercase().take(150).ifBlank { "peer@bayaan.edu" }
+            val resolvedToUid = toUid.trim().ifBlank { "email_${sanitizeId(cleanEmail)}" }.take(128)
+            require(resolvedToUid != uid) { "You cannot donate Bayaan Bucks to yourself." }
+            val cleanToName = toName.trim().take(80).ifBlank { cleanEmail.substringBefore("@") }
+            val members = (classroom.allMemberUids() + uid + resolvedToUid).filter { it.isNotBlank() }.distinct().take(200)
+            db.collection(path).document().set(
+                mapOf(
+                    "txType" to BucksTxType.DONATE.name,
+                    "amount" to safeAmount,
+                    "fromUid" to uid,
+                    "fromName" to fromProfile.name.trim().take(80).ifBlank { "Student" },
+                    "fromEmail" to fromProfile.email.trim().lowercase().take(150).ifBlank { "student@bayaan.edu" },
+                    "toUid" to resolvedToUid,
+                    "toName" to cleanToName,
+                    "toEmail" to cleanEmail,
+                    "reason" to reason.trim().take(200).ifBlank { "Peer Kindness Gift" },
+                    "classId" to classroom.id,
+                    "classOwnerId" to classroom.ownerId,
+                    "staffUids" to classroom.staffUids.take(20),
+                    "memberUids" to members,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun redeemBayaanBucksReward(
+        classroom: Classroom,
+        studentProfile: UserProfile,
+        rewardTitle: String,
+        cost: Long
+    ): Result<Unit> {
+        val path = "bucks_transactions"
+        return try {
+            val uid = requireUserId()
+            val safeCost = cost.coerceIn(1L, 1000L)
+            val members = (classroom.allMemberUids() + uid).filter { it.isNotBlank() }.distinct().take(200)
+            db.collection(path).document().set(
+                mapOf(
+                    "txType" to BucksTxType.REDEEM.name,
+                    "amount" to safeCost,
+                    "fromUid" to uid,
+                    "fromName" to studentProfile.name.trim().take(80).ifBlank { "Student" },
+                    "fromEmail" to studentProfile.email.trim().lowercase().take(150).ifBlank { "student@bayaan.edu" },
+                    "toUid" to "BAYAAN_STORE",
+                    "toName" to "Bayaan Rewards Shop",
+                    "toEmail" to "rewards@bayaan.academy",
+                    "reason" to "Redeemed: ${rewardTitle.trim().take(160)}",
+                    "classId" to classroom.id,
+                    "classOwnerId" to classroom.ownerId,
+                    "staffUids" to classroom.staffUids.take(20),
+                    "memberUids" to members,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
             Result.failure(e)
         }
     }

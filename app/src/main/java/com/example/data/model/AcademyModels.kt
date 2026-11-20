@@ -79,6 +79,45 @@ enum class AttendanceStatus(val label: String) {
     }
 }
 
+enum class CourseDivision(val code: String, val label: String, val shortLabel: String) {
+    ALL("ALL", "All Divisions", "All"),
+    ES("ES", "Elementary (ES)", "ES"),
+    MS("MS", "Middle School (MS)", "MS"),
+    HS("HS", "High School (HS)", "HS");
+
+    companion object {
+        fun fromRaw(raw: String?): CourseDivision =
+            entries.firstOrNull { it.code.equals(raw, ignoreCase = true) || it.name.equals(raw, ignoreCase = true) } ?: ALL
+    }
+}
+
+enum class BucksTxType(val label: String) {
+    AWARD("Awarded"),
+    DONATE("Donated"),
+    REDEEM("Redeemed");
+
+    companion object {
+        fun fromRaw(raw: String?): BucksTxType =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: AWARD
+    }
+}
+
+data class BucksRewardItem(
+    val id: String,
+    val title: String,
+    val description: String,
+    val cost: Long
+) {
+    companion object {
+        val defaultCatalog = listOf(
+            BucksRewardItem("reward_hw_pass", "BA CW/HW Pass", "Redeem for 1 excused homework extension in your class", 50L),
+            BucksRewardItem("reward_recite_leader", "Recitation Line Leader", "Open class recitation or lead Dua during live room", 30L),
+            BucksRewardItem("reward_pick_story", "Pick Class Story / Nasheed", "Choose the closing story or activity for Friday class", 40L),
+            BucksRewardItem("reward_cert", "Bayaan Excellence Certificate", "Downloadable merit certificate shared with parents", 75L)
+        )
+    }
+}
+
 @Keep
 @IgnoreExtraProperties
 data class UserProfile(
@@ -126,13 +165,28 @@ data class Classroom(
     val screenShareTitle: String = "",
     val screenShareBody: String = "",
     val lessonTimerEndMs: Long = 0L,
-    val canvasCourseId: String = "",
-    val canvasInstanceUrl: String = "",
+    val division: String = CourseDivision.ALL.code,
+    val baCourseCode: String = "",
     val screenShareProctorRequired: Boolean = false,
+    val forceStudentCamerasOn: Boolean = false,
+    val forceCameraStudentUids: List<String> = emptyList(),
+    val mutedChatStudentUids: List<String> = emptyList(),
+    val kickedLiveUids: List<String> = emptyList(),
+    val reactionsLocked: Boolean = false,
+    val autoMuteOnJoin: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     val parsedChannelType: ChannelType get() = ChannelType.fromRaw(channelType)
+    val parsedDivision: CourseDivision get() = CourseDivision.fromRaw(division)
+
+    fun isCameraForcedForStudent(uid: String, email: String = ""): Boolean =
+        forceStudentCamerasOn ||
+            uid in forceCameraStudentUids ||
+            (email.isNotBlank() && email.lowercase() in forceCameraStudentUids)
+
+    fun isStudentChatMuted(uid: String): Boolean =
+        muteStudentChat || uid in mutedChatStudentUids
 
     fun allMemberUids(): List<String> =
         (staffUids + studentUids + approvedParentUids + ownerId).filter { it.isNotBlank() }.distinct()
@@ -171,6 +225,8 @@ data class LiveParticipant(
     val handRaised: Boolean = false,
     val speaking: Boolean = false,
     val reaction: String = "",
+    val cameraForcedByStaff: Boolean = false,
+    val cameraComplianceStatus: String = "OFF",
     val classOwnerId: String = "",
     val memberUids: List<String> = emptyList(),
     val enrolledEmails: List<String> = emptyList(),
@@ -364,6 +420,29 @@ data class ClassworkSubmission(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     val parsedStatus: SubmissionStatus get() = SubmissionStatus.fromRaw(status)
+}
+
+@Keep
+@IgnoreExtraProperties
+data class BayaanBucksTx(
+    @DocumentId val id: String = "",
+    val txType: String = BucksTxType.AWARD.name,
+    val amount: Long = 0L,
+    val fromUid: String = "",
+    val fromName: String = "",
+    val fromEmail: String = "",
+    val toUid: String = "",
+    val toName: String = "",
+    val toEmail: String = "",
+    val reason: String = "",
+    val classId: String = "",
+    val classOwnerId: String = "",
+    val staffUids: List<String> = emptyList(),
+    val memberUids: List<String> = emptyList(),
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val parsedType: BucksTxType get() = BucksTxType.fromRaw(txType)
 }
 
 sealed interface UiState<out T> {

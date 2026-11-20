@@ -50,7 +50,11 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.MonetizationOn
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.VideocamOff
 import androidx.compose.material3.FilterChip
+import com.example.data.bacwhw.BaCwHwClient
 import com.example.data.model.AttendanceRecord
 import com.example.data.model.AttendanceStatus
 import com.example.data.model.Classroom
@@ -86,9 +90,12 @@ fun RosterEnrollmentTab(
     onSelfCheckInPresent: () -> Unit,
     onMarkAttendance: (studentEmail: String, studentName: String, studentUid: String, status: AttendanceStatus) -> Unit,
     onMarkAllPresent: () -> Unit,
+    onSetStudentCameraForced: (studentUid: String, forced: Boolean) -> Unit = { _, _ -> },
+    onAwardStudentBucks: (toUid: String, toName: String, toEmail: String, amount: Long, reason: String) -> Unit = { _, _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val isStaff = profile.parsedRole.isStaff
+    val isApprovedParent = profile.parsedRole == UserRole.PARENT && profile.uid in classroom.approvedParentUids
     val clipboard = LocalClipboardManager.current
     var emailInput by remember(classroom.id) { mutableStateOf("") }
     var parentStudentInput by remember { mutableStateOf(profile.linkedStudentEmail) }
@@ -99,7 +106,7 @@ fun RosterEnrollmentTab(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = modifier.fillMaxSize()
     ) {
-        // Class Join Code Card (helpful for Parent link requests)
+        // Class Join Code & BA CW/HW Invite Link Card
         item {
             Surface(
                 color = EmeraldContainer.copy(alpha = 0.4f),
@@ -112,7 +119,15 @@ fun RosterEnrollmentTab(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Class Join Code", style = MaterialTheme.typography.labelSmall, color = EmeraldDeep)
+                        Text(
+                            text = if (classroom.baCourseCode.isNotBlank()) {
+                                "BA CW/HW Code: ${classroom.baCourseCode}"
+                            } else {
+                                "Class Join Code"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = EmeraldDeep
+                        )
                         Text(
                             text = classroom.id,
                             style = MaterialTheme.typography.titleSmall,
@@ -122,10 +137,13 @@ fun RosterEnrollmentTab(
                         )
                     }
                     IconButton(
-                        onClick = { clipboard.setText(AnnotatedString(classroom.id)) },
+                        onClick = {
+                            val link = BaCwHwClient.buildBaJoinDeepLink(classroom.id, classroom.baCourseCode)
+                            clipboard.setText(AnnotatedString(link))
+                        },
                         modifier = Modifier.size(48.dp)
                     ) {
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy Class Code", tint = EmeraldDeep)
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy Live BA class invite link", tint = EmeraldDeep)
                     }
                 }
             }
@@ -165,9 +183,9 @@ fun RosterEnrollmentTab(
                             IconButton(
                                 onClick = {
                                     val summary = buildString {
-                                        appendLine("Bayaan Academy — ${classroom.title} ($todayLabel)")
-                                        if (classroom.canvasCourseId.isNotBlank()) {
-                                            appendLine("Canvas Course ID: ${classroom.canvasCourseId}")
+                                        appendLine("Live BA class — Bayaan Academy: ${classroom.title} ($todayLabel)")
+                                        if (classroom.baCourseCode.isNotBlank()) {
+                                            appendLine("BA CW/HW Course Code: ${classroom.baCourseCode}")
                                         }
                                         appendLine("Enrolled Students: ${classroom.enrolledEmails.size}")
                                         appendLine("Present: $presentCount | Late: $lateCount")
@@ -365,35 +383,97 @@ fun RosterEnrollmentTab(
                 )
             }
         } else {
-            items(classroom.enrolledEmails) { enrolledEmail ->
+            val attendanceRecords = (attendanceState as? UiState.Success)?.data.orEmpty()
+            items(classroom.enrolledEmails.mapIndexed { idx, e -> idx to e }, key = { it.second }) { (idx, enrolledEmail) ->
+                val matchedRecord = attendanceRecords.firstOrNull {
+                    it.studentEmail.equals(enrolledEmail, ignoreCase = true) && it.studentUid.isNotBlank()
+                }
+                val resolvedUid = matchedRecord?.studentUid?.ifBlank { null }
+                    ?: classroom.studentUids.getOrNull(idx).orEmpty()
+                val targetKey = resolvedUid.ifBlank { enrolledEmail.lowercase() }
+                val studentName = matchedRecord?.studentName?.ifBlank { null }
+                    ?: enrolledEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
+                val isCamForced = classroom.forceStudentCamerasOn ||
+                    targetKey in classroom.forceCameraStudentUids ||
+                    enrolledEmail.lowercase() in classroom.forceCameraStudentUids
+                val canManageStudentCamera = isStaff ||
+                    (isApprovedParent && (profile.linkedStudentEmail.isBlank() || profile.linkedStudentEmail.equals(enrolledEmail, ignoreCase = true)))
+
                 Card(
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(14.dp)
-                    ) {
-                        Icon(Icons.Rounded.Email, contentDescription = null, tint = EmeraldPrimary)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(enrolledEmail, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                text = "Email synced for instant classroom access",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Slate600
-                            )
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Email, contentDescription = null, tint = EmeraldPrimary)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(enrolledEmail, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = if (isCamForced) "Camera Required ON in Live Class" else "Email synced for instant classroom access",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (isCamForced) AmberWarning else Slate600
+                                )
+                            }
+                            Surface(color = EmeraldContainer, shape = RoundedCornerShape(50)) {
+                                Text(
+                                    text = "ENROLLED",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = EmeraldDeep,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
                         }
-                        Surface(color = EmeraldContainer, shape = RoundedCornerShape(50)) {
-                            Text(
-                                text = "ENROLLED",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = EmeraldDeep,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
+
+                        if (canManageStudentCamera || isStaff) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (canManageStudentCamera) {
+                                    OutlinedButton(
+                                        onClick = { onSetStudentCameraForced(targetKey, !isCamForced) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = if (isCamForced) AmberContainer else PureWhite,
+                                            contentColor = if (isCamForced) AmberWarning else EmeraldDeep
+                                        ),
+                                        modifier = Modifier.height(42.dp).testTag("roster_force_cam_${enrolledEmail.lowercase()}")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isCamForced) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = if (isCamForced) "Camera Forced ON" else "Force Camera ON",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                                if (isStaff) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            onAwardStudentBucks(
+                                                resolvedUid,
+                                                studentName,
+                                                enrolledEmail,
+                                                10L,
+                                                "Participation & Adab in ${classroom.title}"
+                                            )
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.height(42.dp).testTag("roster_award_bucks_${enrolledEmail.lowercase()}")
+                                    ) {
+                                        Icon(Icons.Rounded.MonetizationOn, contentDescription = null, tint = AmberWarning, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text("+10 Bucks", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
                         }
                     }
                 }

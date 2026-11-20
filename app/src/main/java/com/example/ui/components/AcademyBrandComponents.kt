@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.model.CourseDivision
 import com.example.data.model.ProctorStatus
 import com.example.data.model.UserRole
 import com.example.ui.theme.AmberContainer
@@ -115,7 +116,7 @@ fun BayaanHeroBanner(
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                         Icon(
                             imageVector = Icons.Rounded.AutoStories,
-                            contentDescription = "Bayaan Academy emblem",
+                            contentDescription = "Live BA class emblem",
                             tint = PureWhite,
                             modifier = Modifier.size(24.dp)
                         )
@@ -127,7 +128,7 @@ fun BayaanHeroBanner(
                     color = Color(0xFFFBBF24).copy(alpha = 0.22f)
                 ) {
                     Text(
-                        text = "BAYAAN ACADEMY PORTAL",
+                        text = "LIVE BA CLASS • BAYAAN ACADEMY",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFFFEF3C7),
@@ -167,6 +168,30 @@ fun RoleBadgeChip(role: UserRole, modifier: Modifier = Modifier) {
     ) {
         Text(
             text = role.displayName.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = fg,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
+    }
+}
+
+@Composable
+fun DivisionBadgeChip(division: CourseDivision, modifier: Modifier = Modifier) {
+    if (division == CourseDivision.ALL) return
+    val (bg, fg) = when (division) {
+        CourseDivision.ES -> AmberContainer to AmberWarning
+        CourseDivision.MS -> EmeraldContainer to EmeraldDeep
+        CourseDivision.HS -> IndigoContainer to IndigoAccent
+        CourseDivision.ALL -> Slate200 to Slate700
+    }
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = bg,
+        modifier = modifier
+    ) {
+        Text(
+            text = division.code,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = fg,

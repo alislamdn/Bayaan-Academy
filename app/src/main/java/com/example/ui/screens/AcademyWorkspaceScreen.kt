@@ -30,7 +30,10 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Timer
@@ -43,6 +46,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -79,10 +84,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.AttendanceRecord
 import com.example.data.model.ChannelType
 import com.example.data.model.Classroom
+import com.example.data.model.CourseDivision
 import com.example.data.model.LivePoll
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
+import com.example.ui.components.DivisionBadgeChip
 import com.example.ui.components.RoleBadgeChip
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberWarning
@@ -119,13 +126,20 @@ fun AcademyWorkspaceScreen(
     val liveParticipantsState by viewModel.liveParticipantsState.collectAsStateWithLifecycle()
     val pollsState by viewModel.pollsState.collectAsStateWithLifecycle()
     val attendanceState by viewModel.attendanceState.collectAsStateWithLifecycle()
+    val bucksTransactionsState by viewModel.bucksTransactionsState.collectAsStateWithLifecycle()
+    val selectedDivisionFilter by viewModel.selectedDivisionFilter.collectAsStateWithLifecycle()
     val isInLiveRoom by viewModel.isInLiveRoom.collectAsStateWithLifecycle()
     val isLiveMinimized by viewModel.isLiveMinimized.collectAsStateWithLifecycle()
+    val isMutating by viewModel.isMutating.collectAsStateWithLifecycle()
     val feedbackMessage by viewModel.feedbackMessage.collectAsStateWithLifecycle()
     val activeQuiz by viewModel.activeQuiz.collectAsStateWithLifecycle()
 
     var showWorkspaceControlsDialog by remember { mutableStateOf(false) }
     var showAllCoursesView by remember { mutableStateOf(false) }
+    var showBucksCenter by remember { mutableStateOf(false) }
+
+    val bucksTransactions = (bucksTransactionsState as? UiState.Success)?.data.orEmpty()
+    val currentBucksBalance = viewModel.calculateBalance(profile.uid, profile.email, bucksTransactions)
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(feedbackMessage) {
@@ -176,6 +190,21 @@ fun AcademyWorkspaceScreen(
             onToggleStudentScreenShareAllowed = viewModel::toggleStudentScreenShareAllowed,
             onToggleScreenShareProctor = viewModel::toggleScreenShareProctorRequired,
             onToggleMuteStudentChat = viewModel::toggleMuteChat,
+            onToggleForceStudentCameras = viewModel::toggleForceStudentCameras,
+            onSetStudentCameraForced = { studentUid, forced ->
+                viewModel.setStudentCameraForced(liveRoomClass, studentUid, forced)
+            },
+            onToggleStudentChatMuted = { studentUid, muted ->
+                viewModel.toggleStudentChatMuted(liveRoomClass, studentUid, muted)
+            },
+            onKickParticipant = { participantUid, kicked ->
+                viewModel.kickLiveParticipant(liveRoomClass, participantUid, kicked)
+            },
+            onToggleReactionsLocked = viewModel::toggleReactionsLocked,
+            onToggleAutoMuteOnJoin = viewModel::toggleAutoMuteOnJoin,
+            onQuickAwardBucks = { toUid, toName, toEmail, amount, reason ->
+                viewModel.awardBayaanBucks(liveRoomClass, toUid, toName, toEmail, amount, reason)
+            },
             onSpotlightParticipant = viewModel::setSpotlightParticipant,
             onCallOnStudent = viewModel::callOnStudent,
             onLowerAllHands = viewModel::lowerAllHands,
@@ -218,35 +247,72 @@ fun AcademyWorkspaceScreen(
                 profile = profile,
                 classrooms = classrooms,
                 selectedClassId = currentClass?.id,
+                selectedDivisionFilter = selectedDivisionFilter,
                 showAllCoursesView = showAllCoursesView,
+                showBucksCenter = showBucksCenter,
+                bayaanBucksBalance = currentBucksBalance,
                 isDemoMode = viewModel.isDemoMode,
                 onSelectClass = { id ->
                     showAllCoursesView = false
+                    showBucksCenter = false
                     viewModel.selectClass(id)
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
+                onSelectDivisionFilter = viewModel::setDivisionFilter,
                 onOpenAllCourses = {
                     showAllCoursesView = true
+                    showBucksCenter = false
+                    if (!isExpandedWidth) scope.launch { drawerState.close() }
+                },
+                onOpenBucksCenter = {
+                    showBucksCenter = true
+                    showAllCoursesView = false
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
                 onJoinLiveForClass = { id ->
                     showAllCoursesView = false
+                    showBucksCenter = false
                     viewModel.enterLiveClassroomFor(id)
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
                 onCreateMultipleCourses = { courses, emailsRaw ->
                     showAllCoursesView = false
+                    showBucksCenter = false
                     viewModel.createMultipleCourses(courses, emailsRaw)
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
-                onJoinFromCanvasOrCode = { input ->
+                onImportStarterPack = { division, emailsRaw ->
                     showAllCoursesView = false
-                    viewModel.joinFromCanvasOrInvite(input)
+                    showBucksCenter = false
+                    viewModel.importStarterDivisionCourses(division, emailsRaw)
+                    if (!isExpandedWidth) scope.launch { drawerState.close() }
+                },
+                onJoinFromBaCode = { input ->
+                    showAllCoursesView = false
+                    showBucksCenter = false
+                    viewModel.joinFromBaCodeOrInvite(input)
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
                 onSwitchDemoRole = onSwitchDemoRole,
                 onSignOut = onSignOut
             )
+        }
+
+        if (showBucksCenter) {
+            BayaanBucksCenterScreen(
+                profile = profile,
+                classrooms = classrooms,
+                selectedClassroom = currentClass,
+                transactions = bucksTransactions,
+                currentBalance = currentBucksBalance,
+                isMutating = isMutating,
+                onAwardBucks = viewModel::awardBayaanBucks,
+                onAwardWholeClass = viewModel::awardWholeClassBayaanBucks,
+                onDonateBucks = viewModel::donateBayaanBucks,
+                onRedeemReward = viewModel::redeemBayaanBucksReward,
+                onClose = { showBucksCenter = false }
+            )
+            return@BoxWithConstraints
         }
 
         val workspaceScaffold: @Composable () -> Unit = {
@@ -272,7 +338,7 @@ fun AcademyWorkspaceScreen(
                             Column {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = if (showAllCoursesView) "All Courses" else (currentClass?.title ?: "Bayaan Academy"),
+                                        text = if (showAllCoursesView) "All Courses" else (currentClass?.title ?: "Live BA class"),
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
@@ -293,6 +359,28 @@ fun AcademyWorkspaceScreen(
                             }
                         },
                         actions = {
+                            Surface(
+                                onClick = { showBucksCenter = true },
+                                color = AmberContainer,
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier
+                                    .padding(end = 6.dp)
+                                    .testTag("topbar_bucks_button")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(Icons.Rounded.MonetizationOn, contentDescription = "Bayaan Bucks Center", tint = AmberWarning, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = if (profile.parsedRole.isStaff) "Bucks" else "$currentBucksBalance BB",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = EmeraldDeep
+                                    )
+                                }
+                            }
                             if (currentClass != null && profile.parsedRole.isStaff) {
                                 IconButton(
                                     onClick = { showWorkspaceControlsDialog = true },
@@ -428,6 +516,8 @@ fun AcademyWorkspaceScreen(
                     } else if (showAllCoursesView) {
                         AllCoursesOverview(
                             classrooms = classrooms.filter { it.parsedChannelType == ChannelType.CLASS },
+                            selectedDivisionFilter = selectedDivisionFilter,
+                            onSelectDivisionFilter = viewModel::setDivisionFilter,
                             profile = profile,
                             onOpenCourse = { id ->
                                 showAllCoursesView = false
@@ -436,10 +526,19 @@ fun AcademyWorkspaceScreen(
                             onJoinLiveForClass = { id ->
                                 showAllCoursesView = false
                                 viewModel.enterLiveClassroomFor(id)
+                            },
+                            onCreateStarterDivision = { div ->
+                                showAllCoursesView = false
+                                viewModel.importStarterDivisionCourses(div)
                             }
                         )
                     } else if (currentClass == null) {
-                        EmptyClassroomDashboard(profile = profile)
+                        EmptyClassroomDashboard(
+                            profile = profile,
+                            onCreateStarterDivision = { div ->
+                                viewModel.importStarterDivisionCourses(div)
+                            }
+                        )
                     } else {
                         val liveParticipants = (liveParticipantsState as? UiState.Success)?.data.orEmpty()
                         val polls = (pollsState as? UiState.Success)?.data.orEmpty()
@@ -608,6 +707,9 @@ fun AcademyWorkspaceScreen(
                 onToggleWhiteboardLocked = viewModel::toggleWhiteboardLocked,
                 onToggleStudentScreenShare = viewModel::toggleStudentScreenShareAllowed,
                 onToggleScreenShareProctor = viewModel::toggleScreenShareProctorRequired,
+                onToggleForceStudentCameras = viewModel::toggleForceStudentCameras,
+                onToggleReactionsLocked = viewModel::toggleReactionsLocked,
+                onToggleAutoMuteOnJoin = viewModel::toggleAutoMuteOnJoin,
                 onStartLessonTimer = viewModel::startLessonTimer
             )
         }
@@ -703,8 +805,8 @@ private fun ClassroomTabsContent(
             onSubmitClasswork = viewModel::submitClasswork,
             onCompleteLesson = viewModel::completeLesson,
             onGradeSubmission = viewModel::gradeSubmission,
-            onLinkCanvasCourse = viewModel::linkCanvasCourse,
-            onImportFromCanvasApi = viewModel::importFromCanvasApi,
+            onUpdateBaCourseLink = viewModel::updateBaCourseLink,
+            onImportBaCwHwPack = viewModel::importBaCwHwPack,
             onSaveDailyProgress = viewModel::saveDailyProgress,
             onFeedback = viewModel::showFeedback
         )
@@ -730,18 +832,34 @@ private fun ClassroomTabsContent(
             onResolveParentLink = viewModel::resolveParentLinkRequest,
             onSelfCheckInPresent = viewModel::selfCheckInPresent,
             onMarkAttendance = viewModel::markAttendance,
-            onMarkAllPresent = viewModel::markAllPresent
+            onMarkAllPresent = viewModel::markAllPresent,
+            onSetStudentCameraForced = { studentUid, forced ->
+                viewModel.setStudentCameraForced(classroom, studentUid, forced)
+            },
+            onAwardStudentBucks = { toUid, toName, toEmail, amount, reason ->
+                viewModel.awardBayaanBucks(classroom, toUid, toName, toEmail, amount, reason)
+            }
         )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AllCoursesOverview(
     classrooms: List<Classroom>,
+    selectedDivisionFilter: CourseDivision,
+    onSelectDivisionFilter: (CourseDivision) -> Unit,
     profile: UserProfile,
     onOpenCourse: (String) -> Unit,
-    onJoinLiveForClass: (String) -> Unit
+    onJoinLiveForClass: (String) -> Unit,
+    onCreateStarterDivision: (CourseDivision) -> Unit
 ) {
+    val visibleCourses = if (selectedDivisionFilter == CourseDivision.ALL) {
+        classrooms
+    } else {
+        classrooms.filter { it.parsedDivision == selectedDivisionFilter }
+    }
+
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -754,35 +872,51 @@ private fun AllCoursesOverview(
                 border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.25f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(14.dp)
-                ) {
-                    Icon(Icons.Rounded.GridView, contentDescription = null, tint = EmeraldDeep)
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Bayaan Courses & Live Classrooms",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = EmeraldDeep
-                        )
-                        Text(
-                            text = "${classrooms.size} course${if (classrooms.size == 1) "" else "s"} synced • Tap Join Live on any class",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Slate600
-                        )
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.GridView, contentDescription = null, tint = EmeraldDeep)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Live BA class Courses (ES / MS / HS)",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = EmeraldDeep
+                            )
+                            Text(
+                                text = "${visibleCourses.size} course${if (visibleCourses.size == 1) "" else "s"} • Tap Join Live on any class",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Slate600
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CourseDivision.entries.forEach { div ->
+                            FilterChip(
+                                selected = selectedDivisionFilter == div,
+                                onClick = { onSelectDivisionFilter(div) },
+                                label = { Text(div.label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = PureWhite,
+                                    selectedLabelColor = EmeraldDeep
+                                )
+                            )
+                        }
                     }
                 }
             }
         }
 
-        if (classrooms.isEmpty()) {
+        if (visibleCourses.isEmpty()) {
             item {
-                EmptyClassroomDashboard(profile = profile)
+                EmptyClassroomDashboard(
+                    profile = profile,
+                    onCreateStarterDivision = onCreateStarterDivision
+                )
             }
         } else {
-            items(classrooms, key = { it.id }) { course ->
+            items(visibleCourses, key = { it.id }) { course ->
                 val isEntryLocked = course.classLocked && !profile.parsedRole.isStaff
                 Card(
                     shape = RoundedCornerShape(16.dp),
@@ -793,11 +927,16 @@ private fun AllCoursesOverview(
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = course.title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = course.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    DivisionBadgeChip(division = course.parsedDivision)
+                                }
                                 if (course.description.isNotBlank()) {
                                     Text(
                                         text = course.description,
@@ -826,12 +965,12 @@ private fun AllCoursesOverview(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "${course.enrolledEmails.size} enrolled • Code: ${course.id}",
+                                text = "${course.enrolledEmails.size} enrolled • ID: ${course.id}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Slate600,
                                 modifier = Modifier.weight(1f)
                             )
-                            if (course.canvasCourseId.isNotBlank()) {
+                            if (course.baCourseCode.isNotBlank()) {
                                 Surface(color = EmeraldContainer, shape = RoundedCornerShape(50)) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -840,7 +979,7 @@ private fun AllCoursesOverview(
                                         Icon(Icons.Rounded.Link, contentDescription = null, tint = EmeraldDeep, modifier = Modifier.size(12.dp))
                                         Spacer(modifier = Modifier.width(3.dp))
                                         Text(
-                                            text = "Canvas #${course.canvasCourseId}",
+                                            text = "BA CW/HW ${course.baCourseCode}",
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = EmeraldDeep
@@ -893,8 +1032,12 @@ private fun AllCoursesOverview(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EmptyClassroomDashboard(profile: UserProfile) {
+private fun EmptyClassroomDashboard(
+    profile: UserProfile,
+    onCreateStarterDivision: (CourseDivision) -> Unit
+) {
     Column(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -904,7 +1047,7 @@ private fun EmptyClassroomDashboard(profile: UserProfile) {
             text = when (profile.parsedRole) {
                 UserRole.STUDENT -> "Waiting for Class Enrollment"
                 UserRole.PARENT -> "Waiting for Teacher Link Approval"
-                else -> "Select or Create a Class"
+                else -> "Clean Account — Create Your Courses"
             },
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold
@@ -912,12 +1055,38 @@ private fun EmptyClassroomDashboard(profile: UserProfile) {
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = when (profile.parsedRole) {
-                UserRole.STUDENT -> "Your classes will appear automatically as soon as your teacher adds ${profile.email} to a class Roster."
+                UserRole.STUDENT -> "No demo courses are added to regular accounts. Your classes will appear automatically as soon as your teacher adds ${profile.email} or you enter a BA CW/HW code."
                 UserRole.PARENT -> "Once a teacher or admin approves your link request for ${profile.linkedStudentEmail}, classes will appear here."
-                else -> "Open the sidebar and tap Create Courses & Invite to add classrooms."
+                else -> "Regular accounts start clean with zero demo classes. Create ES, MS, or HS courses now or open the sidebar to invite students."
             },
             style = MaterialTheme.typography.bodyMedium,
             color = Slate600
         )
+        if (profile.parsedRole.isStaff) {
+            Spacer(modifier = Modifier.height(16.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { onCreateStarterDivision(CourseDivision.ES) },
+                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                    modifier = Modifier.height(48.dp).testTag("empty_create_es_button")
+                ) {
+                    Text("+ ES Courses")
+                }
+                Button(
+                    onClick = { onCreateStarterDivision(CourseDivision.MS) },
+                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                    modifier = Modifier.height(48.dp).testTag("empty_create_ms_button")
+                ) {
+                    Text("+ MS Courses")
+                }
+                Button(
+                    onClick = { onCreateStarterDivision(CourseDivision.HS) },
+                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                    modifier = Modifier.height(48.dp).testTag("empty_create_hs_button")
+                ) {
+                    Text("+ HS Courses")
+                }
+            }
+        }
     }
 }

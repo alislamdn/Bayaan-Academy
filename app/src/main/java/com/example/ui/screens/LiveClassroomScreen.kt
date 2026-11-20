@@ -64,6 +64,8 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.MonetizationOn
+import androidx.compose.material.icons.rounded.PersonRemove
 import androidx.compose.material.icons.rounded.Poll
 import androidx.compose.material.icons.rounded.PresentToAll
 import androidx.compose.material.icons.rounded.PushPin
@@ -146,6 +148,7 @@ import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.EmeraldLight
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.PureWhite
+import com.example.ui.theme.RoseContainer
 import com.example.ui.theme.RoseDanger
 import com.example.ui.theme.Slate200
 import com.example.ui.theme.Slate400
@@ -171,7 +174,7 @@ fun LiveClassroomScreen(
     messages: List<ChatMessage>,
     onSendMessage: (String) -> Unit,
     onTogglePinMessage: (ChatMessage) -> Unit,
-    onSyncPresence: (cameraEnabled: Boolean, micMuted: Boolean, handRaised: Boolean, speaking: Boolean, reaction: String) -> Unit,
+    onSyncPresence: (cameraEnabled: Boolean, micMuted: Boolean, handRaised: Boolean, speaking: Boolean, reaction: String, cameraComplianceStatus: String) -> Unit,
     onMuteParticipant: (participantUid: String, muted: Boolean, lowerHand: Boolean) -> Unit,
     onMuteAllStudents: () -> Unit,
     onCreatePoll: (question: String, options: List<String>) -> Unit,
@@ -182,6 +185,13 @@ fun LiveClassroomScreen(
     onToggleStudentScreenShareAllowed: (Boolean) -> Unit,
     onToggleScreenShareProctor: (Boolean) -> Unit,
     onToggleMuteStudentChat: (Boolean) -> Unit,
+    onToggleForceStudentCameras: (Boolean) -> Unit = {},
+    onSetStudentCameraForced: (studentUid: String, forced: Boolean) -> Unit = { _, _ -> },
+    onToggleStudentChatMuted: (studentUid: String, muted: Boolean) -> Unit = { _, _ -> },
+    onKickParticipant: (participantUid: String, kicked: Boolean) -> Unit = { _, _ -> },
+    onToggleReactionsLocked: (Boolean) -> Unit = {},
+    onToggleAutoMuteOnJoin: (Boolean) -> Unit = {},
+    onQuickAwardBucks: (toUid: String, toName: String, toEmail: String, amount: Long, reason: String) -> Unit = { _, _, _, _, _ -> },
     onSpotlightParticipant: (String) -> Unit,
     onCallOnStudent: (String) -> Unit,
     onLowerAllHands: () -> Unit,
@@ -201,7 +211,7 @@ fun LiveClassroomScreen(
 
     var cameraEnabled by remember { mutableStateOf(hasCameraPerm && isStaff) }
     var useFrontCamera by remember { mutableStateOf(true) }
-    var micMuted by remember { mutableStateOf(!hasAudioPerm || !isStaff) }
+    var micMuted by remember { mutableStateOf(!hasAudioPerm || !isStaff || classroom.autoMuteOnJoin) }
     var handRaised by remember { mutableStateOf(false) }
     var activeReaction by remember { mutableStateOf("") }
     var showWhiteboard by remember { mutableStateOf(false) }
@@ -301,9 +311,38 @@ fun LiveClassroomScreen(
         }
     }
 
+    val isKickedFromLive = !isStaff && profile.uid in classroom.kickedLiveUids
+    LaunchedEffect(isKickedFromLive) {
+        if (isKickedFromLive) {
+            onFeedback("You were removed from this live session by the teacher.")
+            onLeaveRoom()
+        }
+    }
+
+    val isCameraForced = profile.parsedRole == UserRole.STUDENT &&
+        classroom.isCameraForcedForStudent(profile.uid, profile.email)
+
+    LaunchedEffect(isCameraForced, hasCameraPerm) {
+        if (isCameraForced) {
+            if (hasCameraPerm) {
+                cameraEnabled = true
+            } else {
+                cameraEnabled = false
+                permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA))
+            }
+        }
+    }
+
+    val cameraComplianceStatus = when {
+        cameraEnabled && hasCameraPerm -> "ACTIVE"
+        isCameraForced && !hasCameraPerm -> "PERMISSION_REQUIRED"
+        isCameraForced -> "FORCED_PENDING"
+        else -> "OFF"
+    }
+
     // Sync local presence to Firestore / Demo store
-    LaunchedEffect(cameraEnabled, micMuted, handRaised, isSpeakingNow, activeReaction) {
-        onSyncPresence(cameraEnabled, micMuted, handRaised, isSpeakingNow, activeReaction)
+    LaunchedEffect(cameraEnabled, micMuted, handRaised, isSpeakingNow, activeReaction, cameraComplianceStatus) {
+        onSyncPresence(cameraEnabled, micMuted, handRaised, isSpeakingNow, activeReaction, cameraComplianceStatus)
     }
 
     LaunchedEffect(activeReaction) {
@@ -450,6 +489,51 @@ fun LiveClassroomScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(14.dp)
             ) {
+                // Prominent Force Camera Required Banner (Teachers / Parents)
+                if (isCameraForced) {
+                    Surface(
+                        color = RoseContainer.copy(alpha = 0.25f),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.5.dp, RoseDanger),
+                        modifier = Modifier.fillMaxWidth().testTag("forced_camera_banner")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Icon(Icons.Rounded.Videocam, contentDescription = null, tint = AmberWarning, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Camera Required by Teacher / Parent",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PureWhite
+                                )
+                                Text(
+                                    text = if (hasCameraPerm) {
+                                        "Your camera is locked ON for accountability during this live session."
+                                    } else {
+                                        "Camera permission is needed to comply with your teacher or parent's camera requirement."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Slate200
+                                )
+                            }
+                            if (!hasCameraPerm) {
+                                Button(
+                                    onClick = { permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA)) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                                    contentPadding = PaddingValues(horizontal = 10.dp),
+                                    modifier = Modifier.height(38.dp).testTag("grant_forced_camera_button")
+                                ) {
+                                    Text("Allow Cam", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Teacher Raised-Hand Queue Bar
                 if (isStaff && raisedHands.isNotEmpty()) {
                     val firstHand = raisedHands.first()
@@ -844,10 +928,20 @@ fun LiveClassroomScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("React:", style = MaterialTheme.typography.labelMedium, color = Slate400)
+                    Text(
+                        text = if (classroom.reactionsLocked && !isStaff) "Reactions locked" else "React:",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Slate400
+                    )
                     listOf("✋", "✨", "👍", "🤲").forEach { emoji ->
                         Surface(
-                            onClick = { activeReaction = emoji },
+                            onClick = {
+                                if (classroom.reactionsLocked && !isStaff) {
+                                    onFeedback("Reactions are currently locked by the teacher.")
+                                } else {
+                                    activeReaction = emoji
+                                }
+                            },
                             color = if (activeReaction == emoji) EmeraldPrimary else Slate800,
                             shape = RoundedCornerShape(50),
                             modifier = Modifier.height(38.dp)
@@ -1005,16 +1099,40 @@ fun LiveClassroomScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         items(participants, key = { it.uid }) { participant ->
+                            val isParticipantCamForced = !participant.parsedRole.isStaff &&
+                                classroom.isCameraForcedForStudent(participant.uid)
+                            val isParticipantChatMuted = !participant.parsedRole.isStaff &&
+                                participant.uid in classroom.mutedChatStudentUids
                             ParticipantStageTile(
                                 participant = participant,
                                 isStaffViewer = isStaff,
                                 isSelf = participant.uid == profile.uid,
                                 isSpotlighted = classroom.spotlightUid == participant.uid,
+                                isCameraForced = isParticipantCamForced,
+                                isChatTimedOut = isParticipantChatMuted,
                                 onToggleMute = {
                                     onMuteParticipant(participant.uid, !participant.micMuted, participant.handRaised)
                                 },
                                 onToggleSpotlight = {
                                     onSpotlightParticipant(participant.uid)
+                                },
+                                onToggleForceCam = {
+                                    onSetStudentCameraForced(participant.uid, !isParticipantCamForced)
+                                },
+                                onToggleChatTimeout = {
+                                    onToggleStudentChatMuted(participant.uid, !isParticipantChatMuted)
+                                },
+                                onAwardBucks = {
+                                    onQuickAwardBucks(
+                                        participant.uid,
+                                        participant.name,
+                                        "",
+                                        5L,
+                                        "Live participation in ${classroom.title}"
+                                    )
+                                },
+                                onKickParticipant = {
+                                    onKickParticipant(participant.uid, true)
                                 }
                             )
                         }
@@ -1061,18 +1179,28 @@ fun LiveClassroomScreen(
                         onClick = {
                             if (!hasCameraPerm) {
                                 permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA))
+                            } else if (isCameraForced && cameraEnabled) {
+                                onFeedback("Camera is required ON by your teacher or parent.")
                             } else {
                                 cameraEnabled = !cameraEnabled
                             }
                         },
                         colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = if (cameraEnabled) EmeraldPrimary else Slate800,
+                            containerColor = when {
+                                isCameraForced && cameraEnabled -> AmberWarning
+                                cameraEnabled -> EmeraldPrimary
+                                else -> Slate800
+                            },
                             contentColor = PureWhite
                         ),
                         modifier = Modifier.size(48.dp).testTag("live_camera_button")
                     ) {
                         Icon(
-                            if (cameraEnabled) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
+                            imageVector = when {
+                                isCameraForced && cameraEnabled -> Icons.Rounded.Lock
+                                cameraEnabled -> Icons.Rounded.Videocam
+                                else -> Icons.Rounded.VideocamOff
+                            },
                             contentDescription = if (cameraEnabled) "Turn camera off" else "Turn camera on"
                         )
                     }
@@ -1103,7 +1231,13 @@ fun LiveClassroomScreen(
 
                     // Raise Hand
                     FilledIconButton(
-                        onClick = { handRaised = !handRaised },
+                        onClick = {
+                            if (classroom.reactionsLocked && !isStaff) {
+                                onFeedback("Hand-raise & reactions are locked by the teacher.")
+                            } else {
+                                handRaised = !handRaised
+                            }
+                        },
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = if (handRaised) AmberWarning else Slate800,
                             contentColor = PureWhite
@@ -1234,6 +1368,9 @@ fun LiveClassroomScreen(
             onToggleWhiteboardLocked = onToggleWhiteboardLocked,
             onToggleStudentScreenShare = onToggleStudentScreenShareAllowed,
             onToggleScreenShareProctor = onToggleScreenShareProctor,
+            onToggleForceStudentCameras = onToggleForceStudentCameras,
+            onToggleReactionsLocked = onToggleReactionsLocked,
+            onToggleAutoMuteOnJoin = onToggleAutoMuteOnJoin,
             onStartLessonTimer = onStartLessonTimer
         )
     }
@@ -1250,7 +1387,7 @@ private fun InMeetingChatSheet(
     onClose: () -> Unit
 ) {
     val isStaff = profile.parsedRole.isStaff
-    val isStudentMuted = classroom.muteStudentChat && profile.parsedRole == UserRole.STUDENT
+    val isStudentMuted = profile.parsedRole == UserRole.STUDENT && classroom.isStudentChatMuted(profile.uid)
     var draft by remember { mutableStateOf("") }
 
     Column(
@@ -1470,22 +1607,29 @@ private fun ParticipantStageTile(
     isStaffViewer: Boolean,
     isSelf: Boolean,
     isSpotlighted: Boolean,
+    isCameraForced: Boolean,
+    isChatTimedOut: Boolean,
     onToggleMute: () -> Unit,
-    onToggleSpotlight: () -> Unit
+    onToggleSpotlight: () -> Unit,
+    onToggleForceCam: () -> Unit,
+    onToggleChatTimeout: () -> Unit,
+    onAwardBucks: () -> Unit,
+    onKickParticipant: () -> Unit
 ) {
     Card(
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = Slate900),
         border = BorderStroke(
-            width = if (isSpotlighted || participant.speaking || participant.handRaised) 1.5.dp else 1.dp,
+            width = if (isSpotlighted || participant.speaking || participant.handRaised || isCameraForced) 1.5.dp else 1.dp,
             color = when {
                 isSpotlighted -> AmberWarning
+                isCameraForced && !participant.cameraEnabled -> RoseDanger
                 participant.handRaised -> AmberWarning
                 participant.speaking -> EmeraldLight
                 else -> Slate700
             }
         ),
-        modifier = Modifier.width(164.dp)
+        modifier = Modifier.width(196.dp)
     ) {
         Column(modifier = Modifier.padding(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1538,10 +1682,35 @@ private fun ParticipantStageTile(
                 RoleBadgeChip(role = participant.parsedRole)
                 Spacer(modifier = Modifier.weight(1f))
                 Icon(
+                    imageVector = if (participant.cameraEnabled) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
+                    contentDescription = null,
+                    tint = when {
+                        participant.cameraEnabled -> EmeraldLight
+                        isCameraForced -> RoseDanger
+                        else -> Slate400
+                    },
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
                     imageVector = if (participant.micMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
                     contentDescription = null,
                     tint = if (participant.micMuted) Slate400 else EmeraldLight,
                     modifier = Modifier.size(15.dp)
+                )
+            }
+            if (isCameraForced) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = if (participant.cameraComplianceStatus == "PERMISSION_REQUIRED") {
+                        "CAM REQ • NEEDS PERM"
+                    } else if (participant.cameraEnabled) {
+                        "CAM FORCED: ON"
+                    } else {
+                        "CAM FORCED: PENDING"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (participant.cameraEnabled) EmeraldLight else AmberWarning
                 )
             }
             if (isStaffViewer) {
@@ -1571,6 +1740,58 @@ private fun ParticipantStageTile(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = PureWhite
                             )
+                        }
+                    }
+                }
+                if (!isSelf && !participant.parsedRole.isStaff) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            onClick = onToggleForceCam,
+                            border = BorderStroke(1.dp, if (isCameraForced) AmberWarning else Slate700),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.weight(1f).height(34.dp)
+                        ) {
+                            Text(
+                                text = if (isCameraForced) "Free Cam" else "Force Cam",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isCameraForced) AmberWarning else PureWhite
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onToggleChatTimeout,
+                            border = BorderStroke(1.dp, if (isChatTimedOut) RoseDanger else Slate700),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.weight(1f).height(34.dp)
+                        ) {
+                            Text(
+                                text = if (isChatTimedOut) "Unmute Chat" else "Timeout",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isChatTimedOut) RoseDanger else PureWhite
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            onClick = onAwardBucks,
+                            border = BorderStroke(1.dp, EmeraldLight),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.weight(1f).height(34.dp)
+                        ) {
+                            Icon(Icons.Rounded.MonetizationOn, contentDescription = null, tint = AmberWarning, modifier = Modifier.size(13.dp))
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text("+5 BB", style = MaterialTheme.typography.labelSmall, color = EmeraldLight)
+                        }
+                        OutlinedButton(
+                            onClick = onKickParticipant,
+                            border = BorderStroke(1.dp, RoseDanger),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.weight(1f).height(34.dp)
+                        ) {
+                            Icon(Icons.Rounded.PersonRemove, contentDescription = null, tint = RoseDanger, modifier = Modifier.size(13.dp))
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text("Kick", style = MaterialTheme.typography.labelSmall, color = RoseDanger)
                         }
                     }
                 }
@@ -1652,13 +1873,26 @@ fun ClassControlsDialog(
     onToggleWhiteboardLocked: (Boolean) -> Unit,
     onToggleStudentScreenShare: (Boolean) -> Unit,
     onToggleScreenShareProctor: (Boolean) -> Unit,
+    onToggleForceStudentCameras: (Boolean) -> Unit = {},
+    onToggleReactionsLocked: (Boolean) -> Unit = {},
+    onToggleAutoMuteOnJoin: (Boolean) -> Unit = {},
     onStartLessonTimer: (Int) -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Classroom Controls") },
+        title = { Text("Class Moderation & Controls") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                ControlToggleRow(
+                    title = "Force All Student Cameras ON",
+                    subtitle = "Require students to keep camera active during live class",
+                    checked = classroom.forceStudentCamerasOn,
+                    testTag = "control_force_cameras_switch",
+                    onCheckedChange = onToggleForceStudentCameras
+                )
                 ControlToggleRow(
                     title = "Lock Class",
                     subtitle = "Block new students from entering live room",
@@ -1672,6 +1906,20 @@ fun ClassControlsDialog(
                     checked = classroom.muteStudentChat,
                     testTag = "control_mute_chat_switch",
                     onCheckedChange = onToggleMuteStudentChat
+                )
+                ControlToggleRow(
+                    title = "Auto-Mute Students on Join",
+                    subtitle = "Start student mics muted when entering live room",
+                    checked = classroom.autoMuteOnJoin,
+                    testTag = "control_automute_switch",
+                    onCheckedChange = onToggleAutoMuteOnJoin
+                )
+                ControlToggleRow(
+                    title = "Lock Reactions & Hand-Raise",
+                    subtitle = "Pause emoji reactions & hand raising",
+                    checked = classroom.reactionsLocked,
+                    testTag = "control_lock_reactions_switch",
+                    onCheckedChange = onToggleReactionsLocked
                 )
                 ControlToggleRow(
                     title = "Lock Whiteboard",

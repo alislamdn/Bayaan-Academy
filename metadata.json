@@ -1,6 +1,6 @@
 {
-  "name": "Bayaan Academy",
-  "description": "Online school classroom, messaging, daily progress, and proctored assessment portal for Bayaan Academy.",
+  "name": "Live BA class",
+  "description": "Live BA class by Bayaan Academy — ES/MS/HS live classrooms, BA CW/HW coursework, Bayaan Bucks rewards, moderation, and proctored assessments.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

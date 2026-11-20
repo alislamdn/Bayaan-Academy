@@ -3,16 +3,19 @@ package com.example.ui.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.data.canvas.CanvasLmsClient
+import com.example.data.bacwhw.BaCwHwClient
 import com.example.data.model.AssessmentQuiz
 import com.example.data.model.AttendanceRecord
 import com.example.data.model.AttendanceStatus
+import com.example.data.model.BayaanBucksTx
+import com.example.data.model.BucksTxType
 import com.example.data.model.ChannelType
 import com.example.data.model.ChatMessage
 import com.example.data.model.Classroom
 import com.example.data.model.ClassworkItem
 import com.example.data.model.ClassworkSubmission
 import com.example.data.model.ClassworkType
+import com.example.data.model.CourseDivision
 import com.example.data.model.DailyProgressEntry
 import com.example.data.model.LiveParticipant
 import com.example.data.model.LivePoll
@@ -75,6 +78,9 @@ class AcademyViewModel(
 
     private val _isMutating = MutableStateFlow(false)
     val isMutating: StateFlow<Boolean> = _isMutating.asStateFlow()
+
+    private val _selectedDivisionFilter = MutableStateFlow(CourseDivision.ALL)
+    val selectedDivisionFilter: StateFlow<CourseDivision> = _selectedDivisionFilter.asStateFlow()
 
     val profileState: StateFlow<UiState<UserProfile?>> =
         repository.observeUserProfile(currentUserId)
@@ -249,6 +255,22 @@ class AcademyViewModel(
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
 
+    val bucksTransactionsState: StateFlow<UiState<List<BayaanBucksTx>>> =
+        profileState.flatMapLatest { state ->
+            val profile = (state as? UiState.Success)?.data
+            if (profile == null) {
+                flowOf(UiState.Success(emptyList()))
+            } else {
+                repository.observeBucksTransactions(profile.uid)
+                    .map<List<BayaanBucksTx>, UiState<List<BayaanBucksTx>>> { UiState.Success(it) }
+                    .unwrapErrors("bucks_transactions")
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+
+    fun setDivisionFilter(division: CourseDivision) {
+        _selectedDivisionFilter.value = division
+    }
+
     fun selectClass(classId: String) {
         _selectedClassId.value = classId
         _activeQuiz.value = null
@@ -304,7 +326,12 @@ class AcademyViewModel(
         }
     }
 
-    fun createClassroom(title: String, description: String, channelType: ChannelType) {
+    fun createClassroom(
+        title: String,
+        description: String,
+        channelType: ChannelType,
+        division: CourseDivision = CourseDivision.ALL
+    ) {
         val profile = (profileState.value as? UiState.Success)?.data ?: return
         viewModelScope.launch {
             _isMutating.value = true
@@ -313,7 +340,9 @@ class AcademyViewModel(
                 title = title,
                 description = description,
                 channelType = channelType,
-                dailyProgressEnabled = profile.dailyProgressEnabled
+                dailyProgressEnabled = profile.dailyProgressEnabled,
+                division = division,
+                baCourseCode = BaCwHwClient.generateCourseCode(division, title)
             ).onSuccess { newId ->
                 _selectedClassId.value = newId
                 _feedbackMessage.value = "Created '$title'."
@@ -324,10 +353,13 @@ class AcademyViewModel(
         }
     }
 
-    fun createMultipleCourses(courses: List<Pair<String, String>>, studentEmailsRaw: String) {
+    fun createMultipleCourses(
+        courses: List<Triple<String, String, CourseDivision>>,
+        studentEmailsRaw: String
+    ) {
         val profile = (profileState.value as? UiState.Success)?.data ?: return
         val cleanedCourses = courses
-            .map { it.first.trim() to it.second.trim() }
+            .map { Triple(it.first.trim(), it.second.trim(), it.third) }
             .filter { it.first.length >= 2 }
         if (cleanedCourses.isEmpty()) {
             _feedbackMessage.value = "Enter at least one course name (min 2 characters)."
@@ -352,6 +384,12 @@ class AcademyViewModel(
             }
             _isMutating.value = false
         }
+    }
+
+    fun importStarterDivisionCourses(division: CourseDivision, studentEmailsRaw: String = "") {
+        val templates = BaCwHwClient.starterCoursesFor(division)
+        val triples = templates.map { Triple(it.title, it.description, it.division) }
+        createMultipleCourses(triples, studentEmailsRaw)
     }
 
     private fun parseEmailList(raw: String): List<String> =
@@ -487,85 +525,83 @@ class AcademyViewModel(
         }
     }
 
-    fun linkCanvasCourse(instanceUrl: String, courseId: String) {
+    fun updateBaCourseLink(baCourseCode: String, division: CourseDivision) {
         val classroom = selectedClassroom.value ?: return
         viewModelScope.launch {
             _isMutating.value = true
-            repository.updateCanvasCourseLink(
+            repository.updateBaCourseLink(
                 classId = classroom.id,
                 title = classroom.title,
+                division = division,
                 ownerId = classroom.ownerId,
                 staffUids = classroom.staffUids,
-                instanceUrl = instanceUrl,
-                courseId = courseId
+                baCourseCode = baCourseCode
             ).onSuccess {
-                _feedbackMessage.value = if (courseId.isBlank()) {
-                    "Canvas course link cleared."
+                _feedbackMessage.value = if (baCourseCode.isBlank()) {
+                    "Updated division to ${division.shortLabel}."
                 } else {
-                    "Linked Canvas Instructure Course #$courseId!"
+                    "Saved BA CW/HW Code $baCourseCode (${division.shortLabel})!"
                 }
             }.onFailure {
-                _feedbackMessage.value = it.localizedMessage ?: "Unable to link Canvas course."
+                _feedbackMessage.value = it.localizedMessage ?: "Unable to update BA CW/HW link."
             }
             _isMutating.value = false
         }
     }
 
-    fun importFromCanvasApi(instanceUrl: String, courseId: String, apiToken: String) {
+    fun importBaCwHwPack(division: CourseDivision, baCourseCode: String) {
         val profile = (profileState.value as? UiState.Success)?.data ?: return
         val classroom = selectedClassroom.value ?: return
         viewModelScope.launch {
             _isMutating.value = true
-            repository.updateCanvasCourseLink(
-                classId = classroom.id,
-                title = classroom.title,
-                ownerId = classroom.ownerId,
-                staffUids = classroom.staffUids,
-                instanceUrl = instanceUrl,
-                courseId = courseId
-            )
-            val result = CanvasLmsClient.fetchCourseContent(instanceUrl, courseId, apiToken)
-            result.onSuccess { syncedItems ->
-                var importedCount = 0
-                syncedItems.forEach { synced ->
-                    val addRes = repository.addClasswork(
-                        classroom = classroom,
-                        authorProfile = profile,
-                        title = synced.title,
-                        description = synced.description,
-                        itemType = if (synced.isAssignment) ClassworkType.ASSIGNMENT else ClassworkType.STUDY_MATERIAL,
-                        resourceUrl = synced.resourceUrl,
-                        dueDateLabel = synced.dueDateLabel,
-                        lessonContent = synced.lessonContent,
-                        maxPoints = synced.maxPoints,
-                        externalSource = "CANVAS_INSTRUCTURE"
-                    )
-                    if (addRes.isSuccess) importedCount++
-                }
-                _feedbackMessage.value = "Imported $importedCount Canvas items into ${classroom.title}!"
-            }.onFailure { err ->
-                _feedbackMessage.value = err.localizedMessage ?: "Canvas import failed."
+            if (baCourseCode.isNotBlank() || division != classroom.parsedDivision) {
+                repository.updateBaCourseLink(
+                    classId = classroom.id,
+                    title = classroom.title,
+                    division = division,
+                    ownerId = classroom.ownerId,
+                    staffUids = classroom.staffUids,
+                    baCourseCode = baCourseCode.ifBlank { BaCwHwClient.generateCourseCode(division, classroom.title) }
+                )
             }
+            val packItems = BaCwHwClient.cwHwPacksFor(division, classroom.title)
+            var importedCount = 0
+            packItems.forEach { pack ->
+                val addRes = repository.addClasswork(
+                    classroom = classroom,
+                    authorProfile = profile,
+                    title = pack.title,
+                    description = pack.description,
+                    itemType = if (pack.isAssignment) ClassworkType.ASSIGNMENT else ClassworkType.STUDY_MATERIAL,
+                    resourceUrl = "",
+                    dueDateLabel = pack.dueDateLabel,
+                    lessonContent = pack.lessonContent,
+                    maxPoints = pack.maxPoints,
+                    externalSource = "BA_CW_HW"
+                )
+                if (addRes.isSuccess) importedCount++
+            }
+            _feedbackMessage.value = "Added $importedCount BA CW/HW items (${division.shortLabel}) to ${classroom.title}!"
             _isMutating.value = false
         }
     }
 
-    fun joinFromCanvasOrInvite(rawUrlOrCode: String) {
+    fun joinFromBaCodeOrInvite(rawUrlOrCode: String) {
         val profile = (profileState.value as? UiState.Success)?.data ?: return
-        val parsed = CanvasLmsClient.parseCanvasOrJoinLink(rawUrlOrCode)
-        if (parsed.classIdOrCode.isBlank() && parsed.canvasCourseId.isBlank()) {
-            _feedbackMessage.value = "Paste a Canvas Course URL, Course ID, or Bayaan join link."
+        val parsed = BaCwHwClient.parseBaJoinLink(rawUrlOrCode)
+        if (parsed.classIdOrCode.isBlank() && parsed.baCourseCode.isBlank()) {
+            _feedbackMessage.value = "Paste a BA CW/HW code (e.g., BA-MS-101), Class ID, or livebaclass:// join link."
             return
         }
         viewModelScope.launch {
             _isMutating.value = true
-            repository.joinClassroomFromCanvasOrCode(
+            repository.joinClassroomByBaCode(
                 profile = profile,
                 classIdOrCode = parsed.classIdOrCode,
-                canvasCourseId = parsed.canvasCourseId
+                baCourseCode = parsed.baCourseCode
             ).onSuccess { joinedId ->
                 _selectedClassId.value = joinedId
-                _feedbackMessage.value = "Joined classroom from Canvas / Invite link!"
+                _feedbackMessage.value = "Joined classroom via BA CW/HW invite!"
             }.onFailure { err ->
                 _feedbackMessage.value = err.localizedMessage ?: "Could not join classroom."
             }
@@ -794,6 +830,10 @@ class AcademyViewModel(
             _feedbackMessage.value = "This class is locked by the teacher."
             return
         }
+        if (profile.uid in targetClass.kickedLiveUids && !profile.parsedRole.isStaff) {
+            _feedbackMessage.value = "You were removed from this live room by the teacher."
+            return
+        }
         val prevLiveId = _activeLiveClassId.value
         if (_isInLiveRoom.value && prevLiveId != null && prevLiveId != classId) {
             viewModelScope.launch {
@@ -863,10 +903,11 @@ class AcademyViewModel(
         micMuted: Boolean,
         handRaised: Boolean,
         speaking: Boolean,
-        reaction: String
+        reaction: String,
+        cameraComplianceStatus: String = if (cameraEnabled) "ACTIVE" else "OFF"
     ) {
         val profile = (profileState.value as? UiState.Success)?.data ?: return
-        val classroom = selectedClassroom.value ?: return
+        val classroom = activeLiveClassroom.value ?: selectedClassroom.value ?: return
         if (!_isInLiveRoom.value) return
         viewModelScope.launch {
             repository.joinOrUpdateLiveParticipant(
@@ -876,7 +917,8 @@ class AcademyViewModel(
                 micMuted = micMuted,
                 handRaised = handRaised,
                 speaking = speaking,
-                reaction = reaction
+                reaction = reaction,
+                cameraComplianceStatus = cameraComplianceStatus
             )
         }
     }
@@ -1099,6 +1141,213 @@ class AcademyViewModel(
                 .onSuccess { _feedbackMessage.value = "Marked all enrolled students Present." }
                 .onFailure { _feedbackMessage.value = it.localizedMessage }
         }
+    }
+
+    fun toggleForceStudentCameras(forced: Boolean) {
+        val classroom = activeLiveClassroom.value ?: selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.toggleForceStudentCameras(classroom.id, forced)
+                .onSuccess {
+                    _feedbackMessage.value = if (forced) {
+                        "Force Student Cameras ON — students are prompted to keep cameras on."
+                    } else {
+                        "Class-wide forced camera requirement turned OFF."
+                    }
+                }
+                .onFailure { _feedbackMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun setStudentCameraForced(classroom: Classroom, studentUid: String, forced: Boolean) {
+        viewModelScope.launch {
+            repository.setStudentCameraForced(classroom, studentUid, forced)
+                .onSuccess {
+                    _feedbackMessage.value = if (forced) {
+                        "Camera requirement enabled for student."
+                    } else {
+                        "Camera requirement cleared for student."
+                    }
+                }
+                .onFailure { _feedbackMessage.value = it.localizedMessage ?: "Unable to update camera requirement." }
+        }
+    }
+
+    fun toggleStudentChatMuted(classroom: Classroom, studentUid: String, muted: Boolean) {
+        viewModelScope.launch {
+            repository.toggleStudentChatMuted(classroom, studentUid, muted)
+                .onSuccess {
+                    _feedbackMessage.value = if (muted) "Student placed on chat timeout." else "Student chat restored."
+                }
+                .onFailure { _feedbackMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun kickLiveParticipant(classroom: Classroom, participantUid: String, kicked: Boolean = true) {
+        viewModelScope.launch {
+            repository.kickLiveParticipant(classroom, participantUid, kicked)
+                .onSuccess {
+                    _feedbackMessage.value = if (kicked) "Removed participant from live session." else "Restored participant live access."
+                }
+                .onFailure { _feedbackMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun toggleReactionsLocked(locked: Boolean) {
+        val classroom = activeLiveClassroom.value ?: selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.toggleReactionsLocked(classroom.id, locked)
+                .onSuccess {
+                    _feedbackMessage.value = if (locked) "Reactions & hand-raise locked." else "Reactions & hand-raise unlocked."
+                }
+                .onFailure { _feedbackMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun toggleAutoMuteOnJoin(autoMute: Boolean) {
+        val classroom = activeLiveClassroom.value ?: selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.toggleAutoMuteOnJoin(classroom.id, autoMute)
+                .onSuccess {
+                    _feedbackMessage.value = if (autoMute) "Auto-Mute on Join enabled." else "Auto-Mute on Join disabled."
+                }
+                .onFailure { _feedbackMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun awardBayaanBucks(
+        classroom: Classroom,
+        toUid: String,
+        toName: String,
+        toEmail: String,
+        amount: Long,
+        reason: String
+    ) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        viewModelScope.launch {
+            _isMutating.value = true
+            repository.awardBayaanBucks(
+                classroom = classroom,
+                staffProfile = profile,
+                toUid = toUid,
+                toName = toName,
+                toEmail = toEmail,
+                amount = amount,
+                reason = reason
+            ).onSuccess {
+                _feedbackMessage.value = "Awarded $amount Bayaan Bucks to $toName!"
+            }.onFailure {
+                _feedbackMessage.value = it.localizedMessage ?: "Failed to award Bayaan Bucks."
+            }
+            _isMutating.value = false
+        }
+    }
+
+    fun awardWholeClassBayaanBucks(classroom: Classroom, amount: Long, reason: String) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val emails = classroom.enrolledEmails
+        if (emails.isEmpty()) {
+            _feedbackMessage.value = "Enroll students in ${classroom.title} first."
+            return
+        }
+        viewModelScope.launch {
+            _isMutating.value = true
+            var count = 0
+            emails.forEachIndexed { idx, email ->
+                val studentUid = classroom.studentUids.getOrNull(idx).orEmpty()
+                val res = repository.awardBayaanBucks(
+                    classroom = classroom,
+                    staffProfile = profile,
+                    toUid = studentUid,
+                    toName = email.substringBefore("@").replaceFirstChar { it.uppercase() },
+                    toEmail = email,
+                    amount = amount,
+                    reason = reason.ifBlank { "Whole class reward in ${classroom.title}" }
+                )
+                if (res.isSuccess) count++
+            }
+            _feedbackMessage.value = "Awarded $amount Bayaan Bucks to $count enrolled students!"
+            _isMutating.value = false
+        }
+    }
+
+    fun donateBayaanBucks(
+        classroom: Classroom,
+        toUid: String,
+        toName: String,
+        toEmail: String,
+        amount: Long,
+        reason: String
+    ) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val currentBalance = calculateBalanceFor(profile)
+        if (amount <= 0L || amount > currentBalance) {
+            _feedbackMessage.value = "Insufficient Bayaan Bucks balance ($currentBalance available)."
+            return
+        }
+        viewModelScope.launch {
+            _isMutating.value = true
+            repository.donateBayaanBucks(
+                classroom = classroom,
+                fromProfile = profile,
+                toUid = toUid,
+                toName = toName,
+                toEmail = toEmail,
+                amount = amount,
+                reason = reason
+            ).onSuccess {
+                _feedbackMessage.value = "Donated $amount Bayaan Bucks to $toName!"
+            }.onFailure {
+                _feedbackMessage.value = it.localizedMessage ?: "Donation failed."
+            }
+            _isMutating.value = false
+        }
+    }
+
+    fun redeemBayaanBucksReward(classroom: Classroom, rewardTitle: String, cost: Long) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val currentBalance = calculateBalanceFor(profile)
+        if (cost <= 0L || cost > currentBalance) {
+            _feedbackMessage.value = "Need $cost Bayaan Bucks to redeem '$rewardTitle'."
+            return
+        }
+        viewModelScope.launch {
+            _isMutating.value = true
+            repository.redeemBayaanBucksReward(
+                classroom = classroom,
+                studentProfile = profile,
+                rewardTitle = rewardTitle,
+                cost = cost
+            ).onSuccess {
+                _feedbackMessage.value = "Redeemed '$rewardTitle' for $cost Bayaan Bucks!"
+            }.onFailure {
+                _feedbackMessage.value = it.localizedMessage ?: "Redeem failed."
+            }
+            _isMutating.value = false
+        }
+    }
+
+    fun calculateBalanceFor(profile: UserProfile): Long {
+        val txs = (bucksTransactionsState.value as? UiState.Success)?.data.orEmpty()
+        return calculateBalance(profile.uid, profile.email, txs)
+    }
+
+    fun calculateBalance(uid: String, email: String, txs: List<BayaanBucksTx>): Long {
+        val normalizedEmail = email.trim().lowercase()
+        var total = 0L
+        txs.forEach { tx ->
+            val isRecipient = (uid.isNotBlank() && tx.toUid == uid) ||
+                (normalizedEmail.isNotBlank() && tx.toEmail.equals(normalizedEmail, ignoreCase = true))
+            val isSender = uid.isNotBlank() && tx.fromUid == uid
+            when (tx.parsedType) {
+                BucksTxType.AWARD -> if (isRecipient) total += tx.amount
+                BucksTxType.DONATE -> {
+                    if (isRecipient) total += tx.amount
+                    if (isSender) total -= tx.amount
+                }
+                BucksTxType.REDEEM -> if (isSender) total -= tx.amount
+            }
+        }
+        return total.coerceAtLeast(0L)
     }
 
     private fun nowTime(): String =

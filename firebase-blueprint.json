@@ -48,9 +48,15 @@
         "screenShareTitle": { "type": "string" },
         "screenShareBody": { "type": "string" },
         "lessonTimerEndMs": { "type": "integer" },
-        "canvasCourseId": { "type": "string" },
-        "canvasInstanceUrl": { "type": "string" },
+        "division": { "type": "string", "enum": ["ES", "MS", "HS", "ALL"] },
+        "baCourseCode": { "type": "string" },
         "screenShareProctorRequired": { "type": "boolean" },
+        "forceStudentCamerasOn": { "type": "boolean" },
+        "forceCameraStudentUids": { "type": "array" },
+        "mutedChatStudentUids": { "type": "array" },
+        "kickedLiveUids": { "type": "array" },
+        "reactionsLocked": { "type": "boolean" },
+        "autoMuteOnJoin": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -97,6 +103,8 @@
         "handRaised": { "type": "boolean" },
         "speaking": { "type": "boolean" },
         "reaction": { "type": "string" },
+        "cameraForcedByStaff": { "type": "boolean" },
+        "cameraComplianceStatus": { "type": "string", "enum": ["ACTIVE", "PERMISSION_REQUIRED", "OFF"] },
         "classOwnerId": { "type": "string" },
         "memberUids": { "type": "array" },
         "enrolledEmails": { "type": "array" },
@@ -324,19 +332,47 @@
         "classOwnerId", "memberUids", "enrolledEmails", "createdAt", "updatedAt"
       ]
     },
-    "CanvasCourseMapping": {
-      "title": "CanvasCourseMapping",
-      "description": "Publicly resolvable Canvas Course ID to Bayaan Classroom lookup (no PII).",
+    "BaCourseMapping": {
+      "title": "BaCourseMapping",
+      "description": "Publicly resolvable BA CW/HW course code to Bayaan Classroom lookup (no PII).",
       "type": "object",
       "properties": {
         "classId": { "type": "string" },
         "title": { "type": "string" },
+        "division": { "type": "string", "enum": ["ES", "MS", "HS", "ALL"] },
         "classOwnerId": { "type": "string" },
         "staffUids": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["classId", "title", "classOwnerId", "staffUids", "createdAt", "updatedAt"]
+    },
+    "BayaanBucksTx": {
+      "title": "BayaanBucksTx",
+      "description": "Immutable Bayaan Bucks Center ledger transaction (AWARD, DONATE, or REDEEM).",
+      "type": "object",
+      "properties": {
+        "txType": { "type": "string", "enum": ["AWARD", "DONATE", "REDEEM"] },
+        "amount": { "type": "integer" },
+        "fromUid": { "type": "string" },
+        "fromName": { "type": "string" },
+        "fromEmail": { "type": "string" },
+        "toUid": { "type": "string" },
+        "toName": { "type": "string" },
+        "toEmail": { "type": "string" },
+        "reason": { "type": "string" },
+        "classId": { "type": "string" },
+        "classOwnerId": { "type": "string" },
+        "staffUids": { "type": "array" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "txType", "amount", "fromUid", "fromName", "fromEmail",
+        "toUid", "toName", "toEmail", "reason", "classId", "classOwnerId",
+        "staffUids", "memberUids", "createdAt", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -344,9 +380,13 @@
       "schema": { "$ref": "#/entities/ClassCode" },
       "description": "Exact-ID join code lookup for parent link routing."
     },
-    "/canvas_courses/{courseId}": {
-      "schema": { "$ref": "#/entities/CanvasCourseMapping" },
-      "description": "Exact-ID Canvas Instructure courseId lookup for Canvas deep-link join."
+    "/ba_courses/{courseCode}": {
+      "schema": { "$ref": "#/entities/BaCourseMapping" },
+      "description": "Exact-ID BA CW/HW course code lookup for student join."
+    },
+    "/bucks_transactions/{txId}": {
+      "schema": { "$ref": "#/entities/BayaanBucksTx" },
+      "description": "Immutable Bayaan Bucks awards, peer donations, and store redemptions."
     },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },

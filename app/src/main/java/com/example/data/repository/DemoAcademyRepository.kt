@@ -1,14 +1,18 @@
 package com.example.data.repository
 
+import com.example.data.bacwhw.BaCwHwClient
 import com.example.data.model.AssessmentQuiz
 import com.example.data.model.AttendanceRecord
 import com.example.data.model.AttendanceStatus
+import com.example.data.model.BayaanBucksTx
+import com.example.data.model.BucksTxType
 import com.example.data.model.ChannelType
 import com.example.data.model.ChatMessage
 import com.example.data.model.Classroom
 import com.example.data.model.ClassworkItem
 import com.example.data.model.ClassworkSubmission
 import com.example.data.model.ClassworkType
+import com.example.data.model.CourseDivision
 import com.example.data.model.DailyProgressEntry
 import com.example.data.model.LinkRequestStatus
 import com.example.data.model.LiveParticipant
@@ -93,13 +97,45 @@ object DemoAcademyStore {
     val classrooms = MutableStateFlow(
         listOf(
             Classroom(
-                id = "quran_tajweed",
-                title = "Quran & Tajweed",
-                description = "Makharij, Noon Sakinah rules, and daily Hifz fluency.",
+                id = "es_qaida_quran",
+                title = "ES Quran & Noorani Qaida",
+                description = "Elementary division • Letters, Harakat & short Surah memorization.",
                 channelType = ChannelType.CLASS.name,
                 ownerId = TEACHER_UID,
                 staffUids = listOf(ADMIN_UID, TEACHER_UID),
                 studentUids = listOf(STUDENT_UID),
+                enrolledEmails = listOf(DEMO_STUDENT_EMAIL, "zayd@bayaan.edu"),
+                approvedParentUids = listOf(PARENT_UID),
+                dailyProgressEnabled = true,
+                division = CourseDivision.ES.code,
+                baCourseCode = "BA-ES-101",
+                createdAt = tsOffset(1420),
+                updatedAt = tsOffset(10)
+            ),
+            Classroom(
+                id = "es_prophets_stories",
+                title = "ES Stories of the Prophets",
+                description = "Elementary division • Prophetic character, Adab & guided reading.",
+                channelType = ChannelType.CLASS.name,
+                ownerId = TEACHER_UID,
+                staffUids = listOf(ADMIN_UID, TEACHER_UID),
+                studentUids = listOf(STUDENT_UID),
+                enrolledEmails = listOf(DEMO_STUDENT_EMAIL),
+                approvedParentUids = listOf(PARENT_UID),
+                dailyProgressEnabled = true,
+                division = CourseDivision.ES.code,
+                baCourseCode = "BA-ES-102",
+                createdAt = tsOffset(1410),
+                updatedAt = tsOffset(14)
+            ),
+            Classroom(
+                id = "quran_tajweed",
+                title = "MS Quran & Tajweed",
+                description = "Middle School division • Makharij, Noon Sakinah rules & daily Hifz fluency.",
+                channelType = ChannelType.CLASS.name,
+                ownerId = TEACHER_UID,
+                staffUids = listOf(ADMIN_UID, TEACHER_UID),
+                studentUids = listOf(STUDENT_UID, "demo_zayd_uid"),
                 enrolledEmails = listOf(DEMO_STUDENT_EMAIL, "zayd@bayaan.edu", "bilal.new@bayaan.edu"),
                 approvedParentUids = listOf(PARENT_UID),
                 muteStudentChat = false,
@@ -109,16 +145,16 @@ object DemoAcademyStore {
                 pinnedAnnouncementText = "Assalamu alaikum! Surah Al-Mulk verses 1–10 Tajweed assessment is live with Proctor Mode ON.",
                 liveSessionActive = true,
                 liveHostName = "Ustadha Maryam Aziz",
-                canvasCourseId = "10425",
-                canvasInstanceUrl = "https://bayaan.instructure.com",
+                division = CourseDivision.MS.code,
+                baCourseCode = "BA-MS-101",
                 screenShareProctorRequired = true,
                 createdAt = tsOffset(1400),
                 updatedAt = tsOffset(5)
             ),
             Classroom(
                 id = "islamic_studies",
-                title = "Islamic Studies",
-                description = "Seerah, character (Adab), and foundational Fiqh.",
+                title = "MS Islamic Studies",
+                description = "Middle School division • Seerah, character (Adab) & foundational Fiqh.",
                 channelType = ChannelType.CLASS.name,
                 ownerId = TEACHER_UID,
                 staffUids = listOf(ADMIN_UID, TEACHER_UID),
@@ -130,13 +166,15 @@ object DemoAcademyStore {
                 dailyProgressEnabled = true,
                 pinnedAnnouncementId = "msg_is_1",
                 pinnedAnnouncementText = "Read Chapter 4 on the Makkan period before Thursday's live discussion.",
+                division = CourseDivision.MS.code,
+                baCourseCode = "BA-MS-102",
                 createdAt = tsOffset(1300),
                 updatedAt = tsOffset(12)
             ),
             Classroom(
                 id = "arabic_level_1",
-                title = "Arabic Level 1",
-                description = "Alphabet mastery, harakat, and core conversational roots.",
+                title = "MS Arabic Level 1",
+                description = "Middle School division • Alphabet mastery, harakat & core conversational roots.",
                 channelType = ChannelType.CLASS.name,
                 ownerId = TEACHER_UID,
                 staffUids = listOf(ADMIN_UID, TEACHER_UID),
@@ -146,10 +184,42 @@ object DemoAcademyStore {
                 muteStudentChat = false,
                 proctorModeActive = false,
                 dailyProgressEnabled = true,
-                pinnedAnnouncementId = "",
-                pinnedAnnouncementText = "",
+                division = CourseDivision.MS.code,
+                baCourseCode = "BA-MS-103",
                 createdAt = tsOffset(1200),
                 updatedAt = tsOffset(20)
+            ),
+            Classroom(
+                id = "hs_tafsir_ulum",
+                title = "HS Tafsir & Ulum al-Quran",
+                description = "High School division • Thematic Tafsir, Asbab al-Nuzul & critical seminar.",
+                channelType = ChannelType.CLASS.name,
+                ownerId = ADMIN_UID,
+                staffUids = listOf(ADMIN_UID, TEACHER_UID),
+                studentUids = listOf(STUDENT_UID),
+                enrolledEmails = listOf(DEMO_STUDENT_EMAIL, "zayd@bayaan.edu"),
+                approvedParentUids = listOf(PARENT_UID),
+                dailyProgressEnabled = true,
+                division = CourseDivision.HS.code,
+                baCourseCode = "BA-HS-101",
+                createdAt = tsOffset(1150),
+                updatedAt = tsOffset(22)
+            ),
+            Classroom(
+                id = "hs_fiqh_ethics",
+                title = "HS Fiqh & Contemporary Ethics",
+                description = "High School division • Usul al-Fiqh, community leadership & applied ethics.",
+                channelType = ChannelType.CLASS.name,
+                ownerId = ADMIN_UID,
+                staffUids = listOf(ADMIN_UID, TEACHER_UID),
+                studentUids = listOf(STUDENT_UID),
+                enrolledEmails = listOf(DEMO_STUDENT_EMAIL),
+                approvedParentUids = listOf(PARENT_UID),
+                dailyProgressEnabled = true,
+                division = CourseDivision.HS.code,
+                baCourseCode = "BA-HS-102",
+                createdAt = tsOffset(1100),
+                updatedAt = tsOffset(25)
             ),
             Classroom(
                 id = "teacher_announcements",
@@ -166,6 +236,7 @@ object DemoAcademyStore {
                 dailyProgressEnabled = false,
                 pinnedAnnouncementId = "msg_ta_1",
                 pinnedAnnouncementText = "Term 2 Parent-Teacher Conferences open next Monday.",
+                division = CourseDivision.ALL.code,
                 createdAt = tsOffset(1440),
                 updatedAt = tsOffset(30)
             ),
@@ -182,8 +253,7 @@ object DemoAcademyStore {
                 muteStudentChat = false,
                 proctorModeActive = false,
                 dailyProgressEnabled = false,
-                pinnedAnnouncementId = "",
-                pinnedAnnouncementText = "",
+                division = CourseDivision.ALL.code,
                 createdAt = tsOffset(1440),
                 updatedAt = tsOffset(40)
             )
@@ -287,7 +357,7 @@ object DemoAcademyStore {
                     dueDateLabel = "Review Daily",
                     lessonContent = "Lesson Focus — Four Rules of Noon Sakinah (نْ) & Tanween:\n\n1. Izhar Halqi (Clear Pronunciation): Before throat letters ء هـ ع ح غ خ.\n2. Idgham (Merging): Before ي ر م ل و ن (with Ghunnah on ي ن م و, without Ghunnah on ل ر).\n3. Iqlab (Conversion): Before ب — pronounce as hidden Meem with 2-count Ghunnah.\n4. Ikhfa Haqiqi (Concealment): Before the remaining 15 letters with gentle nasalization.\n\nPractice Activity: Read Surah Al-Mulk verses 1–5 aloud and highlight every Noon Sakinah rule.",
                     maxPoints = 100L,
-                    externalSource = "CANVAS_INSTRUCTURE",
+                    externalSource = "BA_CW_HW",
                     authorId = TEACHER_UID,
                     authorName = "Ustadha Maryam Aziz",
                     createdAt = tsOffset(120)
@@ -301,7 +371,7 @@ object DemoAcademyStore {
                     dueDateLabel = "Due Tomorrow",
                     lessonContent = "Write down 3 words from Surah Al-Mulk (1–5) demonstrating Izhar, Idgham, or Madd Munfasil, and note how many counts (harakat) you held each one.",
                     maxPoints = 100L,
-                    externalSource = "CANVAS_INSTRUCTURE",
+                    externalSource = "BA_CW_HW",
                     authorId = TEACHER_UID,
                     authorName = "Ustadha Maryam Aziz",
                     createdAt = tsOffset(80)
@@ -670,6 +740,83 @@ object DemoAcademyStore {
             )
         )
     )
+
+    val bucksTransactions = MutableStateFlow(
+        listOf(
+            BayaanBucksTx(
+                id = "tx_demo_1",
+                txType = BucksTxType.AWARD.name,
+                amount = 35L,
+                fromUid = TEACHER_UID,
+                fromName = "Ustadha Maryam Aziz",
+                fromEmail = "maryam@bayaan.edu",
+                toUid = STUDENT_UID,
+                toName = "Amina Hassan",
+                toEmail = DEMO_STUDENT_EMAIL,
+                reason = "Tajweed Makharij Excellence",
+                classId = "quran_tajweed",
+                classOwnerId = TEACHER_UID,
+                staffUids = listOf(ADMIN_UID, TEACHER_UID),
+                memberUids = listOf(ADMIN_UID, TEACHER_UID, STUDENT_UID),
+                createdAt = tsOffset(180),
+                updatedAt = tsOffset(180)
+            ),
+            BayaanBucksTx(
+                id = "tx_demo_2",
+                txType = BucksTxType.AWARD.name,
+                amount = 25L,
+                fromUid = ADMIN_UID,
+                fromName = "Dr. Yusuf Rahman",
+                fromEmail = "admin@bayaan.edu",
+                toUid = STUDENT_UID,
+                toName = "Amina Hassan",
+                toEmail = DEMO_STUDENT_EMAIL,
+                reason = "On-Time BA CW/HW Streak",
+                classId = "quran_tajweed",
+                classOwnerId = TEACHER_UID,
+                staffUids = listOf(ADMIN_UID, TEACHER_UID),
+                memberUids = listOf(ADMIN_UID, TEACHER_UID, STUDENT_UID),
+                createdAt = tsOffset(90),
+                updatedAt = tsOffset(90)
+            ),
+            BayaanBucksTx(
+                id = "tx_demo_3",
+                txType = BucksTxType.AWARD.name,
+                amount = 45L,
+                fromUid = TEACHER_UID,
+                fromName = "Ustadha Maryam Aziz",
+                fromEmail = "maryam@bayaan.edu",
+                toUid = "demo_zayd_uid",
+                toName = "Zayd Omar",
+                toEmail = "zayd@bayaan.edu",
+                reason = "Helping Classmates & Adab",
+                classId = "quran_tajweed",
+                classOwnerId = TEACHER_UID,
+                staffUids = listOf(ADMIN_UID, TEACHER_UID),
+                memberUids = listOf(ADMIN_UID, TEACHER_UID, "demo_zayd_uid", STUDENT_UID),
+                createdAt = tsOffset(70),
+                updatedAt = tsOffset(70)
+            ),
+            BayaanBucksTx(
+                id = "tx_demo_4",
+                txType = BucksTxType.DONATE.name,
+                amount = 10L,
+                fromUid = STUDENT_UID,
+                fromName = "Amina Hassan",
+                fromEmail = DEMO_STUDENT_EMAIL,
+                toUid = "demo_zayd_uid",
+                toName = "Zayd Omar",
+                toEmail = "zayd@bayaan.edu",
+                reason = "Thank you for helping review Surah Al-Mulk!",
+                classId = "quran_tajweed",
+                classOwnerId = TEACHER_UID,
+                staffUids = listOf(ADMIN_UID, TEACHER_UID),
+                memberUids = listOf(ADMIN_UID, TEACHER_UID, STUDENT_UID, "demo_zayd_uid"),
+                createdAt = tsOffset(25),
+                updatedAt = tsOffset(25)
+            )
+        )
+    )
 }
 
 class DemoAcademyRepository : AcademyRepository {
@@ -723,11 +870,16 @@ class DemoAcademyRepository : AcademyRepository {
         title: String,
         description: String,
         channelType: ChannelType,
-        dailyProgressEnabled: Boolean
+        dailyProgressEnabled: Boolean,
+        division: CourseDivision,
+        baCourseCode: String
     ): Result<String> {
         val clean = title.trim()
         if (clean.length < 2) return Result.failure(IllegalArgumentException("Class title must be at least 2 characters."))
         val id = "class_${UUID.randomUUID().toString().take(8)}"
+        val code = baCourseCode.trim().uppercase().ifBlank {
+            if (channelType == ChannelType.CLASS) BaCwHwClient.generateCourseCode(division, clean) else ""
+        }
         val newClass = Classroom(
             id = id,
             title = clean,
@@ -739,6 +891,8 @@ class DemoAcademyRepository : AcademyRepository {
             enrolledEmails = listOf(DemoAcademyStore.DEMO_STUDENT_EMAIL),
             approvedParentUids = listOf(DemoAcademyStore.PARENT_UID),
             dailyProgressEnabled = dailyProgressEnabled,
+            division = division.code,
+            baCourseCode = code,
             createdAt = Timestamp.now(),
             updatedAt = Timestamp.now()
         )
@@ -748,13 +902,13 @@ class DemoAcademyRepository : AcademyRepository {
 
     override suspend fun createMultipleCourses(
         ownerProfile: UserProfile,
-        courses: List<Pair<String, String>>,
+        courses: List<Triple<String, String, CourseDivision>>,
         studentEmails: List<String>,
         dailyProgressEnabled: Boolean
     ): Result<List<String>> {
-        val cleanedCourses = courses.mapNotNull { (title, desc) ->
+        val cleanedCourses = courses.mapNotNull { (title, desc, div) ->
             val t = title.trim()
-            if (t.length >= 2) t to desc.trim() else null
+            if (t.length >= 2) Triple(t, desc.trim(), div) else null
         }
         if (cleanedCourses.isEmpty()) {
             return Result.failure(IllegalArgumentException("Enter at least one course title."))
@@ -764,7 +918,7 @@ class DemoAcademyRepository : AcademyRepository {
             .filter { it.contains("@") }
             .distinct()
         val createdIds = mutableListOf<String>()
-        val newClasses = cleanedCourses.map { (title, desc) ->
+        val newClasses = cleanedCourses.map { (title, desc, division) ->
             val id = "${title.lowercase().replace(Regex("[^a-z0-9]+"), "_")}_${UUID.randomUUID().toString().take(4)}"
             createdIds.add(id)
             Classroom(
@@ -777,6 +931,8 @@ class DemoAcademyRepository : AcademyRepository {
                 enrolledEmails = validEmails,
                 approvedParentUids = listOf(DemoAcademyStore.PARENT_UID),
                 dailyProgressEnabled = dailyProgressEnabled,
+                division = division.code,
+                baCourseCode = BaCwHwClient.generateCourseCode(division, title),
                 createdAt = Timestamp.now(),
                 updatedAt = Timestamp.now()
             )
@@ -1213,8 +1369,10 @@ class DemoAcademyRepository : AcademyRepository {
         micMuted: Boolean,
         handRaised: Boolean,
         speaking: Boolean,
-        reaction: String
+        reaction: String,
+        cameraComplianceStatus: String
     ): Result<Unit> {
+        val forced = !profile.parsedRole.isStaff && classroom.isCameraForcedForStudent(profile.uid)
         DemoAcademyStore.liveParticipantsByClass.update { map ->
             val current = map[classroom.id].orEmpty().toMutableList()
             val idx = current.indexOfFirst { it.uid == profile.uid }
@@ -1229,6 +1387,8 @@ class DemoAcademyRepository : AcademyRepository {
                 handRaised = handRaised,
                 speaking = speaking,
                 reaction = reaction,
+                cameraForcedByStaff = forced,
+                cameraComplianceStatus = cameraComplianceStatus,
                 classOwnerId = classroom.ownerId,
                 createdAt = existing?.createdAt ?: Timestamp.now(),
                 updatedAt = Timestamp.now()
@@ -1377,22 +1537,83 @@ class DemoAcademyRepository : AcademyRepository {
         return Result.success(Unit)
     }
 
-    override suspend fun updateCanvasCourseLink(
+    override suspend fun toggleForceStudentCameras(classId: String, forced: Boolean): Result<Unit> {
+        DemoAcademyStore.classrooms.update { list ->
+            list.map { if (it.id == classId) it.copy(forceStudentCamerasOn = forced, updatedAt = Timestamp.now()) else it }
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun setStudentCameraForced(classroom: Classroom, studentUid: String, forced: Boolean): Result<Unit> {
+        DemoAcademyStore.classrooms.update { list ->
+            list.map { c ->
+                if (c.id == classroom.id) {
+                    val next = if (forced) (c.forceCameraStudentUids + studentUid).distinct() else c.forceCameraStudentUids.filterNot { it == studentUid }
+                    c.copy(forceCameraStudentUids = next, updatedAt = Timestamp.now())
+                } else c
+            }
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun toggleStudentChatMuted(classroom: Classroom, studentUid: String, muted: Boolean): Result<Unit> {
+        DemoAcademyStore.classrooms.update { list ->
+            list.map { c ->
+                if (c.id == classroom.id) {
+                    val next = if (muted) (c.mutedChatStudentUids + studentUid).distinct() else c.mutedChatStudentUids.filterNot { it == studentUid }
+                    c.copy(mutedChatStudentUids = next, updatedAt = Timestamp.now())
+                } else c
+            }
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun kickLiveParticipant(classroom: Classroom, participantUid: String, kicked: Boolean): Result<Unit> {
+        DemoAcademyStore.classrooms.update { list ->
+            list.map { c ->
+                if (c.id == classroom.id) {
+                    val next = if (kicked) (c.kickedLiveUids + participantUid).distinct() else c.kickedLiveUids.filterNot { it == participantUid }
+                    c.copy(kickedLiveUids = next, updatedAt = Timestamp.now())
+                } else c
+            }
+        }
+        if (kicked) {
+            DemoAcademyStore.liveParticipantsByClass.update { map ->
+                map + (classroom.id to map[classroom.id].orEmpty().filterNot { it.uid == participantUid })
+            }
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun toggleReactionsLocked(classId: String, locked: Boolean): Result<Unit> {
+        DemoAcademyStore.classrooms.update { list ->
+            list.map { if (it.id == classId) it.copy(reactionsLocked = locked, updatedAt = Timestamp.now()) else it }
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun toggleAutoMuteOnJoin(classId: String, autoMute: Boolean): Result<Unit> {
+        DemoAcademyStore.classrooms.update { list ->
+            list.map { if (it.id == classId) it.copy(autoMuteOnJoin = autoMute, updatedAt = Timestamp.now()) else it }
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun updateBaCourseLink(
         classId: String,
         title: String,
+        division: CourseDivision,
         ownerId: String,
         staffUids: List<String>,
-        instanceUrl: String,
-        courseId: String
+        baCourseCode: String
     ): Result<Unit> {
-        val cleanCourseId = courseId.trim()
-        val cleanUrl = instanceUrl.trim().trimEnd('/')
+        val cleanCode = baCourseCode.trim().uppercase()
         DemoAcademyStore.classrooms.update { list ->
             list.map {
                 if (it.id == classId) {
                     it.copy(
-                        canvasCourseId = cleanCourseId,
-                        canvasInstanceUrl = cleanUrl,
+                        division = division.code,
+                        baCourseCode = cleanCode,
                         updatedAt = Timestamp.now()
                     )
                 } else it
@@ -1401,18 +1622,18 @@ class DemoAcademyRepository : AcademyRepository {
         return Result.success(Unit)
     }
 
-    override suspend fun joinClassroomFromCanvasOrCode(
+    override suspend fun joinClassroomByBaCode(
         profile: UserProfile,
         classIdOrCode: String,
-        canvasCourseId: String
+        baCourseCode: String
     ): Result<String> {
         val cleanCode = classIdOrCode.trim()
-        val cleanCourse = canvasCourseId.trim()
+        val cleanBa = baCourseCode.trim()
         val match = DemoAcademyStore.classrooms.value.firstOrNull { c ->
             (cleanCode.isNotBlank() && c.id.equals(cleanCode, ignoreCase = true)) ||
-                (cleanCourse.isNotBlank() && c.canvasCourseId.equals(cleanCourse, ignoreCase = true))
+                (cleanBa.isNotBlank() && c.baCourseCode.equals(cleanBa, ignoreCase = true))
         } ?: return Result.failure(
-            IllegalArgumentException("No classroom matched '${cleanCourse.ifBlank { cleanCode }}'. Ask your instructor for the Canvas Course ID or Class Code.")
+            IllegalArgumentException("No classroom matched '${cleanBa.ifBlank { cleanCode }}'. Ask your teacher for the BA CW/HW Code or Class Code.")
         )
         if (match.classLocked && !profile.parsedRole.isStaff) {
             return Result.failure(IllegalStateException("This classroom is currently locked by the instructor."))
@@ -1531,6 +1752,106 @@ class DemoAcademyRepository : AcademyRepository {
                 markedByUid = markedByUid
             )
         }
+        return Result.success(Unit)
+    }
+
+    override fun observeBucksTransactions(uid: String): Flow<List<BayaanBucksTx>> =
+        DemoAcademyStore.bucksTransactions.map { list ->
+            list.sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+        }
+
+    override suspend fun awardBayaanBucks(
+        classroom: Classroom,
+        staffProfile: UserProfile,
+        toUid: String,
+        toName: String,
+        toEmail: String,
+        amount: Long,
+        reason: String
+    ): Result<Unit> {
+        val safeAmount = amount.coerceIn(1L, 1000L)
+        val tx = BayaanBucksTx(
+            id = "tx_${UUID.randomUUID().toString().take(8)}",
+            txType = BucksTxType.AWARD.name,
+            amount = safeAmount,
+            fromUid = staffProfile.uid,
+            fromName = staffProfile.name,
+            fromEmail = staffProfile.email,
+            toUid = toUid.ifBlank { "email_${toEmail.lowercase().hashCode()}" },
+            toName = toName.ifBlank { toEmail.substringBefore("@") },
+            toEmail = toEmail.lowercase(),
+            reason = reason.ifBlank { "Class Excellence" },
+            classId = classroom.id,
+            classOwnerId = classroom.ownerId,
+            staffUids = classroom.staffUids,
+            memberUids = (classroom.allMemberUids() + toUid).distinct(),
+            createdAt = Timestamp.now(),
+            updatedAt = Timestamp.now()
+        )
+        DemoAcademyStore.bucksTransactions.update { listOf(tx) + it }
+        return Result.success(Unit)
+    }
+
+    override suspend fun donateBayaanBucks(
+        classroom: Classroom,
+        fromProfile: UserProfile,
+        toUid: String,
+        toName: String,
+        toEmail: String,
+        amount: Long,
+        reason: String
+    ): Result<Unit> {
+        val safeAmount = amount.coerceIn(1L, 500L)
+        if (toUid == fromProfile.uid || toEmail.equals(fromProfile.email, true)) {
+            return Result.failure(IllegalArgumentException("You cannot donate Bayaan Bucks to yourself."))
+        }
+        val tx = BayaanBucksTx(
+            id = "tx_${UUID.randomUUID().toString().take(8)}",
+            txType = BucksTxType.DONATE.name,
+            amount = safeAmount,
+            fromUid = fromProfile.uid,
+            fromName = fromProfile.name,
+            fromEmail = fromProfile.email,
+            toUid = toUid.ifBlank { "email_${toEmail.lowercase().hashCode()}" },
+            toName = toName.ifBlank { toEmail.substringBefore("@") },
+            toEmail = toEmail.lowercase(),
+            reason = reason.ifBlank { "Peer Kindness Gift" },
+            classId = classroom.id,
+            classOwnerId = classroom.ownerId,
+            staffUids = classroom.staffUids,
+            memberUids = (classroom.allMemberUids() + toUid).distinct(),
+            createdAt = Timestamp.now(),
+            updatedAt = Timestamp.now()
+        )
+        DemoAcademyStore.bucksTransactions.update { listOf(tx) + it }
+        return Result.success(Unit)
+    }
+
+    override suspend fun redeemBayaanBucksReward(
+        classroom: Classroom,
+        studentProfile: UserProfile,
+        rewardTitle: String,
+        cost: Long
+    ): Result<Unit> {
+        val tx = BayaanBucksTx(
+            id = "tx_${UUID.randomUUID().toString().take(8)}",
+            txType = BucksTxType.REDEEM.name,
+            amount = cost.coerceIn(1L, 1000L),
+            fromUid = studentProfile.uid,
+            fromName = studentProfile.name,
+            fromEmail = studentProfile.email,
+            toUid = "BAYAAN_STORE",
+            toName = "Bayaan Rewards Shop",
+            toEmail = "rewards@bayaan.academy",
+            reason = "Redeemed: $rewardTitle",
+            classId = classroom.id,
+            classOwnerId = classroom.ownerId,
+            staffUids = classroom.staffUids,
+            memberUids = classroom.allMemberUids(),
+            createdAt = Timestamp.now(),
+            updatedAt = Timestamp.now()
+        )
+        DemoAcademyStore.bucksTransactions.update { listOf(tx) + it }
         return Result.success(Unit)
     }
 }

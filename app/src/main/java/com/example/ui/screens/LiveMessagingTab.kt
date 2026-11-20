@@ -103,7 +103,8 @@ fun LiveMessagingTab(
 ) {
     val context = LocalContext.current
     val isStaff = profile.parsedRole.isStaff
-    val isStudentMuted = classroom.muteStudentChat && profile.parsedRole == UserRole.STUDENT
+    val isStudentMuted = profile.parsedRole == UserRole.STUDENT && classroom.isStudentChatMuted(profile.uid)
+    val isIndividuallyTimedOut = profile.uid in classroom.mutedChatStudentUids
     var draft by remember(classroom.id) { mutableStateOf("") }
     var searchQuery by remember(classroom.id) { mutableStateOf("") }
     var showSearchBar by remember(classroom.id) { mutableStateOf(false) }
@@ -399,7 +400,11 @@ fun LiveMessagingTab(
                     Icon(Icons.AutoMirrored.Rounded.VolumeOff, contentDescription = null, tint = RoseDanger, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Student chat is muted by the teacher during this live lesson.",
+                        text = if (isIndividuallyTimedOut && !classroom.muteStudentChat) {
+                            "Your chat is paused on timeout by the teacher."
+                        } else {
+                            "Student chat is muted by the teacher during this live lesson."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium,
                         color = RoseDanger

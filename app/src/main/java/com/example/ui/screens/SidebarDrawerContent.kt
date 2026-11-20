@@ -1,8 +1,11 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -20,17 +23,21 @@ import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,9 +63,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.ChannelType
 import com.example.data.model.Classroom
+import com.example.data.model.CourseDivision
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
+import com.example.ui.components.DivisionBadgeChip
 import com.example.ui.components.RoleBadgeChip
+import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.EmeraldContainer
 import com.example.ui.theme.EmeraldDeep
@@ -67,26 +77,38 @@ import com.example.ui.theme.PureWhite
 import com.example.ui.theme.RoseDanger
 import com.example.ui.theme.Slate600
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SidebarDrawerContent(
     profile: UserProfile,
     classrooms: List<Classroom>,
     selectedClassId: String?,
+    selectedDivisionFilter: CourseDivision,
     showAllCoursesView: Boolean,
+    showBucksCenter: Boolean,
+    bayaanBucksBalance: Long,
     isDemoMode: Boolean,
     onSelectClass: (String) -> Unit,
+    onSelectDivisionFilter: (CourseDivision) -> Unit,
     onOpenAllCourses: () -> Unit,
+    onOpenBucksCenter: () -> Unit,
     onJoinLiveForClass: (String) -> Unit,
-    onCreateMultipleCourses: (courses: List<Pair<String, String>>, studentEmailsRaw: String) -> Unit,
-    onJoinFromCanvasOrCode: (String) -> Unit,
+    onCreateMultipleCourses: (courses: List<Triple<String, String, CourseDivision>>, studentEmailsRaw: String) -> Unit,
+    onImportStarterPack: (division: CourseDivision, studentEmailsRaw: String) -> Unit,
+    onJoinFromBaCode: (String) -> Unit,
     onSwitchDemoRole: ((UserRole) -> Unit)?,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
-    var showJoinCanvasDialog by remember { mutableStateOf(false) }
+    var showJoinBaDialog by remember { mutableStateOf(false) }
 
-    val classItems = classrooms.filter { it.parsedChannelType == ChannelType.CLASS }
+    val allClassItems = classrooms.filter { it.parsedChannelType == ChannelType.CLASS }
+    val classItems = if (selectedDivisionFilter == CourseDivision.ALL) {
+        allClassItems
+    } else {
+        allClassItems.filter { it.parsedDivision == selectedDivisionFilter }
+    }
     val channelItems = classrooms.filter { it.parsedChannelType != ChannelType.CLASS }
 
     Column(
@@ -105,10 +127,17 @@ fun SidebarDrawerContent(
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
                 Text(
-                    text = profile.institutionName.ifBlank { "Bayaan Academy" },
+                    text = "Live BA class",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = EmeraldDeep,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = profile.institutionName.ifBlank { "Bayaan Academy" },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = EmeraldPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -135,7 +164,41 @@ fun SidebarDrawerContent(
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Bayaan Bucks Center Quick Button
+        Surface(
+            onClick = onOpenBucksCenter,
+            color = if (showBucksCenter) AmberWarning.copy(alpha = 0.18f) else AmberContainer.copy(alpha = 0.65f),
+            border = BorderStroke(1.dp, AmberWarning.copy(alpha = 0.4f)),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("sidebar_bucks_center_button")
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Icon(Icons.Rounded.MonetizationOn, contentDescription = null, tint = AmberWarning)
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Bayaan Bucks Center",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = EmeraldDeep
+                    )
+                    Text(
+                        text = if (profile.parsedRole.isStaff) "Award & manage rewards" else "Balance: $bayaanBucksBalance BB • Donate & Shop",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Slate600
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
 
         // + Create Courses & Invite Students ONLY for Admins and Teachers
         if (profile.parsedRole.isStaff) {
@@ -159,22 +222,50 @@ fun SidebarDrawerContent(
         }
 
         OutlinedButton(
-            onClick = { showJoinCanvasDialog = true },
+            onClick = { showJoinBaDialog = true },
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
-                .testTag("join_canvas_sidebar_button")
+                .testTag("join_ba_code_sidebar_button")
         ) {
             Icon(Icons.Rounded.Link, contentDescription = null)
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Join via Canvas / Code", maxLines = 1)
+            Text("Join via BA Code / Link", maxLines = 1)
         }
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // ES / MS / HS Division Filter Chips
+        Text(
+            text = "DIVISIONS (ES / MS / HS)",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = Slate600,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 4.dp)
+        ) {
+            CourseDivision.entries.forEach { div ->
+                FilterChip(
+                    selected = selectedDivisionFilter == div,
+                    onClick = { onSelectDivisionFilter(div) },
+                    label = { Text(div.shortLabel, style = MaterialTheme.typography.labelSmall) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = EmeraldContainer,
+                        selectedLabelColor = EmeraldDeep
+                    ),
+                    modifier = Modifier.testTag("sidebar_division_${div.code}")
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
 
         // Classes Section
         Text(
-            text = "CLASSES",
+            text = "CLASSES (${classItems.size})",
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = Slate600,
@@ -182,9 +273,9 @@ fun SidebarDrawerContent(
         )
 
         NavigationDrawerItem(
-            label = { Text("All Courses (${classItems.size})", fontWeight = FontWeight.SemiBold) },
+            label = { Text("All Courses (${allClassItems.size})", fontWeight = FontWeight.SemiBold) },
             icon = { Icon(Icons.Rounded.GridView, contentDescription = null) },
-            selected = showAllCoursesView,
+            selected = showAllCoursesView && !showBucksCenter,
             onClick = onOpenAllCourses,
             colors = NavigationDrawerItemDefaults.colors(
                 selectedContainerColor = EmeraldContainer.copy(alpha = 0.6f),
@@ -200,8 +291,10 @@ fun SidebarDrawerContent(
             Text(
                 text = if (profile.parsedRole == UserRole.PARENT) {
                     "Pending teacher approval for student classes."
+                } else if (selectedDivisionFilter != CourseDivision.ALL) {
+                    "No ${selectedDivisionFilter.shortLabel} courses in this filter."
                 } else {
-                    "No classes enrolled yet."
+                    "No courses yet."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = Slate600,
@@ -222,14 +315,7 @@ fun SidebarDrawerContent(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
-                                if (classroom.canvasCourseId.isNotBlank()) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Link,
-                                        contentDescription = "Canvas Instructure Linked",
-                                        tint = EmeraldDeep,
-                                        modifier = Modifier.padding(start = 4.dp).size(15.dp)
-                                    )
-                                }
+                                DivisionBadgeChip(division = classroom.parsedDivision, modifier = Modifier.padding(start = 4.dp))
                                 if (classroom.classLocked) {
                                     Icon(
                                         imageVector = Icons.Rounded.Lock,
@@ -249,7 +335,7 @@ fun SidebarDrawerContent(
                             }
                         },
                         icon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null) },
-                        selected = !showAllCoursesView && classroom.id == selectedClassId,
+                        selected = !showAllCoursesView && !showBucksCenter && classroom.id == selectedClassId,
                         onClick = { onSelectClass(classroom.id) },
                         colors = NavigationDrawerItemDefaults.colors(
                             selectedContainerColor = EmeraldContainer.copy(alpha = 0.6f),
@@ -277,45 +363,46 @@ fun SidebarDrawerContent(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Spacer(modifier = Modifier.height(12.dp))
+        if (channelItems.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(modifier = Modifier.height(12.dp))
 
-        // Channels Section
-        Text(
-            text = "SCHOOL CHANNELS",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = Slate600,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-        )
-
-        channelItems.forEach { channel ->
-            val icon = if (channel.parsedChannelType == ChannelType.ANNOUNCEMENTS) {
-                Icons.Rounded.Campaign
-            } else {
-                Icons.AutoMirrored.Rounded.Chat
-            }
-            NavigationDrawerItem(
-                label = {
-                    Text(
-                        text = channel.title,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                icon = { Icon(icon, contentDescription = null) },
-                selected = channel.id == selectedClassId,
-                onClick = { onSelectClass(channel.id) },
-                colors = NavigationDrawerItemDefaults.colors(
-                    selectedContainerColor = EmeraldContainer.copy(alpha = 0.6f),
-                    selectedIconColor = EmeraldDeep,
-                    selectedTextColor = EmeraldDeep
-                ),
-                modifier = Modifier
-                    .padding(vertical = 2.dp)
-                    .testTag("sidebar_channel_${channel.id}")
+            Text(
+                text = "SCHOOL CHANNELS",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = Slate600,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
             )
+
+            channelItems.forEach { channel ->
+                val icon = if (channel.parsedChannelType == ChannelType.ANNOUNCEMENTS) {
+                    Icons.Rounded.Campaign
+                } else {
+                    Icons.AutoMirrored.Rounded.Chat
+                }
+                NavigationDrawerItem(
+                    label = {
+                        Text(
+                            text = channel.title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    icon = { Icon(icon, contentDescription = null) },
+                    selected = !showAllCoursesView && !showBucksCenter && channel.id == selectedClassId,
+                    onClick = { onSelectClass(channel.id) },
+                    colors = NavigationDrawerItemDefaults.colors(
+                        selectedContainerColor = EmeraldContainer.copy(alpha = 0.6f),
+                        selectedIconColor = EmeraldDeep,
+                        selectedTextColor = EmeraldDeep
+                    ),
+                    modifier = Modifier
+                        .padding(vertical = 2.dp)
+                        .testTag("sidebar_channel_${channel.id}")
+                )
+            }
         }
 
         Spacer(modifier = Modifier.weight(1f))
@@ -380,44 +467,48 @@ fun SidebarDrawerContent(
             onCreate = { courses, studentEmailsRaw ->
                 onCreateMultipleCourses(courses, studentEmailsRaw)
                 showCreateDialog = false
+            },
+            onImportStarterPack = { division, studentEmailsRaw ->
+                onImportStarterPack(division, studentEmailsRaw)
+                showCreateDialog = false
             }
         )
     }
 
-    if (showJoinCanvasDialog) {
-        JoinCanvasOrCodeDialog(
-            onDismiss = { showJoinCanvasDialog = false },
+    if (showJoinBaDialog) {
+        JoinBaCodeDialog(
+            onDismiss = { showJoinBaDialog = false },
             onJoin = { rawInput ->
-                onJoinFromCanvasOrCode(rawInput)
-                showJoinCanvasDialog = false
+                onJoinFromBaCode(rawInput)
+                showJoinBaDialog = false
             }
         )
     }
 }
 
 @Composable
-private fun JoinCanvasOrCodeDialog(
+private fun JoinBaCodeDialog(
     onDismiss: () -> Unit,
     onJoin: (String) -> Unit
 ) {
     var input by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Join from Canvas Instructure") },
+        title = { Text("Join via BA CW/HW Code") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Paste a Canvas Course URL, numeric Course ID (e.g., 10425), bayaanacademy://join link, or Class Code.",
+                    text = "Enter a BA CW/HW Course Code (e.g., BA-MS-101), Class ID, or livebaclass://join invite link.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Slate600
                 )
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
-                    label = { Text("Canvas URL / Course ID / Code") },
-                    placeholder = { Text("https://school.instructure.com/courses/10425") },
+                    label = { Text("BA Course Code / Join Link") },
+                    placeholder = { Text("BA-MS-101") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("sidebar_canvas_join_input")
+                    modifier = Modifier.fillMaxWidth().testTag("sidebar_ba_join_input")
                 )
             }
         },
@@ -425,7 +516,7 @@ private fun JoinCanvasOrCodeDialog(
             Button(
                 onClick = { onJoin(input) },
                 enabled = input.trim().isNotEmpty(),
-                modifier = Modifier.testTag("confirm_canvas_join_button")
+                modifier = Modifier.testTag("confirm_ba_join_button")
             ) {
                 Text("Join Class")
             }
@@ -436,28 +527,63 @@ private fun JoinCanvasOrCodeDialog(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CreateMultipleCoursesDialog(
     onDismiss: () -> Unit,
-    onCreate: (courses: List<Pair<String, String>>, studentEmailsRaw: String) -> Unit
+    onCreate: (courses: List<Triple<String, String, CourseDivision>>, studentEmailsRaw: String) -> Unit,
+    onImportStarterPack: (division: CourseDivision, studentEmailsRaw: String) -> Unit
 ) {
-    val courseRows = remember { mutableStateListOf("" to "") }
+    val courseRows = remember { mutableStateListOf(Triple("", "", CourseDivision.MS)) }
     var studentEmailsRaw by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Create Courses & Invite Students") },
+        title = { Text("Create Bayaan Courses (ES / MS / HS)") },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.verticalScroll(rememberScrollState())
             ) {
                 Text(
-                    text = "Create one or multiple Bayaan courses and invite students by email so courses sync automatically when they sign in.",
+                    text = "Create Elementary (ES), Middle School (MS), or High School (HS) courses and invite student emails so classes appear automatically on sign-in.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Slate600
                 )
-                courseRows.forEachIndexed { idx, pair ->
+
+                // Quick Starter Pack Bar
+                Surface(
+                    color = EmeraldContainer.copy(alpha = 0.45f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = EmeraldDeep, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "1-Tap Division Starter Courses",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = EmeraldDeep
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(CourseDivision.ES, CourseDivision.MS, CourseDivision.HS, CourseDivision.ALL).forEach { div ->
+                                OutlinedButton(
+                                    onClick = { onImportStarterPack(div, studentEmailsRaw) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.testTag("starter_pack_${div.code}")
+                                ) {
+                                    Text(if (div == CourseDivision.ALL) "All ES/MS/HS" else "+ ${div.shortLabel} Pack", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                courseRows.forEachIndexed { idx, row ->
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                         shape = RoundedCornerShape(12.dp),
@@ -484,17 +610,26 @@ private fun CreateMultipleCoursesDialog(
                                     }
                                 }
                             }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(CourseDivision.ES, CourseDivision.MS, CourseDivision.HS).forEach { div ->
+                                    FilterChip(
+                                        selected = row.third == div,
+                                        onClick = { courseRows[idx] = Triple(row.first, row.second, div) },
+                                        label = { Text(div.shortLabel) }
+                                    )
+                                }
+                            }
                             OutlinedTextField(
-                                value = pair.first,
-                                onValueChange = { courseRows[idx] = it to pair.second },
+                                value = row.first,
+                                onValueChange = { courseRows[idx] = Triple(it, row.second, row.third) },
                                 label = { Text("Course Name") },
                                 placeholder = { Text("e.g., Hifz Intensive") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth().testTag("new_class_title_input_$idx")
                             )
                             OutlinedTextField(
-                                value = pair.second,
-                                onValueChange = { courseRows[idx] = pair.first to it },
+                                value = row.second,
+                                onValueChange = { courseRows[idx] = Triple(row.first, it, row.third) },
                                 label = { Text("Description (Optional)") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
@@ -505,7 +640,7 @@ private fun CreateMultipleCoursesDialog(
 
                 if (courseRows.size < 6) {
                     TextButton(
-                        onClick = { courseRows.add("" to "") },
+                        onClick = { courseRows.add(Triple("", "", CourseDivision.MS)) },
                         modifier = Modifier.testTag("add_another_course_row_button")
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))

@@ -69,8 +69,8 @@ import com.example.ui.theme.Slate600
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LandingAuthScreen(
-    pendingCanvasLink: String? = null,
-    onJoinCanvasWithDemoStudent: (String) -> Unit = {},
+    pendingBaJoinLink: String? = null,
+    onJoinBaCodeWithDemoStudent: (String) -> Unit = {},
     onGoogleAuthSuccess: () -> Unit,
     onDemoLogin: (role: UserRole, customName: String?, customEmail: String?, institution: String?, dailyProgress: Boolean, linkedStudent: String?) -> Unit
 ) {
@@ -81,7 +81,7 @@ fun LandingAuthScreen(
     var isLoadingGoogle by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
     var showRoleSignupWizard by remember { mutableStateOf(false) }
-    var canvasJoinInput by remember(pendingCanvasLink) { mutableStateOf(pendingCanvasLink.orEmpty()) }
+    var baJoinInput by remember(pendingBaJoinLink) { mutableStateOf(pendingBaJoinLink.orEmpty()) }
 
     // Interactive Sign-Up Preview Form (supports Admin, Teacher, Student, Parent customization)
     var signupRole by remember { mutableStateOf(UserRole.ADMIN) }
@@ -106,8 +106,8 @@ fun LandingAuthScreen(
         ) {
             Column(modifier = Modifier.widthIn(max = 680.dp)) {
                 BayaanHeroBanner(
-                    title = "Bayaan Academy",
-                    subtitle = "Live classrooms, Daily Progress Sheets, email-synced rosters, and proctored assessments."
+                    title = "Live BA class",
+                    subtitle = "Bayaan Academy's ES / MS / HS live classrooms, BA CW/HW coursework, Bayaan Bucks, and proctored assessments."
                 )
 
                 Spacer(modifier = Modifier.height(18.dp))
@@ -134,7 +134,7 @@ fun LandingAuthScreen(
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Jump straight into any role with pre-populated Quran & Tajweed, Islamic Studies, and Arabic Level 1 classrooms.",
+                            text = "Test any role instantly with pre-populated ES/MS/HS classrooms, BA CW/HW lessons, and Bayaan Bucks.",
                             style = MaterialTheme.typography.bodySmall,
                             color = Slate600
                         )
@@ -188,13 +188,13 @@ fun LandingAuthScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Join from Canvas Instructure Card
+                // Join with BA CW/HW Code or Invite Link Card
                 Card(
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(
                         1.dp,
-                        if (!pendingCanvasLink.isNullOrBlank()) EmeraldPrimary else MaterialTheme.colorScheme.outlineVariant
+                        if (!pendingBaJoinLink.isNullOrBlank()) EmeraldPrimary else MaterialTheme.colorScheme.outlineVariant
                     ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -203,42 +203,42 @@ fun LandingAuthScreen(
                             Icon(Icons.Rounded.Link, contentDescription = null, tint = EmeraldPrimary)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Join from Canvas Instructure",
+                                text = "Join with BA CW/HW Code",
                                 style = MaterialTheme.typography.titleLarge
                             )
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = if (!pendingCanvasLink.isNullOrBlank()) {
-                                "Canvas link detected! Sign in with Google below to auto-enroll with your real account, or preview with the demo student."
+                            text = if (!pendingBaJoinLink.isNullOrBlank()) {
+                                "Invite link detected! Sign in with Google below to auto-enroll with your real account, or preview in Demo mode."
                             } else {
-                                "Paste a Canvas Course URL (e.g., school.instructure.com/courses/10425), Course ID (10425), or Bayaan invite link."
+                                "Enter a BA CW/HW Course Code (e.g., BA-MS-101), Class ID, or livebaclass://join invite link."
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (!pendingCanvasLink.isNullOrBlank()) EmeraldDeep else Slate600
+                            color = if (!pendingBaJoinLink.isNullOrBlank()) EmeraldDeep else Slate600
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         OutlinedTextField(
-                            value = canvasJoinInput,
-                            onValueChange = { canvasJoinInput = it },
-                            label = { Text("Canvas Course URL / ID / Join Link") },
-                            placeholder = { Text("10425 or school.instructure.com/courses/10425") },
+                            value = baJoinInput,
+                            onValueChange = { baJoinInput = it },
+                            label = { Text("BA CW/HW Course Code / Join Link") },
+                            placeholder = { Text("BA-MS-101 or livebaclass://join?...") },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("canvas_landing_input")
+                                .testTag("ba_landing_join_input")
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         OutlinedButton(
                             onClick = {
-                                val target = canvasJoinInput.ifBlank { "10425" }
-                                onJoinCanvasWithDemoStudent(target)
+                                val target = baJoinInput.ifBlank { "BA-MS-101" }
+                                onJoinBaCodeWithDemoStudent(target)
                             },
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
-                                .testTag("canvas_landing_demo_join_button")
+                                .testTag("ba_landing_demo_join_button")
                         ) {
                             Text("Preview Course in Demo Mode", fontWeight = FontWeight.SemiBold)
                         }
@@ -256,12 +256,12 @@ fun LandingAuthScreen(
                 ) {
                     Column(modifier = Modifier.padding(18.dp)) {
                         Text(
-                            text = "Live Cloud Sync (Firebase)",
+                            text = "Sign In — Real Account (No Demo Clutter)",
                             style = MaterialTheme.typography.titleLarge
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Sign in with Google to persist classrooms, live messaging, email-matched enrollments, and proctor alerts in Cloud Firestore.",
+                            text = "Sign in with Google for your clean Live BA class workspace: only your created or email-enrolled courses appear.",
                             style = MaterialTheme.typography.bodySmall,
                             color = Slate600
                         )
@@ -642,7 +642,7 @@ fun RoleOnboardingScreen(
                             if (isSaving) {
                                 CircularProgressIndicator(color = PureWhite, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
                             } else {
-                                Text("Enter Bayaan Academy", fontWeight = FontWeight.Bold)
+                                Text("Enter Live BA class", fontWeight = FontWeight.Bold)
                             }
                         }
                         Spacer(modifier = Modifier.height(8.dp))

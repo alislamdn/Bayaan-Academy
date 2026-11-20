@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bayaan Academy — Online Classroom, Messaging & Proctored Assessment Portal</title>
+  <title>Live BA class — Bayaan Academy • BA CW/HW &amp; Proctored Portal</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
@@ -50,8 +50,8 @@
     // =========================================================================
     // CONSTANTS, STORAGE & CROSS-TAB REALTIME SYNC
     // =========================================================================
-    const STORAGE_KEY = 'bayaan_academy_portal_v2';
-    const CHANNEL_NAME = 'bayaan_academy_sync_v2';
+    const STORAGE_KEY = 'live_ba_class_portal_v3';
+    const CHANNEL_NAME = 'live_ba_class_sync_v3';
 
     const ROLES = {
       ADMIN: 'ADMIN',
@@ -65,6 +65,78 @@
       TEACHER: 'demo_teacher_uid',
       STUDENT: 'demo_student_uid',
       PARENT: 'demo_parent_uid',
+    };
+
+    const DIVISIONS = [
+      { code: 'ALL', label: 'All Divisions', short: 'All' },
+      { code: 'ES', label: 'Elementary (ES)', short: 'ES' },
+      { code: 'MS', label: 'Middle School (MS)', short: 'MS' },
+      { code: 'HS', label: 'High School (HS)', short: 'HS' },
+    ];
+
+    const divisionBadgeClasses = (division) => {
+      switch (division) {
+        case 'ES': return 'bg-sky-100 text-sky-800 border-sky-300 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800';
+        case 'MS': return 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800';
+        case 'HS': return 'bg-indigo-100 text-indigo-800 border-indigo-300 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800';
+        default: return 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
+      }
+    };
+
+    const REWARD_CATALOG = [
+      { id: 'reward_hw_pass', title: 'BA CW/HW Pass', description: '1 excused homework extension in your class', cost: 50 },
+      { id: 'reward_recite_leader', title: 'Recitation Line Leader', description: 'Open live recitation or lead Dua in class', cost: 30 },
+      { id: 'reward_pick_story', title: 'Pick Class Story / Nasheed', description: 'Choose Friday closing story or activity', cost: 40 },
+      { id: 'reward_cert', title: 'Bayaan Excellence Certificate', description: 'Merit certificate shared with parents', cost: 75 },
+    ];
+
+    const STARTER_DIVISION_COURSES = [
+      { title: 'ES Quran & Noorani Qaida', description: 'Elementary division • Letters, Harakat & short Surah memorization.', division: 'ES', baCourseCode: 'BA-ES-101' },
+      { title: 'ES Stories of the Prophets', description: 'Elementary division • Prophetic character, Adab & guided reading.', division: 'ES', baCourseCode: 'BA-ES-102' },
+      { title: 'MS Quran & Tajweed', description: 'Middle School division • Makharij, Noon Sakinah rules & daily Hifz fluency.', division: 'MS', baCourseCode: 'BA-MS-101' },
+      { title: 'MS Islamic Studies & Seerah', description: 'Middle School division • Makkan & Madinan Seerah + daily Fiqh.', division: 'MS', baCourseCode: 'BA-MS-102' },
+      { title: 'MS Arabic Level 1', description: 'Middle School division • Alphabet mastery, Sarf & Quranic roots.', division: 'MS', baCourseCode: 'BA-MS-103' },
+      { title: 'HS Tafsir & Ulum al-Quran', description: 'High School division • Thematic Tafsir, Asbab al-Nuzul & seminar.', division: 'HS', baCourseCode: 'BA-HS-101' },
+      { title: 'HS Fiqh & Contemporary Ethics', description: 'High School division • Usul al-Fiqh, community leadership & ethics.', division: 'HS', baCourseCode: 'BA-HS-102' },
+    ];
+
+    const generateBaCourseCode = (division, title) => {
+      const divCode = division && division !== 'ALL' ? division : 'BA';
+      const prefix = (title || 'CLS').toUpperCase().replace(/[^A-Z0-9]+/g, '').slice(0, 4) || 'CLS';
+      let hash = 0;
+      for (let i = 0; i < (title || '').length; i++) hash = ((hash << 5) - hash + title.charCodeAt(i)) | 0;
+      const num = (Math.abs(hash) % 900) + 100;
+      return `BA-${divCode}-${prefix}-${num}`;
+    };
+
+    const buildCwHwPackForDivision = (division, classTitle, authorName) => {
+      const divLabel = division === 'ES' ? 'Elementary (ES)' : division === 'MS' ? 'Middle School (MS)' : division === 'HS' ? 'High School (HS)' : 'Bayaan Academy';
+      return [
+        {
+          id: uidGen('cw_ba'),
+          title: `BA CW: ${division === 'ES' ? 'Guided Qaida & Short Surah Warm-Up' : division === 'HS' ? 'Primary Text Analytical Seminar' : 'Concept Application Lab'} (${classTitle})`,
+          description: `${divLabel} Classwork • Structured in-class mastery activity.`,
+          itemType: 'LESSON',
+          resourceUrl: '',
+          dueDateLabel: 'In-Class BA CW',
+          lessonContent: `1. Review today's key learning objective with your teacher.\n2. Highlight 3 core examples or rules from the live whiteboard.\n3. Share a brief takeaway in Live Chat before clicking Mark Completed.`,
+          maxPoints: 50,
+          externalSource: 'BA_CW_HW',
+          authorName,
+        },
+        {
+          id: uidGen('hw_ba'),
+          title: `BA HW: ${division === 'ES' ? 'Parent Read-Along Check-In' : division === 'HS' ? 'Research Brief & Ethics Reflection' : 'Weekly Written Mastery Task'}`,
+          description: `${divLabel} Homework • Complete and submit in BA CW/HW to earn Bayaan Bucks.`,
+          itemType: 'ASSIGNMENT',
+          resourceUrl: '',
+          dueDateLabel: 'Due Next Class • BA CW/HW',
+          lessonContent: `Write a clear, original reflection demonstrating today's lesson rules and include at least two supporting examples.`,
+          maxPoints: 100,
+          externalSource: 'BA_CW_HW',
+          authorName,
+        },
+      ];
     };
 
     const roleBadgeClasses = (role) => {
@@ -120,65 +192,114 @@
       }
     };
 
-    const parseCanvasOrJoinInput = (raw) => {
+    const parseBaJoinInput = (raw) => {
       const val = (raw || '').trim();
-      if (!val) return { classIdOrCode: '', canvasCourseId: '', canvasUrl: '' };
-      if (/^\d{3,10}$/.test(val)) {
-        return { classIdOrCode: '', canvasCourseId: val, canvasUrl: '' };
-      }
+      if (!val) return { classIdOrCode: '', baCourseCode: '' };
 
       let normalized = val;
-      if (normalized.startsWith('bayaanacademy://')) {
-        normalized = normalized.replace('bayaanacademy://', 'https://bayaan.local/');
-      } else if (/^[a-z0-9.-]+\.[a-z]{2,}(\/|\?|#|$)/i.test(normalized) && !/^https?:\/\//i.test(normalized)) {
-        normalized = `https://${normalized}`;
+      if (normalized.startsWith('livebaclass://')) {
+        normalized = normalized.replace('livebaclass://', 'https://bayaan.local/');
       }
 
       const readParams = (sp) => ({
-        classId: sp.get('classId') || sp.get('join') || sp.get('code') || '',
-        courseId: sp.get('courseId') || '',
-        canvasUrl: sp.get('canvasUrl') || '',
+        classId: (sp.get('classId') || sp.get('join') || sp.get('code') || '').trim(),
+        baCode: (sp.get('baCode') || sp.get('courseCode') || sp.get('ba') || '').trim(),
       });
 
-      try {
-        const u = new URL(normalized, window.location.href);
-        const qParams = readParams(u.searchParams);
-        let hParams = { classId: '', courseId: '', canvasUrl: '' };
-        if (u.hash && u.hash.includes('?')) {
-          hParams = readParams(new URLSearchParams(u.hash.slice(u.hash.indexOf('?') + 1)));
-        }
-        const classId = qParams.classId || hParams.classId;
-        const courseId = qParams.courseId || hParams.courseId;
-        const canvasUrl = qParams.canvasUrl || hParams.canvasUrl;
-        if (classId || courseId) {
-          return { classIdOrCode: classId, canvasCourseId: courseId, canvasUrl };
-        }
-        const courseMatch = u.pathname.match(/\/courses\/(\d+)/i) || normalized.match(/\/courses\/(\d+)/i);
-        if (courseMatch) {
-          const origin = u.origin && u.origin !== 'null' ? u.origin : '';
-          return { classIdOrCode: '', canvasCourseId: courseMatch[1], canvasUrl: origin };
-        }
-      } catch {}
-
-      const fallbackMatch = normalized.match(/\/courses\/(\d+)/i);
-      if (fallbackMatch) {
-        return { classIdOrCode: '', canvasCourseId: fallbackMatch[1], canvasUrl: '' };
+      if (normalized.includes('?') || normalized.includes('://') || normalized.includes('#')) {
+        try {
+          const u = new URL(normalized, window.location.href);
+          const qParams = readParams(u.searchParams);
+          let hParams = { classId: '', baCode: '' };
+          if (u.hash && u.hash.includes('?')) {
+            hParams = readParams(new URLSearchParams(u.hash.slice(u.hash.indexOf('?') + 1)));
+          }
+          const classIdOrCode = qParams.classId || hParams.classId;
+          const baCourseCode = qParams.baCode || hParams.baCode;
+          if (classIdOrCode || baCourseCode) {
+            return { classIdOrCode, baCourseCode: baCourseCode.toUpperCase() };
+          }
+        } catch {}
       }
-      return { classIdOrCode: val, canvasCourseId: '', canvasUrl: '' };
+
+      if (/^BA-[A-Za-z0-9_-]{2,64}$/i.test(val)) {
+        return { classIdOrCode: '', baCourseCode: val.toUpperCase() };
+      }
+
+      return { classIdOrCode: val, baCourseCode: '' };
     };
 
     const extractJoinInputFromLocation = () => {
-      const parsed = parseCanvasOrJoinInput(window.location.href);
-      if (parsed.canvasCourseId || (parsed.classIdOrCode && parsed.classIdOrCode !== window.location.href)) {
+      const parsed = parseBaJoinInput(window.location.href);
+      if (parsed.baCourseCode || (parsed.classIdOrCode && parsed.classIdOrCode !== window.location.href)) {
         return window.location.href;
       }
       return '';
+    };
+
+    const isStudentCameraForced = (classroom, user) => {
+      if (!classroom || !user || user.role !== 'STUDENT') return false;
+      if (classroom.forceStudentCamerasOn) return true;
+      const list = (classroom.forceCameraStudentUids || []).map((x) => String(x).toLowerCase());
+      const emailLower = (user.email || '').trim().toLowerCase();
+      return list.includes(String(user.uid).toLowerCase()) || (emailLower && list.includes(emailLower));
+    };
+
+    const isStudentChatTimedOut = (classroom, user) => {
+      if (!classroom || !user || isStaffRole(user.role)) return false;
+      if (classroom.muteStudentChat && user.role === 'STUDENT') return true;
+      const list = (classroom.mutedChatStudentUids || []).map((x) => String(x).toLowerCase());
+      const emailLower = (user.email || '').trim().toLowerCase();
+      return list.includes(String(user.uid).toLowerCase()) || (emailLower && list.includes(emailLower));
+    };
+
+    const computeBucksBalance = (transactions, uid, email = '') => {
+      const lowerEmail = (email || '').trim().toLowerCase();
+      return (transactions || []).reduce((acc, tx) => {
+        const isRecipient = tx.toUid === uid || (lowerEmail && (tx.toEmail || '').toLowerCase() === lowerEmail);
+        const isSender = tx.fromUid === uid || (lowerEmail && (tx.fromEmail || '').toLowerCase() === lowerEmail);
+        if ((tx.txType === 'AWARD' || tx.txType === 'DONATE') && isRecipient) return acc + Number(tx.amount || 0);
+        if ((tx.txType === 'DONATE' || tx.txType === 'REDEEM') && isSender) return acc - Number(tx.amount || 0);
+        return acc;
+      }, 0);
     };
 
     const createInitialStore = () => {
       const now = Date.now();
       const tAgo = (m) => now - m * 60000;
       const demoStudentEmail = 'amina@bayaan.edu';
+
+      const baseClassFields = {
+        muteStudentChat: false,
+        proctorModeActive: false,
+        screenShareProctorRequired: false,
+        dailyProgressEnabled: true,
+        pinnedAnnouncementId: '',
+        pinnedAnnouncementText: '',
+        liveSessionActive: false,
+        liveHostName: '',
+        classLocked: false,
+        whiteboardLocked: false,
+        screenShareAllowedForStudents: false,
+        spotlightUid: '',
+        screenShareActive: false,
+        screenSharePresenterUid: '',
+        screenSharePresenterName: '',
+        screenShareTitle: '',
+        screenShareBody: '',
+        lessonTimerEndMs: 0,
+        division: 'ALL',
+        baCourseCode: '',
+        forceStudentCamerasOn: false,
+        forceCameraStudentUids: [],
+        mutedChatStudentUids: [],
+        kickedLiveUids: [],
+        reactionsLocked: false,
+        autoMuteOnJoin: false,
+        liveParticipants: [],
+        isDemoOnly: true,
+      };
+
       return {
         users: [
           {
@@ -215,99 +336,118 @@
         ],
         classrooms: [
           {
-            id: 'quran_tajweed',
-            title: 'Quran & Tajweed',
-            description: 'Makharij, Noon Sakinah rules, and daily Hifz fluency.',
+            ...baseClassFields,
+            id: 'es_qaida_quran',
+            title: 'ES Quran & Noorani Qaida',
+            description: 'Elementary division • Letters, Harakat & short Surah memorization.',
             channelType: 'CLASS',
             ownerId: DEMO_UIDS.TEACHER,
             staffUids: [DEMO_UIDS.ADMIN, DEMO_UIDS.TEACHER],
             studentUids: [DEMO_UIDS.STUDENT],
             enrolledEmails: [demoStudentEmail, 'zayd@bayaan.edu'],
             approvedParentUids: [DEMO_UIDS.PARENT],
-            muteStudentChat: false,
+            division: 'ES',
+            baCourseCode: 'BA-ES-101',
+          },
+          {
+            ...baseClassFields,
+            id: 'es_prophets_stories',
+            title: 'ES Stories of the Prophets',
+            description: 'Elementary division • Prophetic character, Adab & guided reading.',
+            channelType: 'CLASS',
+            ownerId: DEMO_UIDS.TEACHER,
+            staffUids: [DEMO_UIDS.ADMIN, DEMO_UIDS.TEACHER],
+            studentUids: [DEMO_UIDS.STUDENT],
+            enrolledEmails: [demoStudentEmail],
+            approvedParentUids: [DEMO_UIDS.PARENT],
+            division: 'ES',
+            baCourseCode: 'BA-ES-102',
+          },
+          {
+            ...baseClassFields,
+            id: 'quran_tajweed',
+            title: 'MS Quran & Tajweed',
+            description: 'Middle School division • Makharij, Noon Sakinah rules, and daily Hifz fluency.',
+            channelType: 'CLASS',
+            ownerId: DEMO_UIDS.TEACHER,
+            staffUids: [DEMO_UIDS.ADMIN, DEMO_UIDS.TEACHER],
+            studentUids: [DEMO_UIDS.STUDENT, 'demo_zayd_uid'],
+            enrolledEmails: [demoStudentEmail, 'zayd@bayaan.edu'],
+            approvedParentUids: [DEMO_UIDS.PARENT],
             proctorModeActive: true,
             screenShareProctorRequired: true,
-            dailyProgressEnabled: true,
             pinnedAnnouncementId: 'msg_qt_1',
             pinnedAnnouncementText: 'Assalamu alaikum! Surah Al-Mulk verses 1–10 Tajweed assessment is live with Proctor Mode ON.',
             liveSessionActive: true,
             liveHostName: 'Ustadha Maryam Aziz',
-            classLocked: false,
-            whiteboardLocked: false,
             screenShareAllowedForStudents: true,
-            spotlightUid: '',
-            screenShareActive: false,
-            screenSharePresenterUid: '',
-            screenSharePresenterName: '',
-            screenShareTitle: '',
-            screenShareBody: '',
-            lessonTimerEndMs: 0,
-            canvasCourseId: '10425',
-            canvasInstanceUrl: 'https://bayaan.instructure.com',
+            division: 'MS',
+            baCourseCode: 'BA-MS-101',
+            liveParticipants: [
+              { uid: DEMO_UIDS.TEACHER, name: 'Ustadha Maryam Aziz', email: 'maryam@bayaan.edu', role: 'TEACHER', cameraOn: true, micOn: true, handRaised: false, reaction: '✨', cameraComplianceStatus: 'ON' },
+              { uid: 'demo_zayd_uid', name: 'Zayd Al-Mansoor', email: 'zayd@bayaan.edu', role: 'STUDENT', cameraOn: false, micOn: false, handRaised: true, reaction: '✋', cameraComplianceStatus: 'OFF' },
+            ],
           },
           {
+            ...baseClassFields,
             id: 'islamic_studies',
-            title: 'Islamic Studies',
-            description: 'Seerah, character (Adab), and foundational Fiqh.',
+            title: 'MS Islamic Studies & Seerah',
+            description: 'Middle School division • Makkan & Madinan Seerah, Adab, and foundational Fiqh.',
             channelType: 'CLASS',
             ownerId: DEMO_UIDS.TEACHER,
             staffUids: [DEMO_UIDS.ADMIN, DEMO_UIDS.TEACHER],
             studentUids: [DEMO_UIDS.STUDENT],
             enrolledEmails: [demoStudentEmail, 'zayd@bayaan.edu'],
             approvedParentUids: [DEMO_UIDS.PARENT],
-            muteStudentChat: false,
-            proctorModeActive: false,
-            screenShareProctorRequired: false,
-            dailyProgressEnabled: true,
             pinnedAnnouncementId: 'msg_is_1',
             pinnedAnnouncementText: 'Read Chapter 4 on the Makkan period before Thursday’s live discussion.',
-            liveSessionActive: false,
-            liveHostName: '',
-            classLocked: false,
-            whiteboardLocked: false,
-            screenShareAllowedForStudents: false,
-            spotlightUid: '',
-            screenShareActive: false,
-            screenSharePresenterUid: '',
-            screenSharePresenterName: '',
-            screenShareTitle: '',
-            screenShareBody: '',
-            lessonTimerEndMs: 0,
-            canvasCourseId: '',
-            canvasInstanceUrl: '',
+            division: 'MS',
+            baCourseCode: 'BA-MS-102',
           },
           {
+            ...baseClassFields,
             id: 'arabic_level_1',
-            title: 'Arabic Level 1',
-            description: 'Alphabet mastery, harakat, and core conversational roots.',
+            title: 'MS Arabic Level 1',
+            description: 'Middle School division • Alphabet mastery, harakat, and core conversational roots.',
             channelType: 'CLASS',
             ownerId: DEMO_UIDS.TEACHER,
             staffUids: [DEMO_UIDS.ADMIN, DEMO_UIDS.TEACHER],
             studentUids: [DEMO_UIDS.STUDENT],
             enrolledEmails: [demoStudentEmail, 'zayd@bayaan.edu'],
             approvedParentUids: [DEMO_UIDS.PARENT],
-            muteStudentChat: false,
-            proctorModeActive: false,
-            screenShareProctorRequired: false,
-            dailyProgressEnabled: true,
-            pinnedAnnouncementId: '',
-            pinnedAnnouncementText: '',
-            liveSessionActive: false,
-            liveHostName: '',
-            classLocked: false,
-            whiteboardLocked: false,
-            screenShareAllowedForStudents: false,
-            spotlightUid: '',
-            screenShareActive: false,
-            screenSharePresenterUid: '',
-            screenSharePresenterName: '',
-            screenShareTitle: '',
-            screenShareBody: '',
-            lessonTimerEndMs: 0,
-            canvasCourseId: '',
-            canvasInstanceUrl: '',
+            division: 'MS',
+            baCourseCode: 'BA-MS-103',
           },
           {
+            ...baseClassFields,
+            id: 'hs_tafsir_ulum',
+            title: 'HS Tafsir & Ulum al-Quran',
+            description: 'High School division • Thematic Tafsir, Asbab al-Nuzul & critical seminar.',
+            channelType: 'CLASS',
+            ownerId: DEMO_UIDS.ADMIN,
+            staffUids: [DEMO_UIDS.ADMIN, DEMO_UIDS.TEACHER],
+            studentUids: [DEMO_UIDS.STUDENT],
+            enrolledEmails: [demoStudentEmail, 'zayd@bayaan.edu'],
+            approvedParentUids: [DEMO_UIDS.PARENT],
+            division: 'HS',
+            baCourseCode: 'BA-HS-101',
+          },
+          {
+            ...baseClassFields,
+            id: 'hs_fiqh_ethics',
+            title: 'HS Fiqh & Contemporary Ethics',
+            description: 'High School division • Usul al-Fiqh, community leadership & ethics.',
+            channelType: 'CLASS',
+            ownerId: DEMO_UIDS.ADMIN,
+            staffUids: [DEMO_UIDS.ADMIN, DEMO_UIDS.TEACHER],
+            studentUids: [DEMO_UIDS.STUDENT],
+            enrolledEmails: [demoStudentEmail],
+            approvedParentUids: [DEMO_UIDS.PARENT],
+            division: 'HS',
+            baCourseCode: 'BA-HS-102',
+          },
+          {
+            ...baseClassFields,
             id: 'teacher_announcements',
             title: 'Teacher Announcements',
             description: 'Official school notices from Bayaan Academy faculty & leadership.',
@@ -318,27 +458,13 @@
             enrolledEmails: [demoStudentEmail],
             approvedParentUids: [DEMO_UIDS.PARENT],
             muteStudentChat: true,
-            proctorModeActive: false,
-            screenShareProctorRequired: false,
             dailyProgressEnabled: false,
             pinnedAnnouncementId: 'msg_ta_1',
             pinnedAnnouncementText: 'Term 2 Parent-Teacher Conferences open next Monday.',
-            liveSessionActive: false,
-            liveHostName: '',
-            classLocked: false,
-            whiteboardLocked: false,
-            screenShareAllowedForStudents: false,
-            spotlightUid: '',
-            screenShareActive: false,
-            screenSharePresenterUid: '',
-            screenSharePresenterName: '',
-            screenShareTitle: '',
-            screenShareBody: '',
-            lessonTimerEndMs: 0,
-            canvasCourseId: '',
-            canvasInstanceUrl: '',
+            division: 'ALL',
           },
           {
+            ...baseClassFields,
             id: 'general_school_chat',
             title: 'General School Chat',
             description: 'Community lounge for students, parents, and teachers.',
@@ -348,26 +474,8 @@
             studentUids: [DEMO_UIDS.STUDENT],
             enrolledEmails: [demoStudentEmail],
             approvedParentUids: [DEMO_UIDS.PARENT],
-            muteStudentChat: false,
-            proctorModeActive: false,
-            screenShareProctorRequired: false,
             dailyProgressEnabled: false,
-            pinnedAnnouncementId: '',
-            pinnedAnnouncementText: '',
-            liveSessionActive: false,
-            liveHostName: '',
-            classLocked: false,
-            whiteboardLocked: false,
-            screenShareAllowedForStudents: false,
-            spotlightUid: '',
-            screenShareActive: false,
-            screenSharePresenterUid: '',
-            screenSharePresenterName: '',
-            screenShareTitle: '',
-            screenShareBody: '',
-            lessonTimerEndMs: 0,
-            canvasCourseId: '',
-            canvasInstanceUrl: '',
+            division: 'ALL',
           },
         ],
         messages: {
@@ -386,7 +494,7 @@
             { id: 'msg_ta_1', senderId: DEMO_UIDS.ADMIN, senderName: 'Dr. Yusuf Rahman', senderRole: 'ADMIN', text: 'Term 2 Parent-Teacher Conferences open next Monday. Parents can review Daily Progress Sheets in each class.', pinned: true, createdAt: tAgo(180) },
           ],
           general_school_chat: [
-            { id: 'msg_gs_1', senderId: DEMO_UIDS.ADMIN, senderName: 'Dr. Yusuf Rahman', senderRole: 'ADMIN', text: 'Welcome to Bayaan Academy! Remember to keep respectful Adab in every channel.', pinned: false, createdAt: tAgo(120) },
+            { id: 'msg_gs_1', senderId: DEMO_UIDS.ADMIN, senderName: 'Dr. Yusuf Rahman', senderRole: 'ADMIN', text: 'Welcome to Live BA class at Bayaan Academy! Keep respectful Adab in every channel.', pinned: false, createdAt: tAgo(120) },
           ],
         },
         classwork: {
@@ -397,10 +505,10 @@
               description: 'Master Idhar, Idgham, Iqlab, and Ikhfa with clear recitation examples.',
               itemType: 'LESSON',
               resourceUrl: 'https://quran.com/67',
-              dueDateLabel: 'Module 1',
+              dueDateLabel: 'Module 1 • BA CW/HW',
               lessonContent: '1. Idhar (Clear Pronunciation): Occurs before throat letters (ء هـ ع ح غ خ).\n2. Idgham (Merging): Occurs before ي ر م ل و ن (Yarmaloon).\n3. Iqlab (Conversion): Noon Sakinah changes to Meem before ب.\n4. Ikhfa (Concealment): Light nasalization (Ghunnah) for 2 counts before the remaining 15 letters.',
               maxPoints: 50,
-              externalSource: 'CANVAS_INSTRUCTURE',
+              externalSource: 'BA_CW_HW',
               authorName: 'Ustadha Maryam Aziz',
             },
             {
@@ -409,10 +517,10 @@
               description: 'List 3 Tajweed rules observed in verses 1–5 and submit your written notes.',
               itemType: 'ASSIGNMENT',
               resourceUrl: '',
-              dueDateLabel: 'Due Friday',
+              dueDateLabel: 'Due Friday • BA CW/HW',
               lessonContent: 'Recite verses 1–5 aloud slowly, mark each Qalqalah and Madd letter, and summarize your practice below.',
               maxPoints: 100,
-              externalSource: 'CANVAS_INSTRUCTURE',
+              externalSource: 'BA_CW_HW',
               authorName: 'Ustadha Maryam Aziz',
             },
             {
@@ -425,7 +533,7 @@
               dueDateLabel: 'Reference',
               lessonContent: 'Throat letters: ء هـ ع ح غ خ • Tongue letters: ق ك ج ش ي ض ل ن ر ط د ت ص ز س ظ ذ ث • Lip letters: ف ب م و.',
               maxPoints: 0,
-              externalSource: '',
+              externalSource: 'BA_CW_HW',
               authorName: 'Ustadha Maryam Aziz',
             },
             {
@@ -438,7 +546,7 @@
               dueDateLabel: 'Audio Practice',
               lessonContent: 'Play each ayah slowly and pause to echo the exact Madd count (4–5 harakat on Madd Munfasil).',
               maxPoints: 0,
-              externalSource: '',
+              externalSource: 'BA_CW_HW',
               authorName: 'Ustadha Maryam Aziz',
             },
           ],
@@ -449,10 +557,10 @@
               description: 'Review key lessons from Dar al-Arqam and patience in early Islam.',
               itemType: 'LESSON',
               resourceUrl: '',
-              dueDateLabel: 'Week 4',
+              dueDateLabel: 'Week 4 • BA CW/HW',
               lessonContent: 'Focus on sincerity, truthfulness (Al-Sadiq Al-Amin), and community support during the early Makkan years.',
               maxPoints: 50,
-              externalSource: '',
+              externalSource: 'BA_CW_HW',
               authorName: 'Ustadha Maryam Aziz',
             },
           ],
@@ -463,10 +571,10 @@
               description: 'Sort 12 everyday Arabic nouns into Sun and Moon letters.',
               itemType: 'ASSIGNMENT',
               resourceUrl: '',
-              dueDateLabel: 'Due Monday',
+              dueDateLabel: 'Due Monday • BA CW/HW',
               lessonContent: '',
               maxPoints: 100,
-              externalSource: '',
+              externalSource: 'BA_CW_HW',
               authorName: 'Ustadha Maryam Aziz',
             },
           ],
@@ -574,8 +682,9 @@
             parentEmail: 'fatima.parent@bayaan.edu',
             studentIdentifier: 'zayd@bayaan.edu',
             classId: 'quran_tajweed',
-            classTitle: 'Quran & Tajweed',
+            classTitle: 'MS Quran & Tajweed',
             status: 'PENDING',
+            isDemoOnly: true,
           },
         ],
         attendance: {
@@ -596,6 +705,72 @@
             },
           ],
         },
+        bucksTransactions: [
+          {
+            id: 'tx_demo_1',
+            txType: 'AWARD',
+            amount: 35,
+            fromUid: DEMO_UIDS.TEACHER,
+            fromName: 'Ustadha Maryam Aziz',
+            fromEmail: 'maryam@bayaan.edu',
+            toUid: DEMO_UIDS.STUDENT,
+            toName: 'Amina Hassan',
+            toEmail: demoStudentEmail,
+            reason: 'Tajweed Makharij Excellence',
+            classId: 'quran_tajweed',
+            classTitle: 'MS Quran & Tajweed',
+            isDemoOnly: true,
+            createdAt: tAgo(180),
+          },
+          {
+            id: 'tx_demo_2',
+            txType: 'AWARD',
+            amount: 25,
+            fromUid: DEMO_UIDS.ADMIN,
+            fromName: 'Dr. Yusuf Rahman',
+            fromEmail: 'admin@bayaan.edu',
+            toUid: DEMO_UIDS.STUDENT,
+            toName: 'Amina Hassan',
+            toEmail: demoStudentEmail,
+            reason: 'On-Time BA CW/HW Streak',
+            classId: 'quran_tajweed',
+            classTitle: 'MS Quran & Tajweed',
+            isDemoOnly: true,
+            createdAt: tAgo(90),
+          },
+          {
+            id: 'tx_demo_3',
+            txType: 'AWARD',
+            amount: 45,
+            fromUid: DEMO_UIDS.TEACHER,
+            fromName: 'Ustadha Maryam Aziz',
+            fromEmail: 'maryam@bayaan.edu',
+            toUid: 'demo_zayd_uid',
+            toName: 'Zayd Al-Mansoor',
+            toEmail: 'zayd@bayaan.edu',
+            reason: 'Helping Classmates & Adab',
+            classId: 'quran_tajweed',
+            classTitle: 'MS Quran & Tajweed',
+            isDemoOnly: true,
+            createdAt: tAgo(70),
+          },
+          {
+            id: 'tx_demo_4',
+            txType: 'DONATE',
+            amount: 10,
+            fromUid: DEMO_UIDS.STUDENT,
+            fromName: 'Amina Hassan',
+            fromEmail: demoStudentEmail,
+            toUid: 'demo_zayd_uid',
+            toName: 'Zayd Al-Mansoor',
+            toEmail: 'zayd@bayaan.edu',
+            reason: 'Thank you for helping review Surah Al-Mulk!',
+            classId: 'quran_tajweed',
+            classTitle: 'MS Quran & Tajweed',
+            isDemoOnly: true,
+            createdAt: tAgo(25),
+          },
+        ],
       };
     };
 
@@ -624,8 +799,16 @@
         screenShareTitle: '',
         screenShareBody: '',
         lessonTimerEndMs: 0,
-        canvasCourseId: '',
-        canvasInstanceUrl: '',
+        division: 'ALL',
+        baCourseCode: '',
+        forceStudentCamerasOn: false,
+        forceCameraStudentUids: [],
+        mutedChatStudentUids: [],
+        kickedLiveUids: [],
+        reactionsLocked: false,
+        autoMuteOnJoin: false,
+        liveParticipants: [],
+        isDemoOnly: false,
         ...c,
       })),
       messages: parsed.messages || {},
@@ -637,6 +820,7 @@
       parentRequests: parsed.parentRequests || [],
       attendance: parsed.attendance || {},
       polls: parsed.polls || {},
+      bucksTransactions: parsed.bucksTransactions || [],
     });
 
     const loadStore = () => {
@@ -663,9 +847,10 @@
         try { return localStorage.getItem('bayaan_active_uid') || ''; } catch { return ''; }
       });
       const [selectedClassId, setSelectedClassId] = useState('quran_tajweed');
-      const [viewMode, setViewMode] = useState('CLASSROOM'); // 'CLASSROOM' | 'ALL_COURSES'
+      const [viewMode, setViewMode] = useState('CLASSROOM'); // 'CLASSROOM' | 'ALL_COURSES' | 'BUCKS_CENTER'
+      const [divisionFilter, setDivisionFilter] = useState('ALL'); // 'ALL' | 'ES' | 'MS' | 'HS'
       const [activeTab, setActiveTab] = useState(0); // 0: Chat, 1: Classwork, 2: Proctor, 3: Roster
-      const [classworkSubTab, setClassworkSubTab] = useState(0); // 0: Learning & Grades, 1: Resource Library, 2: Daily Progress
+      const [classworkSubTab, setClassworkSubTab] = useState(0); // 0: BA CW/HW & Grades, 1: Resource Library, 2: Daily Progress
       const [darkMode, setDarkMode] = useState(() => {
         try { return localStorage.getItem('bayaan_dark') === '1'; } catch { return false; }
       });
@@ -678,24 +863,23 @@
       const [authName, setAuthName] = useState('');
       const [authEmail, setAuthEmail] = useState('');
       const [authPassword, setAuthPassword] = useState('');
-      const [authInstitution, setAuthInstitution] = useState('Bayaan Masjid & Academy');
+      const [authInstitution, setAuthInstitution] = useState('Bayaan Academy');
       const [authDailyProgress, setAuthDailyProgress] = useState(true);
       const [authStudentIdentifier, setAuthStudentIdentifier] = useState('');
-      const [authClassCode, setAuthClassCode] = useState('quran_tajweed');
+      const [authClassCode, setAuthClassCode] = useState('');
       const [pendingUrlJoin, setPendingUrlJoin] = useState(extractJoinInputFromLocation);
-      const [canvasJoinInput, setCanvasJoinInput] = useState(extractJoinInputFromLocation);
+      const [baJoinInput, setBaJoinInput] = useState(extractJoinInputFromLocation);
 
       // Active overlays & non-destructive minimized Live Meeting state
       const [activeQuiz, setActiveQuiz] = useState(null);
       const [liveClassId, setLiveClassId] = useState('');
       const [liveMinimized, setLiveMinimized] = useState(false);
       const [showCreateClassModal, setShowCreateClassModal] = useState(false);
-      const [showJoinCanvasModal, setShowJoinCanvasModal] = useState(false);
+      const [showJoinBaModal, setShowJoinBaModal] = useState(false);
       const [showClassControlsModal, setShowClassControlsModal] = useState(false);
 
       const channelRef = useRef(null);
 
-      // Sync across browser tabs & persist to localStorage
       const updateStore = useCallback((updater) => {
         setStore((prev) => {
           const next = typeof updater === 'function' ? updater(prev) : updater;
@@ -760,11 +944,12 @@
         [currentUser]
       );
 
-      // Automatic role & email-synced visible classrooms!
+      // Visible classrooms: strictly ZERO demo courses/channels on regular accounts!
       const visibleClassrooms = useMemo(() => {
         if (!currentUser) return [];
         const emailLower = (currentUser.email || '').trim().toLowerCase();
         return store.classrooms.filter((c) => {
+          if (!isDemoSession && c.isDemoOnly) return false;
           if (currentUser.role === 'ADMIN') return true;
           if (currentUser.role === 'TEACHER') {
             return c.ownerId === currentUser.uid || (c.staffUids || []).includes(currentUser.uid);
@@ -786,11 +971,23 @@
           }
           return false;
         });
-      }, [store.classrooms, currentUser]);
+      }, [store.classrooms, currentUser, isDemoSession]);
+
+      const visibleBucksTxs = useMemo(
+        () => (store.bucksTransactions || []).filter((tx) => isDemoSession || !tx.isDemoOnly),
+        [store.bucksTransactions, isDemoSession]
+      );
+
+      const myBucksBalance = useMemo(
+        () => (currentUser ? computeBucksBalance(visibleBucksTxs, currentUser.uid, currentUser.email) : 0),
+        [visibleBucksTxs, currentUser]
+      );
 
       useEffect(() => {
         if (visibleClassrooms.length > 0 && !visibleClassrooms.some((c) => c.id === selectedClassId)) {
           setSelectedClassId(visibleClassrooms[0].id);
+        } else if (visibleClassrooms.length === 0 && selectedClassId) {
+          setSelectedClassId('');
         }
       }, [visibleClassrooms, selectedClassId]);
 
@@ -803,28 +1000,33 @@
         [visibleClassrooms, liveClassId]
       );
 
-      // Auto-sync Student UID onto classrooms where their email was pre-enrolled
+      // Auto-sync Student UID onto non-demo classrooms where their email was pre-enrolled
       useEffect(() => {
         if (!currentUser || currentUser.role !== 'STUDENT') return;
         const emailLower = (currentUser.email || '').trim().toLowerCase();
         if (!emailLower) return;
         const needsClaim = store.classrooms.some(
-          (c) => (c.enrolledEmails || []).includes(emailLower) && !(c.studentUids || []).includes(currentUser.uid)
+          (c) =>
+            (isDemoSession || !c.isDemoOnly) &&
+            (c.enrolledEmails || []).includes(emailLower) &&
+            !(c.studentUids || []).includes(currentUser.uid)
         );
         if (needsClaim) {
           updateStore((prev) => ({
             ...prev,
             classrooms: prev.classrooms.map((c) =>
-              (c.enrolledEmails || []).includes(emailLower) && !(c.studentUids || []).includes(currentUser.uid)
+              (isDemoSession || !c.isDemoOnly) &&
+              (c.enrolledEmails || []).includes(emailLower) &&
+              !(c.studentUids || []).includes(currentUser.uid)
                 ? { ...c, studentUids: [...(c.studentUids || []), currentUser.uid] }
                 : c
             ),
           }));
         }
-      }, [currentUser, store.classrooms, updateStore]);
+      }, [currentUser, store.classrooms, updateStore, isDemoSession]);
 
       // -----------------------------------------------------------------------
-      // AUTH & CANVAS JOIN ACTIONS
+      // AUTH & BA CW/HW JOIN ACTIONS
       // -----------------------------------------------------------------------
       const handleDemoLogin = (role) => {
         setCurrentUserUid(DEMO_UIDS[role]);
@@ -832,6 +1034,7 @@
         setLiveClassId('');
         setLiveMinimized(false);
         setViewMode('CLASSROOM');
+        setDivisionFilter('ALL');
         notify(`Signed in as Demo ${role.charAt(0) + role.slice(1).toLowerCase()}`);
       };
 
@@ -846,7 +1049,8 @@
         if (existing) {
           setCurrentUserUid(existing.uid);
           setViewMode('CLASSROOM');
-          notify(`Welcome back, ${existing.name}! Email-synced classes loaded.`);
+          setDivisionFilter('ALL');
+          notify(`Welcome back, ${existing.name}! Clean account workspace loaded.`);
           return;
         }
         const nameClean = authName.trim() || emailClean.split('@')[0];
@@ -863,9 +1067,14 @@
         updateStore((prev) => {
           let nextRequests = prev.parentRequests;
           if (signupRole === 'PARENT' && authStudentIdentifier.trim()) {
+            const realClasses = prev.classrooms.filter((c) => !c.isDemoOnly && c.channelType === 'CLASS');
+            const parsedCode = parseBaJoinInput(authClassCode);
             const targetClass =
-              prev.classrooms.find((c) => c.id === authClassCode.trim()) ||
-              prev.classrooms.find((c) => c.channelType === 'CLASS');
+              realClasses.find(
+                (c) =>
+                  (parsedCode.classIdOrCode && c.id.toLowerCase() === parsedCode.classIdOrCode.toLowerCase()) ||
+                  (parsedCode.baCourseCode && (c.baCourseCode || '').toUpperCase() === parsedCode.baCourseCode)
+              ) || realClasses[0];
             if (targetClass) {
               nextRequests = [
                 {
@@ -877,15 +1086,19 @@
                   classId: targetClass.id,
                   classTitle: targetClass.title,
                   status: 'PENDING',
+                  isDemoOnly: false,
                 },
                 ...prev.parentRequests,
               ];
             }
           }
+          // Regular accounts NEVER get added to demo channels
           let nextClassrooms = prev.classrooms;
           if (signupRole === 'TEACHER') {
             nextClassrooms = prev.classrooms.map((c) =>
-              c.channelType !== 'CLASS' ? { ...c, staffUids: [...c.staffUids, newUid] } : c
+              !c.isDemoOnly && c.channelType !== 'CLASS'
+                ? { ...c, staffUids: [...(c.staffUids || []), newUid] }
+                : c
             );
           }
           return {
@@ -897,30 +1110,37 @@
         });
         setCurrentUserUid(newUid);
         setViewMode('CLASSROOM');
+        setDivisionFilter('ALL');
         if (signupRole === 'STUDENT') {
-          notify(`Signed in! Synced courses for ${emailClean}.`);
+          notify(`Signed in as ${emailClean}! Zero demo courses — enrolled classes load automatically.`);
         } else if (signupRole === 'PARENT') {
-          notify(`Account created & Parent link request sent for approval!`);
+          notify('Parent account created! Enter a Class Code or await Teacher approval.');
         } else {
-          notify(`Welcome, ${nameClean} (${signupRole})!`);
+          notify(`Welcome, ${nameClean}! Create ES/MS/HS courses from the sidebar.`);
         }
       };
 
-      const joinClassroomFromCanvasOrInvite = useCallback((rawInput, explicitUser = null) => {
+      const joinClassroomByBaCode = useCallback((rawInput, explicitUser = null) => {
         const user = explicitUser || currentUser;
         if (!user) return false;
-        const parsed = parseCanvasOrJoinInput(rawInput);
-        if (!parsed.classIdOrCode && !parsed.canvasCourseId) {
-          notify('Paste a Canvas Course URL, Course ID (e.g., 10425), or Class Code.');
+        const userIsDemo = Object.values(DEMO_UIDS).includes(user.uid);
+        const parsed = parseBaJoinInput(rawInput);
+        if (!parsed.classIdOrCode && !parsed.baCourseCode) {
+          notify('Enter a BA CW/HW Code (e.g., BA-MS-101), Class Code, or Live BA join link.');
           return false;
         }
         const matched = store.classrooms.find((c) => {
-          if (parsed.canvasCourseId && String(c.canvasCourseId || '') === String(parsed.canvasCourseId)) return true;
+          if (!userIsDemo && c.isDemoOnly) return false;
+          if (parsed.baCourseCode && (c.baCourseCode || '').toUpperCase() === parsed.baCourseCode) return true;
           if (parsed.classIdOrCode && c.id.toLowerCase() === parsed.classIdOrCode.toLowerCase()) return true;
           return false;
         });
         if (!matched) {
-          notify('No class matched that Canvas Course ID or invite code.');
+          notify('No active class matched that BA CW/HW Code or invite link.');
+          return false;
+        }
+        if (matched.classLocked && !isStaffRole(user.role)) {
+          notify('This classroom is currently locked by the instructor.');
           return false;
         }
         const emailLower = (user.email || '').toLowerCase();
@@ -949,10 +1169,9 @@
         return true;
       }, [currentUser, store.classrooms, updateStore, notify]);
 
-      // Automatically process ?join= / ?courseId= / #/?courseId= links when signed in
       useEffect(() => {
         if (!currentUser || !pendingUrlJoin) return;
-        const joined = joinClassroomFromCanvasOrInvite(pendingUrlJoin, currentUser);
+        const joined = joinClassroomByBaCode(pendingUrlJoin, currentUser);
         setPendingUrlJoin('');
         if (joined) {
           try {
@@ -961,13 +1180,13 @@
             }
           } catch {}
         }
-      }, [currentUser, pendingUrlJoin, joinClassroomFromCanvasOrInvite]);
+      }, [currentUser, pendingUrlJoin, joinClassroomByBaCode]);
 
-      const handleLandingCanvasJoinWithEmail = (rawInput, fullName, emailRaw) => {
+      const handleLandingBaJoinWithEmail = (rawInput, fullName, emailRaw) => {
         const input = (rawInput || '').trim();
         const emailClean = (emailRaw || '').trim().toLowerCase();
         if (!input) {
-          notify('Paste a Canvas Course URL, Course ID, or Bayaan join link.');
+          notify('Enter a BA CW/HW Code, Class Code, or Live BA join URL.');
           return;
         }
         if (!emailClean || !emailClean.includes('@')) {
@@ -991,11 +1210,11 @@
         }
         setCurrentUserUid(targetUser.uid);
         setPendingUrlJoin('');
-        joinClassroomFromCanvasOrInvite(input, targetUser);
+        joinClassroomByBaCode(input, targetUser);
       };
 
       // -----------------------------------------------------------------------
-      // CLASSROOM MUTATIONS
+      // CLASSROOM, COURSE PACKS & BAYAAN BUCKS MUTATIONS
       // -----------------------------------------------------------------------
       const updateClassroom = (classId, patchFn) => {
         updateStore((prev) => ({
@@ -1010,6 +1229,10 @@
         const staff = isStaffRole(currentUser.role);
         if (target.classLocked && !staff) {
           notify('Class is locked by the teacher.');
+          return;
+        }
+        if ((target.kickedLiveUids || []).includes(currentUser.uid) && !staff) {
+          notify('You were removed from this live session by the instructor.');
           return;
         }
         if (staff && !target.liveSessionActive) {
@@ -1034,17 +1257,20 @@
 
         const createdClasses = [];
         const newMessages = {};
+        const newClasswork = {};
 
         validCourses.forEach((entry, idx) => {
+          const divCode = entry.division || 'ALL';
           const slug = entry.title.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'course';
           const newId = `${slug}_${Math.random().toString(36).slice(2, 5)}${idx}`;
+          const baCode = (entry.baCourseCode || '').trim().toUpperCase() || generateBaCourseCode(divCode, entry.title);
           const newClass = {
             id: newId,
             title: entry.title.trim(),
             description: (entry.description || '').trim(),
             channelType: entry.channelType || 'CLASS',
             ownerId: currentUser.uid,
-            staffUids: Array.from(new Set([currentUser.uid, DEMO_UIDS.ADMIN])),
+            staffUids: [currentUser.uid],
             studentUids: [],
             enrolledEmails: invitedEmails,
             approvedParentUids: [],
@@ -1066,8 +1292,16 @@
             screenShareTitle: '',
             screenShareBody: '',
             lessonTimerEndMs: 0,
-            canvasCourseId: (entry.canvasCourseId || '').trim(),
-            canvasInstanceUrl: '',
+            division: divCode,
+            baCourseCode: baCode,
+            forceStudentCamerasOn: false,
+            forceCameraStudentUids: [],
+            mutedChatStudentUids: [],
+            kickedLiveUids: [],
+            reactionsLocked: false,
+            autoMuteOnJoin: false,
+            liveParticipants: [],
+            isDemoOnly: isDemoSession,
           };
           createdClasses.push(newClass);
           newMessages[newId] = [
@@ -1076,22 +1310,161 @@
               senderId: currentUser.uid,
               senderName: currentUser.name,
               senderRole: currentUser.role,
-              text: `Welcome to ${entry.title.trim()}!${invitedEmails.length > 0 ? ` (${invitedEmails.length} student email(s) invited)` : ''}`,
+              text: `Welcome to ${entry.title.trim()} (${baCode})!${invitedEmails.length > 0 ? ` • ${invitedEmails.length} student(s) invited` : ''}`,
               pinned: false,
               createdAt: Date.now(),
             },
           ];
+          if ((entry.channelType || 'CLASS') === 'CLASS') {
+            newClasswork[newId] = buildCwHwPackForDivision(divCode, entry.title.trim(), currentUser.name);
+          }
         });
 
         updateStore((prev) => ({
           ...prev,
           classrooms: [...prev.classrooms, ...createdClasses],
           messages: { ...prev.messages, ...newMessages },
+          classwork: { ...prev.classwork, ...newClasswork },
         }));
         setSelectedClassId(createdClasses[0].id);
         setViewMode('CLASSROOM');
         setShowCreateClassModal(false);
-        notify(`Created ${createdClasses.length} course(s)${invitedEmails.length ? ` & invited ${invitedEmails.length} student(s)` : ''}.`);
+        notify(`Created ${createdClasses.length} course(s) with BA CW/HW starter work!`);
+      };
+
+      const handleImportStarterDivisionCourses = (division) => {
+        const templates = STARTER_DIVISION_COURSES.filter((t) => division === 'ALL' || t.division === division);
+        handleCreateMultipleCourses(
+          templates.map((t) => ({
+            title: t.title,
+            description: t.description,
+            channelType: 'CLASS',
+            division: t.division,
+            baCourseCode: t.baCourseCode,
+          })),
+          '',
+          true
+        );
+      };
+
+      const recordBucksTx = (txPartial) => {
+        if (!currentUser) return false;
+        const tx = {
+          id: uidGen('tx'),
+          createdAt: Date.now(),
+          isDemoOnly: isDemoSession,
+          ...txPartial,
+        };
+        updateStore((prev) => ({
+          ...prev,
+          bucksTransactions: [tx, ...(prev.bucksTransactions || [])],
+        }));
+        return true;
+      };
+
+      const handleAwardBayaanBucks = (classroom, toUid, toName, toEmail, amount, reason) => {
+        if (!currentUser || !isStaffRole(currentUser.role)) return;
+        const amt = Math.max(1, Math.min(1000, Number(amount) || 0));
+        if (!amt) return;
+        recordBucksTx({
+          txType: 'AWARD',
+          amount: amt,
+          fromUid: currentUser.uid,
+          fromName: currentUser.name,
+          fromEmail: currentUser.email,
+          toUid: toUid || `email_${(toEmail || '').toLowerCase()}`,
+          toName: toName || (toEmail ? toEmail.split('@')[0] : 'Student'),
+          toEmail: (toEmail || '').toLowerCase(),
+          reason: (reason || '').trim() || 'Class Excellence',
+          classId: classroom?.id || '',
+          classTitle: classroom?.title || 'Bayaan Academy',
+        });
+        notify(`Awarded +${amt} Bayaan Bucks to ${toName || toEmail}!`);
+      };
+
+      const handleAwardWholeClassBucks = (classroom, amount, reason) => {
+        if (!classroom || !isStaffRole(currentUser?.role)) return;
+        const emails = classroom.enrolledEmails || [];
+        if (emails.length === 0) {
+          notify('Enroll at least one student first.');
+          return;
+        }
+        const amt = Math.max(1, Math.min(500, Number(amount) || 0));
+        const txs = emails.map((em) => {
+          const matchedUser = store.users.find((u) => (u.email || '').toLowerCase() === em.toLowerCase());
+          return {
+            id: uidGen('tx'),
+            txType: 'AWARD',
+            amount: amt,
+            fromUid: currentUser.uid,
+            fromName: currentUser.name,
+            fromEmail: currentUser.email,
+            toUid: matchedUser?.uid || `email_${em.toLowerCase()}`,
+            toName: matchedUser?.name || em.split('@')[0],
+            toEmail: em.toLowerCase(),
+            reason: (reason || '').trim() || `Whole-class reward • ${classroom.title}`,
+            classId: classroom.id,
+            classTitle: classroom.title,
+            isDemoOnly: isDemoSession,
+            createdAt: Date.now(),
+          };
+        });
+        updateStore((prev) => ({
+          ...prev,
+          bucksTransactions: [...txs, ...(prev.bucksTransactions || [])],
+        }));
+        notify(`Awarded +${amt} Bayaan Bucks to ${emails.length} student(s)!`);
+      };
+
+      const handleDonateBayaanBucks = (classroom, toUid, toName, toEmail, amount, reason) => {
+        if (!currentUser) return false;
+        const amt = Math.max(1, Math.min(500, Number(amount) || 0));
+        if (amt > myBucksBalance) {
+          notify(`Insufficient Bayaan Bucks (Balance: ${myBucksBalance} BB).`);
+          return false;
+        }
+        const cleanEmail = (toEmail || '').trim().toLowerCase();
+        if (toUid === currentUser.uid || (cleanEmail && cleanEmail === (currentUser.email || '').toLowerCase())) {
+          notify('You cannot donate Bayaan Bucks to yourself.');
+          return false;
+        }
+        recordBucksTx({
+          txType: 'DONATE',
+          amount: amt,
+          fromUid: currentUser.uid,
+          fromName: currentUser.name,
+          fromEmail: currentUser.email,
+          toUid: toUid || `email_${cleanEmail}`,
+          toName: toName || (cleanEmail ? cleanEmail.split('@')[0] : 'Classmate'),
+          toEmail: cleanEmail,
+          reason: (reason || '').trim() || 'Peer Kindness Gift',
+          classId: classroom?.id || '',
+          classTitle: classroom?.title || 'Bayaan Academy',
+        });
+        notify(`Donated ${amt} Bayaan Bucks to ${toName || cleanEmail}!`);
+        return true;
+      };
+
+      const handleRedeemReward = (classroom, reward) => {
+        if (!currentUser) return;
+        if (myBucksBalance < reward.cost) {
+          notify(`Need ${reward.cost} Bayaan Bucks (You have ${myBucksBalance} BB).`);
+          return;
+        }
+        recordBucksTx({
+          txType: 'REDEEM',
+          amount: reward.cost,
+          fromUid: currentUser.uid,
+          fromName: currentUser.name,
+          fromEmail: currentUser.email,
+          toUid: 'BAYAAN_STORE',
+          toName: 'Bayaan Rewards Shop',
+          toEmail: 'rewards@bayaan.academy',
+          reason: `Redeemed: ${reward.title}`,
+          classId: classroom?.id || '',
+          classTitle: classroom?.title || 'Bayaan Academy',
+        });
+        notify(`Redeemed "${reward.title}" for ${reward.cost} Bayaan Bucks!`);
       };
 
       const handleResetDemo = () => {
@@ -1101,13 +1474,14 @@
         setActiveQuiz(null);
         setLiveClassId('');
         setLiveMinimized(false);
-        notify('Demo Academy data reset to defaults.');
+        notify('Demo Sandbox data reset to defaults.');
       };
 
       // -----------------------------------------------------------------------
       // RENDER LANDING OR WORKSPACE
       // -----------------------------------------------------------------------
       if (!currentUser) {
+        const realLandingClasses = store.classrooms.filter((c) => !c.isDemoOnly && c.channelType === 'CLASS');
         return (
           <LandingScreen
             darkMode={darkMode}
@@ -1132,10 +1506,10 @@
             authClassCode={authClassCode}
             setAuthClassCode={setAuthClassCode}
             onSubmitAuth={handleCustomSignupOrSignin}
-            canvasJoinInput={canvasJoinInput}
-            setCanvasJoinInput={setCanvasJoinInput}
-            onCanvasEmailJoin={handleLandingCanvasJoinWithEmail}
-            classrooms={store.classrooms}
+            baJoinInput={baJoinInput}
+            setBaJoinInput={setBaJoinInput}
+            onBaEmailJoin={handleLandingBaJoinWithEmail}
+            realClasses={realLandingClasses}
             toast={toast}
           />
         );
@@ -1178,6 +1552,7 @@
           <LiveClassroomRoom
             classroom={liveClassroom}
             user={currentUser}
+            users={store.users}
             messages={store.messages[liveClassroom.id] || []}
             polls={store.polls[liveClassroom.id] || []}
             liteMode={liteMode}
@@ -1194,8 +1569,15 @@
                 polls: { ...prev.polls, [liveClassroom.id]: nextPolls },
               }))
             }
+            onAwardBucks={(toUid, toName, toEmail, amt, reason) =>
+              handleAwardBayaanBucks(liveClassroom, toUid, toName, toEmail, amt, reason)
+            }
             onMinimize={() => setLiveMinimized(true)}
             onLeave={() => {
+              updateClassroom(liveClassroom.id, (c) => ({
+                ...c,
+                liveParticipants: (c.liveParticipants || []).filter((p) => p.uid !== currentUser.uid),
+              }));
               setLiveClassId('');
               setLiveMinimized(false);
             }}
@@ -1207,6 +1589,7 @@
                 screenShareActive: false,
                 screenSharePresenterUid: '',
                 screenSharePresenterName: '',
+                liveParticipants: [],
               }));
               setLiveClassId('');
               setLiveMinimized(false);
@@ -1218,12 +1601,12 @@
       }
 
       const isStaff = isStaffRole(currentUser.role);
-      const classItems = visibleClassrooms.filter((c) => c.channelType === 'CLASS');
+      const allClassItems = visibleClassrooms.filter((c) => c.channelType === 'CLASS');
+      const filteredClassItems = allClassItems.filter((c) => divisionFilter === 'ALL' || (c.division || 'ALL') === divisionFilter);
       const channelItems = visibleClassrooms.filter((c) => c.channelType !== 'CLASS');
 
       return (
         <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
-          {/* Toast Notification */}
           {toast && (
             <div className="fixed bottom-5 right-5 z-50 bg-emerald-900 text-white px-4 py-3 rounded-xl shadow-xl border border-emerald-700 text-sm font-medium flex items-center gap-2 max-w-sm">
               <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
@@ -1231,7 +1614,6 @@
             </div>
           )}
 
-          {/* Mobile Sidebar Backdrop */}
           {mobileSidebarOpen && (
             <div
               className="fixed inset-0 bg-slate-950/50 z-30 lg:hidden"
@@ -1239,21 +1621,21 @@
             />
           )}
 
-          {/* LEFT SIDEBAR: Classes & Channels */}
+          {/* LEFT SIDEBAR: Live BA class & Divisions */}
           <aside className={`fixed lg:static inset-y-0 left-0 z-40 w-72 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col transition-transform duration-200 ${mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
             <div className="p-4 border-b border-slate-200 dark:border-slate-800 bg-gradient-to-br from-emerald-700 to-emerald-900 text-white">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="w-9 h-9 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center font-extrabold text-lg shrink-0">ب</div>
                   <div className="min-w-0">
-                    <h1 className="font-bold text-base leading-tight">Bayaan Academy</h1>
-                    <p className="text-xs text-emerald-100 truncate">{currentUser.institutionName || 'Online School Portal'}</p>
+                    <h1 className="font-bold text-base leading-tight">Live BA class</h1>
+                    <p className="text-[11px] text-emerald-100 truncate">Bayaan Academy • {currentUser.institutionName || 'BA CW/HW'}</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                   <button
                     onClick={() => setLiteMode((v) => !v)}
-                    title={liteMode ? 'Chromebook Lite Mode ON (fast, low-CPU)' : 'Switch to Lite Mode for Chromebooks'}
+                    title={liteMode ? 'Chromebook Lite Mode ON' : 'Switch to Lite Mode'}
                     className={`px-2 py-1.5 rounded-lg text-[10px] font-bold ${liteMode ? 'bg-emerald-400 text-emerald-950' : 'bg-white/10 hover:bg-white/20 text-white'}`}
                   >
                     {liteMode ? '⚡ Lite' : '✨ Full'}
@@ -1278,8 +1660,7 @@
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-3 space-y-5">
-              {/* Quick Demo Switcher (Strictly shown ONLY in Demo Sandbox sessions) */}
+            <div className="flex-1 overflow-y-auto p-3 space-y-4">
               {isDemoSession && (
                 <div className="bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Demo Sandbox Switch</p>
@@ -1301,20 +1682,55 @@
                 </div>
               )}
 
-              {/* All Courses Overview Button */}
-              <button
-                onClick={() => { setViewMode('ALL_COURSES'); setMobileSidebarOpen(false); }}
-                className={`w-full px-3 py-2.5 rounded-xl flex items-center justify-between text-xs font-bold border transition ${
-                  viewMode === 'ALL_COURSES'
-                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                    : 'bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
-                }`}
-              >
-                <span>🏫 All Courses & Live Join</span>
-                <span className={`px-2 py-0.5 rounded-full text-[10px] ${viewMode === 'ALL_COURSES' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'}`}>
-                  {classItems.length}
-                </span>
-              </button>
+              {/* Primary Workspace Mode Buttons */}
+              <div className="space-y-1.5">
+                <button
+                  onClick={() => { setViewMode('ALL_COURSES'); setMobileSidebarOpen(false); }}
+                  className={`w-full px-3 py-2.5 rounded-xl flex items-center justify-between text-xs font-bold border transition ${
+                    viewMode === 'ALL_COURSES'
+                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                      : 'bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                  }`}
+                >
+                  <span>🏫 All Courses &amp; ES/MS/HS</span>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] ${viewMode === 'ALL_COURSES' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'}`}>
+                    {allClassItems.length}
+                  </span>
+                </button>
+                <button
+                  onClick={() => { setViewMode('BUCKS_CENTER'); setMobileSidebarOpen(false); }}
+                  className={`w-full px-3 py-2.5 rounded-xl flex items-center justify-between text-xs font-bold border transition ${
+                    viewMode === 'BUCKS_CENTER'
+                      ? 'bg-amber-500 text-amber-950 border-amber-500 shadow-sm'
+                      : 'bg-amber-50/70 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 border-amber-200 dark:border-amber-800 hover:border-amber-400'
+                  }`}
+                >
+                  <span>🪙 Bayaan Bucks Center</span>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${viewMode === 'BUCKS_CENTER' ? 'bg-white text-amber-900' : 'bg-amber-200 text-amber-950'}`}>
+                    {myBucksBalance} BB
+                  </span>
+                </button>
+              </div>
+
+              {/* ES / MS / HS Division Filter */}
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1 mb-1.5">School Division</p>
+                <div className="grid grid-cols-4 gap-1">
+                  {DIVISIONS.map((d) => (
+                    <button
+                      key={d.code}
+                      onClick={() => setDivisionFilter(d.code)}
+                      className={`py-1.5 rounded-lg text-[11px] font-bold border transition ${
+                        divisionFilter === d.code
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {d.short}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               {/* Classes List */}
               <div>
@@ -1330,7 +1746,7 @@
                   )}
                 </div>
                 <div className="space-y-1">
-                  {classItems.map((c) => {
+                  {filteredClassItems.map((c) => {
                     const isSelected = viewMode === 'CLASSROOM' && selectedClassId === c.id;
                     return (
                       <div
@@ -1347,11 +1763,15 @@
                         >
                           <div className="flex items-center gap-1.5">
                             <span className="truncate text-sm">{c.title}</span>
-                            {c.canvasCourseId && (
-                              <span title={`Canvas #${c.canvasCourseId}`} className="text-[10px] px-1.5 rounded bg-sky-100 text-sky-800 font-semibold shrink-0">LMS</span>
+                            {c.division && c.division !== 'ALL' && (
+                              <span className={`text-[9px] px-1.5 py-0.2 rounded-full border font-extrabold shrink-0 ${divisionBadgeClasses(c.division)}`}>
+                                {c.division}
+                              </span>
                             )}
                           </div>
-                          <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500">
+                          <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500 flex-wrap">
+                            {c.baCourseCode && <span className="mono text-[10px] text-emerald-700 dark:text-emerald-400">{c.baCourseCode}</span>}
+                            {c.forceStudentCamerasOn && <span className="text-rose-600 font-bold">• Cam Req</span>}
                             {c.proctorModeActive && <span className="text-emerald-600 font-medium">• Proctor</span>}
                             {c.liveSessionActive && <span className="text-rose-600 font-bold">• LIVE</span>}
                             {c.classLocked && <span className="text-amber-600 font-medium">• Locked</span>}
@@ -1371,40 +1791,46 @@
                       </div>
                     );
                   })}
-                  {classItems.length === 0 && (
-                    <p className="text-xs text-slate-500 px-3 py-2">No classes matched to {currentUser.email} yet.</p>
+                  {filteredClassItems.length === 0 && (
+                    <p className="text-xs text-slate-500 px-3 py-2">
+                      {allClassItems.length === 0
+                        ? (isStaff ? 'Clean workspace. Create ES/MS/HS courses above.' : `No classes enrolled for ${currentUser.email} yet.`)
+                        : `No ${divisionFilter} courses yet.`}
+                    </p>
                   )}
                 </div>
               </div>
 
               {/* School Channels */}
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-2 mb-1.5">School Channels</p>
-                <div className="space-y-1">
-                  {channelItems.map((c) => (
-                    <button
-                      key={c.id}
-                      onClick={() => { setSelectedClassId(c.id); setViewMode('CLASSROOM'); setMobileSidebarOpen(false); }}
-                      className={`w-full text-left px-3 py-2 rounded-xl flex items-center gap-2 text-sm transition ${
-                        viewMode === 'CLASSROOM' && selectedClassId === c.id
-                          ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 font-semibold'
-                          : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
-                      }`}
-                    >
-                      <span>{c.channelType === 'ANNOUNCEMENTS' ? '📢' : '💬'}</span>
-                      <span className="truncate">{c.title}</span>
-                    </button>
-                  ))}
+              {channelItems.length > 0 && (
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-2 mb-1.5">School Channels</p>
+                  <div className="space-y-1">
+                    {channelItems.map((c) => (
+                      <button
+                        key={c.id}
+                        onClick={() => { setSelectedClassId(c.id); setViewMode('CLASSROOM'); setMobileSidebarOpen(false); }}
+                        className={`w-full text-left px-3 py-2 rounded-xl flex items-center gap-2 text-sm transition ${
+                          viewMode === 'CLASSROOM' && selectedClassId === c.id
+                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 font-semibold'
+                            : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        <span>{c.channelType === 'ANNOUNCEMENTS' ? '📢' : '💬'}</span>
+                        <span className="truncate">{c.title}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
             <div className="p-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
               <button
-                onClick={() => setShowJoinCanvasModal(true)}
+                onClick={() => setShowJoinBaModal(true)}
                 className="w-full py-2 px-3 rounded-xl border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-xs font-semibold flex items-center justify-center gap-1.5"
               >
-                🔗 Join via Canvas / Code
+                🔗 Join via BA CW/HW Code
               </button>
               <div className="flex gap-2">
                 {isDemoSession && (
@@ -1427,7 +1853,6 @@
 
           {/* MAIN WORKSPACE */}
           <main className="flex-1 flex flex-col min-w-0">
-            {/* Minimized Active Live Meeting Sticky Banner (User stays in meeting!) */}
             {liveClassId && liveClassroom && liveMinimized && (
               <div className="bg-emerald-800 text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
                 <div className="flex items-center gap-2 text-xs font-bold">
@@ -1464,19 +1889,36 @@
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h2 className="font-bold text-lg truncate">
-                      {viewMode === 'ALL_COURSES' ? 'All Courses Overview' : activeClassroom ? activeClassroom.title : 'Bayaan Academy'}
+                      {viewMode === 'BUCKS_CENTER'
+                        ? 'Bayaan Bucks Center'
+                        : viewMode === 'ALL_COURSES'
+                        ? 'ES / MS / HS Courses'
+                        : activeClassroom
+                        ? activeClassroom.title
+                        : 'Live BA class'}
                     </h2>
                     <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${roleBadgeClasses(currentUser.role)}`}>
                       {currentUser.role}
                     </span>
+                    <button
+                      onClick={() => setViewMode('BUCKS_CENTER')}
+                      className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200"
+                    >
+                      🪙 {myBucksBalance} BB
+                    </button>
+                    {viewMode === 'CLASSROOM' && activeClassroom?.division && activeClassroom.division !== 'ALL' && (
+                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${divisionBadgeClasses(activeClassroom.division)}`}>
+                        {activeClassroom.division}
+                      </span>
+                    )}
+                    {viewMode === 'CLASSROOM' && activeClassroom?.forceStudentCamerasOn && (
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-300">
+                        📹 Cam Required
+                      </span>
+                    )}
                     {viewMode === 'CLASSROOM' && activeClassroom?.proctorModeActive && (
                       <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
                         🛡️ Proctor ON
-                      </span>
-                    )}
-                    {viewMode === 'CLASSROOM' && activeClassroom?.screenShareProctorRequired && (
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-800 border border-sky-300">
-                        🖥️ Screen-Share Proctor
                       </span>
                     )}
                   </div>
@@ -1520,27 +1962,48 @@
               )}
             </header>
 
-            {viewMode === 'ALL_COURSES' ? (
+            {viewMode === 'BUCKS_CENTER' ? (
+              <BayaanBucksCenterScreen
+                user={currentUser}
+                users={store.users}
+                classrooms={allClassItems}
+                activeClassroom={activeClassroom || allClassItems[0] || null}
+                transactions={visibleBucksTxs}
+                myBalance={myBucksBalance}
+                onAwardSingle={handleAwardBayaanBucks}
+                onAwardWholeClass={handleAwardWholeClassBucks}
+                onDonate={handleDonateBayaanBucks}
+                onRedeem={handleRedeemReward}
+              />
+            ) : viewMode === 'ALL_COURSES' ? (
               <div className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-lg font-bold">Your Bayaan Academy Courses</h3>
+                    <h3 className="text-lg font-bold">Bayaan Academy Courses (ES / MS / HS)</h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Open any course workspace or jump straight into its dedicated Live Classroom session.
+                      Open any course workspace, manage BA CW/HW, or jump straight into its Live BA class.
                     </p>
                   </div>
                   {isStaff && (
-                    <button
-                      onClick={() => setShowCreateClassModal(true)}
-                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm"
-                    >
-                      + Create Courses & Invite
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        onClick={() => handleImportStarterDivisionCourses(divisionFilter)}
+                        className="px-3.5 py-2 rounded-xl border border-emerald-300 text-emerald-700 dark:text-emerald-300 text-xs font-bold hover:bg-emerald-50"
+                      >
+                        ✨ Add {divisionFilter === 'ALL' ? 'ES/MS/HS' : divisionFilter} Starter Pack
+                      </button>
+                      <button
+                        onClick={() => setShowCreateClassModal(true)}
+                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm"
+                      >
+                        + Create Courses
+                      </button>
+                    </div>
                   )}
                 </div>
 
                 <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {classItems.map((c) => (
+                  {filteredClassItems.map((c) => (
                     <div key={c.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm flex flex-col justify-between gap-4">
                       <div>
                         <div className="flex items-start justify-between gap-2">
@@ -1551,14 +2014,17 @@
                         </div>
                         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">{c.description || 'Online course workspace & live classroom'}</p>
                         <div className="flex flex-wrap gap-1.5 mt-3">
+                          {c.division && c.division !== 'ALL' && (
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${divisionBadgeClasses(c.division)}`}>{c.division}</span>
+                          )}
+                          {c.baCourseCode && (
+                            <span className="mono px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">{c.baCourseCode}</span>
+                          )}
                           <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold">
                             👥 {(c.enrolledEmails || []).length} enrolled
                           </span>
-                          {c.proctorModeActive && (
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">🛡️ Proctor</span>
-                          )}
-                          {c.canvasCourseId && (
-                            <span className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-bold">Canvas #{c.canvasCourseId}</span>
+                          {c.forceStudentCamerasOn && (
+                            <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">📹 Cam Req</span>
                           )}
                         </div>
                       </div>
@@ -1580,20 +2046,29 @@
                       </div>
                     </div>
                   ))}
-                  {classItems.length === 0 && (
-                    <div className="sm:col-span-2 lg:col-span-3 p-8 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
-                      <p className="text-sm text-slate-500">No courses enrolled for {currentUser.email} yet.</p>
+                  {filteredClassItems.length === 0 && (
+                    <div className="sm:col-span-2 lg:col-span-3 p-8 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+                      <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+                        {isStaff ? 'No courses yet on this account.' : `No classes enrolled for ${currentUser.email} yet.`}
+                      </p>
+                      {isStaff && (
+                        <button
+                          onClick={() => setShowCreateClassModal(true)}
+                          className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                        >
+                          + Create ES / MS / HS Courses
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
               </div>
             ) : activeClassroom ? (
               <div className="flex-1 flex flex-col max-w-6xl w-full mx-auto px-3 sm:px-6 py-4">
-                {/* 4 Workspace Tabs */}
                 <div className="grid grid-cols-4 gap-1.5 bg-slate-200/70 dark:bg-slate-800 p-1 rounded-2xl mb-4">
                   {[
                     { idx: 0, label: 'Live Chat', icon: '💬' },
-                    { idx: 1, label: 'Classwork', icon: '📚' },
+                    { idx: 1, label: 'BA CW/HW', icon: '📚' },
                     { idx: 2, label: 'Proctor', icon: '🛡️' },
                     { idx: 3, label: 'Roster', icon: '👥' },
                   ].map((t) => (
@@ -1728,8 +2203,9 @@
                   <RosterEnrollmentTab
                     classroom={activeClassroom}
                     user={currentUser}
+                    users={store.users}
                     attendance={store.attendance[activeClassroom.id] || []}
-                    parentRequests={store.parentRequests}
+                    parentRequests={store.parentRequests.filter((r) => isDemoSession || !r.isDemoOnly)}
                     onUpdateClassroom={(fn) => updateClassroom(activeClassroom.id, fn)}
                     onUpdateAttendance={(nextAtt) =>
                       updateStore((prev) => ({
@@ -1750,49 +2226,71 @@
                           : prev.classrooms,
                       }))
                     }
+                    onAwardBucks={(toUid, toName, toEmail, amt, reason) =>
+                      handleAwardBayaanBucks(activeClassroom, toUid, toName, toEmail, amt, reason)
+                    }
                     notify={notify}
                   />
                 )}
               </div>
             ) : (
               <div className="flex-1 flex items-center justify-center p-8 text-center">
-                <div className="max-w-md bg-white dark:bg-slate-900 p-8 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-                  <div className="text-4xl mb-3">🏫</div>
-                  <h3 className="text-lg font-bold mb-2">Waiting for Class Enrollment</h3>
-                  <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">
-                    Classes enrolled for <strong>{currentUser.email}</strong> appear automatically. Or paste a Canvas Instructure course link to join right away.
+                <div className="max-w-md bg-white dark:bg-slate-900 p-8 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+                  <div className="text-4xl">🏫</div>
+                  <h3 className="text-lg font-bold">
+                    {isStaff ? 'Clean Live BA class Workspace' : 'Waiting for Class Enrollment'}
+                  </h3>
+                  <p className="text-sm text-slate-600 dark:text-slate-400">
+                    {isStaff
+                      ? 'Your regular account starts with zero demo courses. Create your own ES, MS, or HS courses or import a starter pack.'
+                      : `No demo courses shown. Classes enrolled for ${currentUser.email} appear automatically, or enter your BA CW/HW Course Code.`}
                   </p>
-                  <button
-                    onClick={() => setShowJoinCanvasModal(true)}
-                    className="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold"
-                  >
-                    Join via Canvas / Code
-                  </button>
+                  {isStaff ? (
+                    <div className="flex flex-wrap gap-2 justify-center">
+                      <button
+                        onClick={() => setShowCreateClassModal(true)}
+                        className="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold"
+                      >
+                        + Create ES / MS / HS Courses
+                      </button>
+                      <button
+                        onClick={() => handleImportStarterDivisionCourses('ALL')}
+                        className="px-4 py-2.5 rounded-xl border border-emerald-300 text-emerald-700 dark:text-emerald-300 text-sm font-bold"
+                      >
+                        ✨ Import ES/MS/HS Pack
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => setShowJoinBaModal(true)}
+                      className="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold"
+                    >
+                      Join via BA CW/HW Code
+                    </button>
+                  )}
                 </div>
               </div>
             )}
           </main>
 
-          {/* Create Multiple Courses Modal (Admin / Teacher) */}
           {showCreateClassModal && (
             <CreateMultipleCoursesModal
               onClose={() => setShowCreateClassModal(false)}
               onCreateCourses={handleCreateMultipleCourses}
+              onImportDivisionPack={handleImportStarterDivisionCourses}
             />
           )}
 
-          {/* Join Canvas / Code Modal */}
-          {showJoinCanvasModal && (
-            <JoinCanvasModal
-              onClose={() => setShowJoinCanvasModal(false)}
+          {showJoinBaModal && (
+            <JoinBaCodeModal
+              onClose={() => setShowJoinBaModal(false)}
               onJoin={(val) => {
-                joinClassroomFromCanvasOrInvite(val);
-                setShowJoinCanvasModal(false);
+                joinClassroomByBaCode(val);
+                setShowJoinBaModal(false);
               }}
             />
           )}
 
-          {/* Class Controls Modal */}
           {showClassControlsModal && activeClassroom && (
             <ClassControlsModal
               classroom={activeClassroom}
@@ -1819,12 +2317,12 @@
       authStudentIdentifier, setAuthStudentIdentifier,
       authClassCode, setAuthClassCode,
       onSubmitAuth,
-      canvasJoinInput, setCanvasJoinInput,
-      onCanvasEmailJoin,
-      classrooms, toast,
+      baJoinInput, setBaJoinInput,
+      onBaEmailJoin,
+      realClasses, toast,
     }) {
-      const [canvasName, setCanvasName] = useState('');
-      const [canvasEmail, setCanvasEmail] = useState('');
+      const [joinName, setJoinName] = useState('');
+      const [joinEmail, setJoinEmail] = useState('');
       return (
         <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 py-8 px-4">
           {toast && (
@@ -1839,13 +2337,13 @@
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-bold mb-3">
-                    <span>🌿 Bayaan Academy</span>
+                    <span>🌿 Live BA class • Bayaan Academy</span>
                     <span>•</span>
-                    <span>Chromebook & Web Ready</span>
+                    <span>Chromebook &amp; Web Ready</span>
                   </div>
-                  <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight">Online School Classroom & Proctored Portal</h1>
+                  <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight">Live BA class &amp; BA CW/HW Portal</h1>
                   <p className="mt-2 text-emerald-100 text-sm sm:text-base max-w-2xl">
-                    Live classrooms with in-meeting chat, multi-course creation, instant student email sync, Resource Library, Canvas Instructure join links, and screen-share proctoring.
+                    Live classrooms with during-session chat, ES/MS/HS courses, BA CW/HW, Bayaan Bucks Center, camera supervision, and screen-share proctoring.
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -1871,7 +2369,7 @@
             <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
               <h2 className="text-lg font-bold mb-1">1-Click Demo Sandbox</h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-                Optional preview sandbox. Signing in with your real email below keeps the workspace clean with zero demo switchers.
+                Optional preview sandbox with sample ES/MS/HS courses &amp; Bayaan Bucks. Regular accounts signed in below start completely clean with zero demo courses.
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {[
@@ -1898,7 +2396,7 @@
               <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
                 <h2 className="text-lg font-bold mb-1">Sign Up or School Email Sign-In</h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-                  Enter your name and school email to load your enrolled courses automatically or create an Admin, Teacher, or Parent account.
+                  Enter your name and school email to load your enrolled courses automatically (with zero demo clutter) or create an Admin, Teacher, or Parent account.
                 </p>
 
                 <div className="grid grid-cols-4 gap-1.5 mb-4">
@@ -1982,24 +2480,35 @@
                           type="text"
                           value={authStudentIdentifier}
                           onChange={(e) => setAuthStudentIdentifier(e.target.value)}
-                          placeholder="amina@bayaan.edu"
+                          placeholder="student@bayaan.edu"
                           className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-semibold mb-1">Class to Link</label>
-                        <select
-                          value={authClassCode}
-                          onChange={(e) => setAuthClassCode(e.target.value)}
-                          className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
-                        >
-                          {classrooms.filter((c) => c.channelType === 'CLASS').map((c) => (
-                            <option key={c.id} value={c.id}>{c.title}</option>
-                          ))}
-                        </select>
+                        <label className="block text-xs font-semibold mb-1">BA CW/HW Course Code or Class</label>
+                        {realClasses && realClasses.length > 0 ? (
+                          <select
+                            value={authClassCode}
+                            onChange={(e) => setAuthClassCode(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+                          >
+                            <option value="">Select class...</option>
+                            {realClasses.map((c) => (
+                              <option key={c.id} value={c.id}>{c.title} {c.baCourseCode ? `(${c.baCourseCode})` : ''}</option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            type="text"
+                            value={authClassCode}
+                            onChange={(e) => setAuthClassCode(e.target.value)}
+                            placeholder="Optional BA Code (e.g., BA-MS-101)"
+                            className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+                          />
+                        )}
                       </div>
                       <p className="text-[11px] text-amber-800 dark:text-amber-300">
-                        Creates a Pending link request for Teacher or Admin approval in Roster.
+                        Creates a Pending link request for Teacher or Admin approval in Roster. Approved parents can supervise live cameras.
                       </p>
                     </div>
                   )}
@@ -2013,53 +2522,53 @@
                 </form>
               </section>
 
-              {/* Join from Canvas Instructure Card */}
+              {/* Join via BA CW/HW Code Card */}
               <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm flex flex-col justify-between">
                 <div className="space-y-3">
                   <div>
-                    <h2 className="text-lg font-bold mb-1">🔗 Join from Canvas Instructure</h2>
+                    <h2 className="text-lg font-bold mb-1">🔗 Join via BA CW/HW Code</h2>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Paste a Canvas Course URL (<span className="mono">school.instructure.com/courses/10425</span>), Course ID (<span className="mono">10425</span>), or Bayaan join link and enter your student email.
+                      Paste a BA CW/HW Course Code (<span className="mono">BA-MS-101</span>), Class Code, or Live BA invite URL and sign in with your student email.
                     </p>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Canvas URL / Course ID / Invite Link</label>
+                    <label className="block text-xs font-semibold mb-1">BA CW/HW Code / Invite Link</label>
                     <input
                       type="text"
-                      value={canvasJoinInput}
-                      onChange={(e) => setCanvasJoinInput(e.target.value)}
-                      placeholder="10425 or https://school.instructure.com/courses/10425"
+                      value={baJoinInput}
+                      onChange={(e) => setBaJoinInput(e.target.value)}
+                      placeholder="BA-MS-101 or https://.../index.html?join=..."
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <input
                       type="text"
-                      value={canvasName}
-                      onChange={(e) => setCanvasName(e.target.value)}
+                      value={joinName}
+                      onChange={(e) => setJoinName(e.target.value)}
                       placeholder="Your Name"
                       className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
                     />
                     <input
                       type="email"
-                      value={canvasEmail}
-                      onChange={(e) => setCanvasEmail(e.target.value)}
+                      value={joinEmail}
+                      onChange={(e) => setJoinEmail(e.target.value)}
                       placeholder="student@school.edu"
                       className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
                     />
                   </div>
                   <button
-                    onClick={() => onCanvasEmailJoin(canvasJoinInput, canvasName, canvasEmail)}
+                    onClick={() => onBaEmailJoin(baJoinInput, joinName, joinEmail)}
                     className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition"
                   >
-                    Sign In & Join Canvas Course
+                    Sign In &amp; Join BA Course
                   </button>
                 </div>
 
                 <div className="mt-6 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs space-y-1.5">
-                  <p className="font-bold text-slate-700 dark:text-slate-200">Static Hosting Ready (Cloudflare & GitHub Pages)</p>
+                  <p className="font-bold text-slate-700 dark:text-slate-200">Static Hosting Ready (Cloudflare &amp; GitHub Pages)</p>
                   <p className="text-slate-500 dark:text-slate-400">
-                    All classrooms, email enrollment sync, assignments, daily progress sheets, and proctor telemetry persist locally in your browser and sync live across open tabs.
+                    ES/MS/HS courses, BA CW/HW, Bayaan Bucks, live camera supervision, and proctor telemetry run natively in your browser with zero build steps.
                   </p>
                 </div>
               </section>
@@ -2074,7 +2583,7 @@
     // =========================================================================
     function LiveMessagingTab({ classroom, user, messages, polls, onUpdateClassroom, onUpdateMessages, onUpdatePolls, notify }) {
       const isStaff = isStaffRole(user.role);
-      const isStudentMuted = classroom.muteStudentChat && user.role === 'STUDENT';
+      const isStudentMuted = isStudentChatTimedOut(classroom, user);
       const [draft, setDraft] = useState('');
       const [searchQuery, setSearchQuery] = useState('');
       const [pinnedOnly, setPinnedOnly] = useState(false);
@@ -2343,7 +2852,9 @@
           <div className="p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 rounded-b-2xl">
             {isStudentMuted ? (
               <div className="text-center text-xs font-semibold text-rose-600 py-2">
-                🔇 Student chat is muted by the teacher during this live lesson.
+                {classroom.muteStudentChat
+                  ? '🔇 Student chat is muted by the teacher during this live lesson.'
+                  : '🔇 Your chat access is temporarily timed out by the instructor.'}
               </div>
             ) : recording ? (
               <div className="flex items-center justify-between gap-3 bg-rose-50 dark:bg-rose-950/40 px-4 py-2 rounded-xl border border-rose-200">
@@ -2417,7 +2928,7 @@
     }
 
     // =========================================================================
-    // TAB 2: CLASSWORK, CANVAS SYNC, SUBMISSIONS, GRADING & DAILY PROGRESS
+    // TAB 2: BA CW/HW, RESOURCE LIBRARY, GRADING & DAILY PROGRESS
     // =========================================================================
     function ClassworkProgressTab({
       classroom, user, subTab, setSubTab, items, submissions, progressEntries,
@@ -2432,7 +2943,7 @@
       });
       const [showAddModal, setShowAddModal] = useState(false);
       const [addDefaultType, setAddDefaultType] = useState('ASSIGNMENT');
-      const [showCanvasModal, setShowCanvasModal] = useState(false);
+      const [showBaCwHwModal, setShowBaCwHwModal] = useState(false);
       const [readingItem, setReadingItem] = useState(null);
       const [submittingItem, setSubmittingItem] = useState(null);
       const [gradingItem, setGradingItem] = useState(null);
@@ -2484,7 +2995,7 @@
                     : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
                 }`}
               >
-                📖 Learning & Grades
+                📖 BA CW/HW &amp; Grades
               </button>
               <button
                 onClick={() => setSubTab(1)}
@@ -2511,16 +3022,16 @@
             {subTab === 0 && isStaff && (
               <div className="flex gap-2">
                 <button
-                  onClick={() => setShowCanvasModal(true)}
+                  onClick={() => setShowBaCwHwModal(true)}
                   className="px-3.5 py-2 rounded-xl border border-emerald-300 text-emerald-700 dark:text-emerald-300 bg-white dark:bg-slate-900 text-xs font-bold hover:bg-emerald-50"
                 >
-                  🔄 Canvas LMS
+                  🔄 BA CW/HW Hub
                 </button>
                 <button
                   onClick={() => { setAddDefaultType('ASSIGNMENT'); setShowAddModal(true); }}
                   className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm"
                 >
-                  + Post Work
+                  + Post CW/HW
                 </button>
               </div>
             )}
@@ -2542,7 +3053,7 @@
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                   <div>
                     <h3 className="text-sm font-bold text-emerald-950 dark:text-emerald-200">
-                      {isStaff ? 'Classwork & Grading Overview' : 'Your Learning Progress & Grades'}
+                      {isStaff ? 'BA CW/HW & Grading Overview' : 'Your BA CW/HW Progress & Grades'}
                     </h3>
                     <p className="text-xs text-slate-600 dark:text-slate-400">
                       {isStaff
@@ -2550,15 +3061,20 @@
                         : `${completedCount} of ${learningItems.length} lessons & assignments completed${gradePct !== null ? ` • Grade Avg: ${gradePct}% (${gradedSubs.length} graded)` : ''}`}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     {!isStaff && gradePct !== null && (
                       <span className="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-bold">
                         Grade: {gradePct}%
                       </span>
                     )}
-                    {classroom.canvasCourseId && (
-                      <span className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-900 border border-sky-200 text-sky-800 dark:text-sky-300 text-[11px] font-bold">
-                        Canvas Course #{classroom.canvasCourseId}
+                    {classroom.division && classroom.division !== 'ALL' && (
+                      <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${divisionBadgeClasses(classroom.division)}`}>
+                        {classroom.division}
+                      </span>
+                    )}
+                    {classroom.baCourseCode && (
+                      <span className="mono px-2.5 py-1 rounded-full bg-white dark:bg-slate-900 border border-emerald-300 text-emerald-800 dark:text-emerald-300 text-[11px] font-bold">
+                        BA CW/HW: {classroom.baCourseCode}
                       </span>
                     )}
                   </div>
@@ -2611,9 +3127,9 @@
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
                               {item.itemType}
                             </span>
-                            {item.externalSource === 'CANVAS_INSTRUCTURE' && (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800">
-                                Canvas
+                            {item.externalSource === 'BA_CW_HW' && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 border border-emerald-200 text-emerald-800">
+                                BA CW/HW
                               </span>
                             )}
                             {item.dueDateLabel && (
@@ -2974,58 +3490,23 @@
             />
           )}
 
-          {/* Canvas LMS Sync Modal */}
-          {showCanvasModal && (
-            <CanvasSyncModal
+          {/* BA CW/HW Division Hub Modal */}
+          {showBaCwHwModal && (
+            <BaCwHwSyncModal
               classroom={classroom}
-              onClose={() => setShowCanvasModal(false)}
-              onLink={(instanceUrl, courseId) => {
-                onUpdateClassroom((c) => ({ ...c, canvasInstanceUrl: instanceUrl, canvasCourseId: courseId }));
-                notify(`Linked Canvas Course #${courseId}`);
+              onClose={() => setShowBaCwHwModal(false)}
+              onSaveCode={(division, baCourseCode) => {
+                onUpdateClassroom((c) => ({ ...c, division, baCourseCode: baCourseCode.trim().toUpperCase() }));
+                notify(`Updated BA CW/HW code (${baCourseCode.trim().toUpperCase()})`);
               }}
-              onImport={async (instanceUrl, courseId, token) => {
-                let imported = [];
-                try {
-                  const base = instanceUrl.replace(/\/+$/, '');
-                  const headers = token ? { Authorization: `Bearer ${token}` } : {};
-                  const res = await fetch(`${base}/api/v1/courses/${encodeURIComponent(courseId)}/assignments?per_page=15`, { headers });
-                  if (res.ok) {
-                    const data = await res.json();
-                    imported = (data || []).map((a) => ({
-                      id: uidGen('cw_canvas'),
-                      title: a.name || 'Canvas Assignment',
-                      description: (a.description || '').replace(/<[^>]+>/g, '').slice(0, 200) || 'Imported from Canvas Instructure.',
-                      itemType: 'ASSIGNMENT',
-                      resourceUrl: a.html_url || '',
-                      dueDateLabel: a.due_at ? a.due_at.slice(0, 10) : 'Canvas Due Date',
-                      lessonContent: (a.description || '').replace(/<[^>]+>/g, ''),
-                      maxPoints: Math.round(a.points_possible || 100),
-                      externalSource: 'CANVAS_INSTRUCTURE',
-                      authorName: user.name,
-                    }));
-                  }
-                } catch {}
-                if (imported.length === 0) {
-                  // Graceful Canvas sample fallback when public Canvas instance CORS blocks browser fetch
-                  imported = [
-                    {
-                      id: uidGen('cw_canvas'),
-                      title: `Canvas Module #${courseId}: Tajweed Application`,
-                      description: 'Synced directly for Canvas Instructure learners.',
-                      itemType: 'ASSIGNMENT',
-                      resourceUrl: `${instanceUrl.replace(/\/+$/, '')}/courses/${courseId}`,
-                      dueDateLabel: 'Canvas Synced',
-                      lessonContent: 'Complete the Canvas reading and submit your reflection inside Bayaan Academy.',
-                      maxPoints: 100,
-                      externalSource: 'CANVAS_INSTRUCTURE',
-                      authorName: user.name,
-                    },
-                  ];
-                }
-                onUpdateClassroom((c) => ({ ...c, canvasInstanceUrl: instanceUrl, canvasCourseId: courseId }));
+              onImportPack={(division, baCourseCode) => {
+                const divCode = division || classroom.division || 'MS';
+                const resolvedCode = (baCourseCode || '').trim().toUpperCase() || classroom.baCourseCode || generateBaCourseCode(divCode, classroom.title);
+                const imported = buildCwHwPackForDivision(divCode, classroom.title, user.name);
+                onUpdateClassroom((c) => ({ ...c, division: divCode, baCourseCode: resolvedCode }));
                 onUpdateItems([...imported, ...items]);
-                setShowCanvasModal(false);
-                notify(`Imported ${imported.length} Canvas item(s) into ${classroom.title}!`);
+                setShowBaCwHwModal(false);
+                notify(`Imported ${imported.length} ${divCode} BA CW/HW item(s) into ${classroom.title}!`);
               }}
               notify={notify}
             />
@@ -3556,13 +4037,15 @@
     }
 
     // =========================================================================
-    // TAB 4: ROSTER, ATTENDANCE & PARENT LINK APPROVALS
+    // TAB 4: ROSTER, CAMERA SUPERVISION, BAYAAN BUCKS & PARENT LINK APPROVALS
     // =========================================================================
     function RosterEnrollmentTab({
-      classroom, user, attendance, parentRequests,
-      onUpdateClassroom, onUpdateAttendance, onUpdateParentRequests, notify,
+      classroom, user, users, attendance, parentRequests,
+      onUpdateClassroom, onUpdateAttendance, onUpdateParentRequests, onAwardBucks, notify,
     }) {
       const isStaff = isStaffRole(user.role);
+      const isApprovedParent = user.role === 'PARENT' && (classroom.approvedParentUids || []).includes(user.uid);
+      const canForceCameras = isStaff || isApprovedParent;
       const [emailInput, setEmailInput] = useState('');
       const [parentStudentInput, setParentStudentInput] = useState(user.linkedStudentEmail || '');
       const today = fmtToday();
@@ -3570,8 +4053,8 @@
 
       const copyAttendanceReport = () => {
         const lines = [
-          `Bayaan Academy — ${classroom.title} (${today})`,
-          classroom.canvasCourseId ? `Canvas Course ID: ${classroom.canvasCourseId}` : null,
+          `Live BA class — ${classroom.title} (${today})`,
+          classroom.baCourseCode ? `BA CW/HW Code: ${classroom.baCourseCode}` : null,
           `Enrolled Students: ${classroom.enrolledEmails.length}`,
           ...classroom.enrolledEmails.map((em) => {
             const st = todayRecords.find((r) => r.studentEmail.toLowerCase() === em.toLowerCase())?.status || 'UNMARKED';
@@ -3591,25 +4074,77 @@
         ]);
       };
 
+      const toggleForceStudentCamera = (targetKey, emailLower, studentLabel) => {
+        onUpdateClassroom((c) => {
+          const cur = c.forceCameraStudentUids || [];
+          const has = cur.some((x) => x.toLowerCase() === targetKey.toLowerCase() || x.toLowerCase() === emailLower);
+          const next = has
+            ? cur.filter((x) => x.toLowerCase() !== targetKey.toLowerCase() && x.toLowerCase() !== emailLower)
+            : [...cur, targetKey];
+          notify(has ? `Cleared camera requirement for ${studentLabel}.` : `📹 Forced camera ON for ${studentLabel}.`);
+          return { ...c, forceCameraStudentUids: next };
+        });
+      };
+
+      const toggleStudentChatTimeout = (targetKey, emailLower, studentLabel) => {
+        onUpdateClassroom((c) => {
+          const cur = c.mutedChatStudentUids || [];
+          const has = cur.some((x) => x.toLowerCase() === targetKey.toLowerCase() || x.toLowerCase() === emailLower);
+          const next = has
+            ? cur.filter((x) => x.toLowerCase() !== targetKey.toLowerCase() && x.toLowerCase() !== emailLower)
+            : [...cur, targetKey];
+          notify(has ? `Removed chat timeout for ${studentLabel}.` : `🔇 Timed out ${studentLabel} in chat.`);
+          return { ...c, mutedChatStudentUids: next };
+        });
+      };
+
       return (
         <div className="space-y-4">
-          {/* Class Code & Invite Link */}
+          {/* Class Code, BA CW/HW Code & Invite Link */}
           <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-[11px] font-bold uppercase text-emerald-700 dark:text-emerald-400">Class Join Code & Web Link</p>
-              <p className="mono text-sm font-bold">{classroom.id}</p>
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <p className="text-[11px] font-bold uppercase text-emerald-700 dark:text-emerald-400">BA CW/HW Join Code &amp; Web Link</p>
+                {classroom.division && classroom.division !== 'ALL' && (
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${divisionBadgeClasses(classroom.division)}`}>
+                    {classroom.division}
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                {classroom.baCourseCode && (
+                  <span className="mono px-2.5 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-emerald-300 text-emerald-800 dark:text-emerald-300 text-xs font-extrabold">
+                    {classroom.baCourseCode}
+                  </span>
+                )}
+                <p className="mono text-xs text-slate-600 dark:text-slate-300">{classroom.id}</p>
+              </div>
             </div>
             <button
               onClick={() => {
-                const url = `${getBaseWebUrl()}?join=${encodeURIComponent(classroom.id)}`;
+                const url = `${getBaseWebUrl()}?join=${encodeURIComponent(classroom.id)}${classroom.baCourseCode ? `&baCode=${encodeURIComponent(classroom.baCourseCode)}` : ''}`;
                 navigator.clipboard?.writeText(url);
-                notify('Copied shareable class join URL!');
+                notify('Copied shareable Live BA class join URL!');
               }}
               className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-emerald-300 text-emerald-800 dark:text-emerald-300 text-xs font-bold"
             >
               📋 Copy Join URL
             </button>
           </div>
+
+          {user.role === 'PARENT' && (
+            <div className={`p-3.5 rounded-2xl border text-xs font-semibold flex items-center justify-between gap-2 ${
+              isApprovedParent
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-200'
+                : 'bg-amber-50 border-amber-200 text-amber-900 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-200'
+            }`}>
+              <span>
+                {isApprovedParent
+                  ? '👪 Approved Parent Supervision: You can force your student’s camera ON below if they are not listening.'
+                  : '⏳ Submit or wait for Teacher/Admin approval below to unlock Parent Camera Supervision.'}
+              </span>
+            </div>
+          )}
 
           {/* Attendance Card */}
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3">
@@ -3735,15 +4270,100 @@
             </form>
           )}
 
-          {/* Enrolled Class Roster */}
+          {/* Enrolled Class Roster + Force Camera & Bayaan Bucks Actions */}
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-2.5">
-            <h3 className="font-bold text-base">Enrolled Class Roster ({classroom.enrolledEmails.length})</h3>
-            {classroom.enrolledEmails.map((em) => (
-              <div key={em} className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                <span className="text-sm font-medium">{em}</span>
-                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">SYNCED</span>
-              </div>
-            ))}
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <h3 className="font-bold text-base">Enrolled Class Roster ({classroom.enrolledEmails.length})</h3>
+              {isStaff && (
+                <button
+                  onClick={() => {
+                    onUpdateClassroom((c) => ({ ...c, forceStudentCamerasOn: !c.forceStudentCamerasOn }));
+                    notify(!classroom.forceStudentCamerasOn ? '📹 Class-wide Force Student Cameras ON!' : 'Disabled class-wide camera lock.');
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
+                    classroom.forceStudentCamerasOn
+                      ? 'bg-rose-600 text-white border-rose-600'
+                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
+                  }`}
+                >
+                  {classroom.forceStudentCamerasOn ? '📹 All Student Cams Forced ON' : '📹 Force All Student Cams ON'}
+                </button>
+              )}
+            </div>
+            {classroom.enrolledEmails.length === 0 && (
+              <p className="text-xs text-slate-500 py-3">No students enrolled yet.</p>
+            )}
+            {classroom.enrolledEmails.map((em) => {
+              const emailLower = em.toLowerCase();
+              const matchedUser = (users || []).find((u) => (u.email || '').toLowerCase() === emailLower);
+              const targetKey = matchedUser ? matchedUser.uid : emailLower;
+              const studentLabel = matchedUser?.name || em.split('@')[0];
+              const isForcedIndividual = (classroom.forceCameraStudentUids || []).some(
+                (x) => x.toLowerCase() === targetKey.toLowerCase() || x.toLowerCase() === emailLower
+              );
+              const isTimedOut = (classroom.mutedChatStudentUids || []).some(
+                (x) => x.toLowerCase() === targetKey.toLowerCase() || x.toLowerCase() === emailLower
+              );
+
+              return (
+                <div key={em} className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-semibold">{studentLabel}</span>
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                        {matchedUser ? 'ACTIVE' : 'PRE-SYNCED'}
+                      </span>
+                      {(classroom.forceStudentCamerasOn || isForcedIndividual) && (
+                        <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">
+                          📹 CAM FORCED
+                        </span>
+                      )}
+                      {isTimedOut && (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                          🔇 CHAT TIMEOUT
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-500">{em}</p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {isStaff && onAwardBucks && (
+                      <button
+                        onClick={() => onAwardBucks(targetKey, studentLabel, emailLower, 10, 'Roster Participation Award')}
+                        className="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-[11px] font-extrabold"
+                      >
+                        🪙 +10 BB
+                      </button>
+                    )}
+                    {canForceCameras && (
+                      <button
+                        onClick={() => toggleForceStudentCamera(targetKey, emailLower, studentLabel)}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border ${
+                          isForcedIndividual
+                            ? 'bg-rose-600 text-white border-rose-600'
+                            : 'bg-white dark:bg-slate-800 text-rose-700 dark:text-rose-300 border-rose-300 hover:bg-rose-50'
+                        }`}
+                      >
+                        {isForcedIndividual ? '📷 Clear Cam Lock' : '📹 Force Cam ON'}
+                      </button>
+                    )}
+                    {isStaff && (
+                      <button
+                        onClick={() => toggleStudentChatTimeout(targetKey, emailLower, studentLabel)}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border ${
+                          isTimedOut
+                            ? 'bg-amber-600 text-white border-amber-600'
+                            : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 hover:bg-slate-50'
+                        }`}
+                      >
+                        {isTimedOut ? '💬 Unmute Chat' : '🔇 Chat Timeout'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
           {/* Parent Link Request Form (Parents) */}
@@ -3839,19 +4459,26 @@
     }
 
     // =========================================================================
-    // LIVE VIDEO, VOICE, SCREEN SHARE, WHITEBOARD & POLLS ROOM
+    // LIVE VIDEO, VOICE, FORCE CAMERA ON, MODERATION, SCREEN SHARE & CHAT ROOM
     // =========================================================================
     function LiveClassroomRoom({
-      classroom, user, messages, polls, liteMode,
-      onUpdateClassroom, onUpdateMessages, onUpdatePolls,
+      classroom, user, users, messages, polls, liteMode,
+      onUpdateClassroom, onUpdateMessages, onUpdatePolls, onAwardBucks,
       onMinimize, onLeave, onEndForAll, notify,
     }) {
       const isStaff = isStaffRole(user.role);
-      const isStudentMuted = classroom.muteStudentChat && user.role === 'STUDENT';
+      const isApprovedParent = user.role === 'PARENT' && (classroom.approvedParentUids || []).includes(user.uid);
+      const canForceCameras = isStaff || isApprovedParent;
+      const isKicked = !isStaff && (classroom.kickedLiveUids || []).includes(user.uid);
+      const isStudentMuted = isStudentChatTimedOut(classroom, user);
+      const isCameraForced = isStudentCameraForced(classroom, user);
+
       const [cameraOn, setCameraOn] = useState(false);
-      const [micOn, setMicOn] = useState(false);
+      const [camStatus, setCamStatus] = useState('OFF'); // 'OFF' | 'ON' | 'PERMISSION_DENIED'
+      const [micOn, setMicOn] = useState(() => !(!isStaff && classroom.autoMuteOnJoin));
       const [micLevel, setMicLevel] = useState(0);
       const [handRaised, setHandRaised] = useState(false);
+      const [recentReaction, setRecentReaction] = useState('');
       const [showWhiteboard, setShowWhiteboard] = useState(false);
       const [showChat, setShowChat] = useState(false);
       const [chatDraft, setChatDraft] = useState('');
@@ -3859,6 +4486,7 @@
       const [showControls, setShowControls] = useState(false);
       const [showShareDialog, setShowShareDialog] = useState(false);
       const [screenCapturing, setScreenCapturing] = useState(false);
+      const [timerNow, setTimerNow] = useState(Date.now());
       const [slideTitle, setSlideTitle] = useState(`${classroom.title} — Live Slide`);
       const [slideBody, setSlideBody] = useState('Surah Al-Mulk (Verses 1–5)\n• Practice Madd Munfasil (4–5 counts)\n• Observe Qalqalah on ending consonants');
 
@@ -3868,6 +4496,7 @@
       const screenStreamRef = useRef(null);
       const canvasRef = useRef(null);
       const drawingRef = useRef(false);
+      const forcedAttemptedRef = useRef(false);
       const [brushColor, setBrushColor] = useState('#34d399');
 
       useEffect(() => {
@@ -3875,6 +4504,116 @@
       }, [showChat, messages.length]);
 
       const unreadChatCount = showChat ? 0 : Math.max(0, messages.length - seenMsgCount);
+
+      // Focus timer tick
+      useEffect(() => {
+        if (!classroom.lessonTimerEndMs || classroom.lessonTimerEndMs <= Date.now()) return;
+        const id = setInterval(() => setTimerNow(Date.now()), 1000);
+        return () => clearInterval(id);
+      }, [classroom.lessonTimerEndMs]);
+
+      const remainingSec = classroom.lessonTimerEndMs > timerNow
+        ? Math.ceil((classroom.lessonTimerEndMs - timerNow) / 1000)
+        : 0;
+
+      // Clean up streams if kicked
+      useEffect(() => {
+        if (isKicked) {
+          camStreamRef.current?.getTracks().forEach((t) => t.stop());
+          screenStreamRef.current?.getTracks().forEach((t) => t.stop());
+          setCameraOn(false);
+          setMicOn(false);
+        }
+      }, [isKicked]);
+
+      const enableCamera = useCallback(async (fromForce = false) => {
+        if (camStreamRef.current) {
+          setCameraOn(true);
+          setCamStatus('ON');
+          setTimeout(() => { if (camVideoRef.current) camVideoRef.current.srcObject = camStreamRef.current; }, 50);
+          return;
+        }
+        try {
+          if (!navigator.mediaDevices?.getUserMedia) {
+            setCamStatus('PERMISSION_DENIED');
+            if (!fromForce) notify('Camera API not supported in this browser.');
+            return;
+          }
+          const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+          camStreamRef.current = stream;
+          setCameraOn(true);
+          setCamStatus('ON');
+          setTimeout(() => { if (camVideoRef.current) camVideoRef.current.srcObject = stream; }, 50);
+        } catch {
+          setCameraOn(false);
+          setCamStatus('PERMISSION_DENIED');
+          notify(fromForce
+            ? '📹 Camera Required by Teacher/Parent — Please allow camera access in your browser.'
+            : 'Camera permission denied or no camera available.');
+        }
+      }, [notify]);
+
+      const disableCamera = useCallback(() => {
+        camStreamRef.current?.getTracks().forEach((t) => t.stop());
+        camStreamRef.current = null;
+        setCameraOn(false);
+        setCamStatus('OFF');
+      }, []);
+
+      // Auto-enforce camera ON when Teacher, Admin, or Approved Parent enables Force Student Camera
+      useEffect(() => {
+        if (isKicked) return;
+        if (isCameraForced) {
+          if (!cameraOn && !forcedAttemptedRef.current) {
+            forcedAttemptedRef.current = true;
+            enableCamera(true);
+          }
+        } else {
+          forcedAttemptedRef.current = false;
+        }
+      }, [isCameraForced, cameraOn, isKicked, enableCamera]);
+
+      const toggleCamera = () => {
+        if (cameraOn) {
+          if (isCameraForced) {
+            notify('🔒 Camera is required ON by your Teacher or Parent.');
+            return;
+          }
+          disableCamera();
+        } else {
+          forcedAttemptedRef.current = true;
+          enableCamera(false);
+        }
+      };
+
+      // Sync participant state into classroom.liveParticipants
+      useEffect(() => {
+        if (isKicked) return;
+        const me = {
+          uid: user.uid,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          micOn,
+          cameraOn,
+          camStatus,
+          handRaised,
+        };
+        const existing = (classroom.liveParticipants || []).find((p) => p.uid === user.uid);
+        if (
+          existing &&
+          existing.micOn === me.micOn &&
+          existing.cameraOn === me.cameraOn &&
+          existing.camStatus === me.camStatus &&
+          existing.handRaised === me.handRaised
+        ) {
+          return;
+        }
+        onUpdateClassroom((c) => {
+          const others = (c.liveParticipants || []).filter((p) => p.uid !== user.uid);
+          return { ...c, liveParticipants: [...others, me] };
+        });
+      }, [user.uid, user.name, user.email, user.role, micOn, cameraOn, camStatus, handRaised, isKicked, classroom.liveParticipants, onUpdateClassroom]);
 
       const sendLiveChat = (e) => {
         e.preventDefault();
@@ -3905,27 +4644,9 @@
         }));
       };
 
-      // Real Camera Feed
-      const toggleCamera = async () => {
-        if (cameraOn) {
-          camStreamRef.current?.getTracks().forEach((t) => t.stop());
-          camStreamRef.current = null;
-          setCameraOn(false);
-          return;
-        }
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-          camStreamRef.current = stream;
-          setCameraOn(true);
-          setTimeout(() => { if (camVideoRef.current) camVideoRef.current.srcObject = stream; }, 50);
-        } catch {
-          notify('Camera permission denied or no camera available.');
-        }
-      };
-
       // Real Mic + Live Audio Level Meter (throttled in Chromebook Lite Mode)
       useEffect(() => {
-        if (!micOn) { setMicLevel(0); return; }
+        if (!micOn || isKicked) { setMicLevel(0); return; }
         let stream, ctx, raf, intervalId;
         (async () => {
           try {
@@ -3961,7 +4682,7 @@
           stream?.getTracks().forEach((t) => t.stop());
           ctx?.close().catch(() => {});
         };
-      }, [micOn, liteMode, notify]);
+      }, [micOn, liteMode, isKicked, notify]);
 
       useEffect(() => () => {
         camStreamRef.current?.getTracks().forEach((t) => t.stop());
@@ -4031,23 +4752,104 @@
 
       const activePoll = polls.find((p) => p.active);
 
+      if (isKicked) {
+        return (
+          <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6">
+            <div className="max-w-md w-full bg-slate-900 border border-rose-700 rounded-3xl p-8 text-center space-y-4">
+              <div className="text-4xl">🚪</div>
+              <h2 className="text-xl font-extrabold text-rose-400">Removed from Live Session</h2>
+              <p className="text-sm text-slate-300">
+                An instructor removed you from {classroom.title}’s live room. Ask your teacher to unkick you in Classroom Controls before rejoining.
+              </p>
+              <button
+                onClick={onLeave}
+                className="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold"
+              >
+                Return to Classroom
+              </button>
+            </div>
+          </div>
+        );
+      }
+
+      // Build unified participant list (live + enrolled preview for Staff/Parent supervision)
+      const stageParticipants = (() => {
+        const map = new Map();
+        (classroom.liveParticipants || []).forEach((p) => map.set(p.uid, p));
+        (classroom.enrolledEmails || []).forEach((em) => {
+          const emailLower = em.toLowerCase();
+          const mu = (users || []).find((u) => (u.email || '').toLowerCase() === emailLower);
+          const uidKey = mu ? mu.uid : emailLower;
+          if (!map.has(uidKey)) {
+            map.set(uidKey, {
+              uid: uidKey,
+              name: mu?.name || em.split('@')[0],
+              email: emailLower,
+              role: 'STUDENT',
+              micOn: false,
+              cameraOn: false,
+              camStatus: 'OFF',
+              handRaised: false,
+              offlinePreview: true,
+            });
+          }
+        });
+        return Array.from(map.values());
+      })();
+
       return (
         <div className="min-h-screen bg-slate-950 text-white flex flex-col">
           {/* Live Room Header */}
-          <div className="bg-slate-900 border-b border-slate-800 px-4 py-3 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="px-2 py-0.5 rounded-full bg-rose-600 text-[10px] font-extrabold tracking-wider">LIVE</span>
+          <div className="bg-slate-900 border-b border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
+              <span className="px-2 py-0.5 rounded-full bg-rose-600 text-[10px] font-extrabold tracking-wider">LIVE BA</span>
               <h2 className="font-bold text-base truncate">{classroom.title}</h2>
+              {classroom.baCourseCode && (
+                <span className="mono px-2 py-0.5 rounded-md bg-slate-800 text-emerald-300 text-[10px] font-bold">
+                  {classroom.baCourseCode}
+                </span>
+              )}
               {classroom.classLocked && <span className="text-amber-400 text-xs font-bold">🔒 Locked</span>}
+              {remainingSec > 0 && (
+                <span className="mono px-2.5 py-0.5 rounded-full bg-emerald-900 text-emerald-200 text-xs font-bold">
+                  ⏱️ {Math.floor(remainingSec / 60)}:{String(remainingSec % 60).padStart(2, '0')}
+                </span>
+              )}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               {isStaff && (
-                <button
-                  onClick={() => setShowControls(true)}
-                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold"
-                >
-                  ⚙️ Controls
-                </button>
+                <>
+                  <button
+                    onClick={() => {
+                      const mins = remainingSec > 0 ? 0 : 5;
+                      onUpdateClassroom((c) => ({ ...c, lessonTimerEndMs: mins ? Date.now() + mins * 60000 : 0 }));
+                      notify(mins ? 'Started 5-minute focus timer.' : 'Cleared focus timer.');
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold"
+                  >
+                    {remainingSec > 0 ? '⏱️ Stop Timer' : '⏱️ 5m Timer'}
+                  </button>
+                  <button
+                    onClick={() => {
+                      onUpdateClassroom((c) => ({
+                        ...c,
+                        forceStudentCamerasOn: !c.forceStudentCamerasOn,
+                      }));
+                      notify(!classroom.forceStudentCamerasOn ? '📹 Forced ALL Student Cameras ON!' : 'Released class-wide camera requirement.');
+                    }}
+                    className={`px-2.5 py-1.5 rounded-xl text-xs font-bold ${
+                      classroom.forceStudentCamerasOn ? 'bg-rose-600 text-white' : 'bg-slate-800 hover:bg-slate-700'
+                    }`}
+                  >
+                    {classroom.forceStudentCamerasOn ? '📹 All Cams Forced ON' : '📹 Force All Cams'}
+                  </button>
+                  <button
+                    onClick={() => setShowControls(true)}
+                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold"
+                  >
+                    ⚙️ Controls
+                  </button>
+                </>
               )}
               <button onClick={onMinimize} className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold">
                 Minimize
@@ -4057,6 +4859,30 @@
 
           <div className="flex-1 flex min-h-0 overflow-hidden">
           <div className="flex-1 max-w-5xl w-full mx-auto p-4 space-y-4 overflow-y-auto">
+            {/* Force Camera Alert Banner for Students */}
+            {isCameraForced && (
+              <div className="p-3.5 rounded-2xl bg-rose-950/80 border-2 border-rose-500 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-extrabold text-rose-200">
+                    📹 Camera Required by Teacher / Parent
+                  </p>
+                  <p className="text-[11px] text-rose-100">
+                    {camStatus === 'ON'
+                      ? 'Your camera is ON and locked during supervision.'
+                      : 'Browser blocked or closed camera access — click Enable Camera Now to comply.'}
+                  </p>
+                </div>
+                {!cameraOn && (
+                  <button
+                    onClick={() => enableCamera(true)}
+                    className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold"
+                  >
+                    📹 Enable Camera Now
+                  </button>
+                )}
+              </div>
+            )}
+
             {/* Screen-Share Proctor Banner */}
             {classroom.screenShareProctorRequired && (
               <div className="p-3.5 rounded-2xl bg-emerald-950/70 border border-emerald-700 flex flex-wrap items-center justify-between gap-2">
@@ -4104,6 +4930,11 @@
             <div className={`h-60 rounded-3xl bg-slate-900 border-2 flex items-center justify-center relative overflow-hidden ${
               micLevel > 0.14 ? 'border-emerald-400' : 'border-slate-800'
             }`}>
+              {recentReaction && (
+                <div className="absolute top-3 right-3 px-3 py-1 rounded-full bg-slate-800/90 border border-emerald-500 text-lg z-10">
+                  {recentReaction}
+                </div>
+              )}
               {cameraOn ? (
                 <video ref={camVideoRef} autoPlay muted playsInline className="w-full h-full object-cover" />
               ) : (
@@ -4115,9 +4946,146 @@
                     {user.name.slice(0, 1).toUpperCase()}
                   </div>
                   <p className="font-bold text-sm">{user.name} {handRaised && '✋'}</p>
-                  <p className="text-xs text-slate-400">{micOn ? '🎙️ Microphone Live' : '🔇 Muted • Tap Mic or Camera below'}</p>
+                  <p className="text-xs text-slate-400">
+                    {micOn ? '🎙️ Microphone Live' : '🔇 Muted • Tap Mic or Camera below'}
+                    {camStatus === 'PERMISSION_DENIED' && ' • ⚠️ Camera Permission Needed'}
+                  </p>
                 </div>
               )}
+            </div>
+
+            {/* Live Participants & Moderation Stage */}
+            <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <p className="text-xs font-bold text-emerald-300">👥 Live Classroom Participants &amp; Moderation ({stageParticipants.length})</p>
+                <div className="flex items-center gap-1.5">
+                  {['👍', '🤲', '✨', '❓'].map((emoji) => (
+                    <button
+                      key={emoji}
+                      disabled={!isStaff && classroom.reactionsLocked}
+                      onClick={() => {
+                        setRecentReaction(emoji);
+                        setTimeout(() => setRecentReaction(''), 2500);
+                      }}
+                      className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs"
+                      title={classroom.reactionsLocked && !isStaff ? 'Reactions locked by teacher' : 'Send reaction'}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {stageParticipants.map((p) => {
+                  const pEmail = (p.email || '').toLowerCase();
+                  const isSpotlit = classroom.spotlightUid === p.uid;
+                  const pForced = p.role === 'STUDENT' && (
+                    classroom.forceStudentCamerasOn ||
+                    (classroom.forceCameraStudentUids || []).some((x) => x.toLowerCase() === p.uid.toLowerCase() || (pEmail && x.toLowerCase() === pEmail))
+                  );
+                  const pTimedOut = p.role === 'STUDENT' && (
+                    (classroom.mutedChatStudentUids || []).some((x) => x.toLowerCase() === p.uid.toLowerCase() || (pEmail && x.toLowerCase() === pEmail))
+                  );
+                  return (
+                    <div
+                      key={p.uid}
+                      className={`p-3 rounded-xl border text-xs space-y-2 ${
+                        isSpotlit ? 'bg-emerald-950/60 border-emerald-400' : 'bg-slate-950/70 border-slate-800'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <div className="min-w-0">
+                          <p className="font-bold truncate">
+                            {isSpotlit && '⭐ '}
+                            {p.name} {p.handRaised && '✋'}
+                          </p>
+                          <p className="text-[10px] text-slate-400 truncate">
+                            {p.role} • {p.offlinePreview ? 'Enrolled' : 'In Room'} • Cam: {p.camStatus || (p.cameraOn ? 'ON' : 'OFF')}
+                          </p>
+                        </div>
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${p.cameraOn ? 'bg-emerald-800 text-emerald-100' : pForced ? 'bg-rose-800 text-rose-100' : 'bg-slate-800 text-slate-300'}`}>
+                          {p.cameraOn ? '📹 ON' : pForced ? '📹 REQ' : '📷 OFF'}
+                        </span>
+                      </div>
+
+                      {(isStaff || (canForceCameras && p.role === 'STUDENT')) && p.uid !== user.uid && (
+                        <div className="flex flex-wrap gap-1 pt-1 border-t border-slate-800">
+                          {canForceCameras && p.role === 'STUDENT' && (
+                            <button
+                              onClick={() => {
+                                onUpdateClassroom((c) => {
+                                  const cur = c.forceCameraStudentUids || [];
+                                  const has = cur.some((x) => x.toLowerCase() === p.uid.toLowerCase() || (pEmail && x.toLowerCase() === pEmail));
+                                  const next = has
+                                    ? cur.filter((x) => x.toLowerCase() !== p.uid.toLowerCase() && (!pEmail || x.toLowerCase() !== pEmail))
+                                    : [...cur, p.uid];
+                                  notify(has ? `Cleared camera lock for ${p.name}` : `📹 Forced ${p.name}'s camera ON!`);
+                                  return { ...c, forceCameraStudentUids: next };
+                                });
+                              }}
+                              className={`px-2 py-1 rounded text-[10px] font-bold ${pForced ? 'bg-rose-600 text-white' : 'bg-slate-800 text-rose-300 hover:bg-slate-700'}`}
+                            >
+                              {pForced ? '📷 Clear Cam' : '📹 Force Cam'}
+                            </button>
+                          )}
+                          {isStaff && (
+                            <>
+                              <button
+                                onClick={() => {
+                                  onUpdateClassroom((c) => ({ ...c, spotlightUid: isSpotlit ? '' : p.uid }));
+                                  notify(isSpotlit ? 'Cleared spotlight.' : `⭐ Spotlit ${p.name}`);
+                                }}
+                                className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold"
+                              >
+                                ⭐
+                              </button>
+                              {p.role === 'STUDENT' && (
+                                <>
+                                  <button
+                                    onClick={() => {
+                                      onUpdateClassroom((c) => {
+                                        const cur = c.mutedChatStudentUids || [];
+                                        const has = cur.some((x) => x.toLowerCase() === p.uid.toLowerCase());
+                                        const next = has ? cur.filter((x) => x.toLowerCase() !== p.uid.toLowerCase()) : [...cur, p.uid];
+                                        return { ...c, mutedChatStudentUids: next };
+                                      });
+                                    }}
+                                    className={`px-2 py-1 rounded text-[10px] font-bold ${pTimedOut ? 'bg-amber-600 text-white' : 'bg-slate-800 text-slate-300'}`}
+                                    title="Timeout Chat"
+                                  >
+                                    💬
+                                  </button>
+                                  {onAwardBucks && (
+                                    <button
+                                      onClick={() => onAwardBucks(p.uid, p.name, pEmail, 5, 'Live Class Participation')}
+                                      className="px-2 py-1 rounded bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 text-[10px] font-bold"
+                                    >
+                                      +5 BB
+                                    </button>
+                                  )}
+                                  <button
+                                    onClick={() => {
+                                      onUpdateClassroom((c) => ({
+                                        ...c,
+                                        kickedLiveUids: Array.from(new Set([...(c.kickedLiveUids || []), p.uid])),
+                                        liveParticipants: (c.liveParticipants || []).filter((lp) => lp.uid !== p.uid),
+                                      }));
+                                      notify(`Removed ${p.name} from live session.`);
+                                    }}
+                                    className="px-2 py-1 rounded bg-rose-900/70 hover:bg-rose-800 text-rose-200 text-[10px] font-bold"
+                                  >
+                                    🚪 Kick
+                                  </button>
+                                </>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
 
             {/* Interactive Whiteboard */}
@@ -4275,7 +5243,7 @@
               <div className="p-3 border-t border-slate-800 bg-slate-950/50">
                 {isStudentMuted ? (
                   <p className="text-center text-xs font-semibold text-rose-400 py-1.5">
-                    🔇 Student chat is muted by the teacher.
+                    {classroom.muteStudentChat ? '🔇 Student chat is muted by the teacher.' : '🔇 Your chat is timed out.'}
                   </p>
                 ) : (
                   <div className="space-y-2">
@@ -4319,8 +5287,17 @@
             <button onClick={() => setMicOn((v) => !v)} className={`px-4 py-2.5 rounded-xl text-xs font-bold ${micOn ? 'bg-emerald-600' : 'bg-rose-900/60'}`}>
               {micOn ? '🎙️ Mic On' : '🔇 Muted'}
             </button>
-            <button onClick={toggleCamera} className={`px-4 py-2.5 rounded-xl text-xs font-bold ${cameraOn ? 'bg-emerald-600' : 'bg-slate-800'}`}>
-              {cameraOn ? '📹 Cam On' : '📷 Cam Off'}
+            <button
+              onClick={toggleCamera}
+              className={`px-4 py-2.5 rounded-xl text-xs font-bold ${
+                isCameraForced && cameraOn
+                  ? 'bg-rose-600 ring-2 ring-rose-300'
+                  : cameraOn
+                  ? 'bg-emerald-600'
+                  : 'bg-slate-800'
+              }`}
+            >
+              {isCameraForced && cameraOn ? '🔒 Cam Locked ON' : cameraOn ? '📹 Cam On' : '📷 Cam Off'}
             </button>
             <button
               onClick={() => {
@@ -4332,7 +5309,11 @@
             >
               🖥️ Share Screen
             </button>
-            <button onClick={() => setHandRaised((v) => !v)} className={`px-4 py-2.5 rounded-xl text-xs font-bold ${handRaised ? 'bg-amber-600' : 'bg-slate-800'}`}>
+            <button
+              disabled={!isStaff && classroom.reactionsLocked}
+              onClick={() => setHandRaised((v) => !v)}
+              className={`px-4 py-2.5 rounded-xl text-xs font-bold disabled:opacity-40 ${handRaised ? 'bg-amber-600' : 'bg-slate-800'}`}
+            >
               ✋ {handRaised ? 'Lower Hand' : 'Raise Hand'}
             </button>
             <button onClick={() => setShowWhiteboard((v) => !v)} className={`px-4 py-2.5 rounded-xl text-xs font-bold ${showWhiteboard ? 'bg-emerald-600' : 'bg-slate-800'}`}>
@@ -4398,6 +5379,293 @@
     }
 
     // =========================================================================
+    // BAYAAN BUCKS CENTER SCREEN
+    // =========================================================================
+    function BayaanBucksCenterScreen({
+      user, users, classrooms, activeClassroom, transactions, myBalance,
+      onAwardSingle, onAwardWholeClass, onDonate, onRedeem,
+    }) {
+      const isStaff = isStaffRole(user.role);
+      const [selectedClassId, setSelectedClassId] = useState(activeClassroom?.id || classrooms[0]?.id || '');
+      const targetClass = classrooms.find((c) => c.id === selectedClassId) || classrooms[0] || null;
+      const [awardEmail, setAwardEmail] = useState('');
+      const [awardAmount, setAwardAmount] = useState('15');
+      const [awardReason, setAwardReason] = useState('Excellent Tajweed & Adab');
+      const [donateEmail, setDonateEmail] = useState('');
+      const [donateAmount, setDonateAmount] = useState('10');
+      const [donateReason, setDonateReason] = useState('JazakAllahu khayran for helping me!');
+
+      const enrolledList = targetClass?.enrolledEmails || [];
+      const classmateOptions = enrolledList.filter((em) => em.toLowerCase() !== (user.email || '').toLowerCase());
+
+      useEffect(() => {
+        if (!awardEmail && enrolledList.length > 0) setAwardEmail(enrolledList[0]);
+      }, [awardEmail, enrolledList]);
+
+      useEffect(() => {
+        if (!donateEmail && classmateOptions.length > 0) setDonateEmail(classmateOptions[0]);
+      }, [donateEmail, classmateOptions]);
+
+      const leaderboard = useMemo(() => {
+        const peopleMap = new Map();
+        (users || []).filter((u) => u.role === 'STUDENT').forEach((u) => {
+          peopleMap.set((u.email || u.uid).toLowerCase(), { uid: u.uid, name: u.name, email: u.email });
+        });
+        classrooms.forEach((c) => {
+          (c.enrolledEmails || []).forEach((em) => {
+            const lower = em.toLowerCase();
+            if (!peopleMap.has(lower)) {
+              peopleMap.set(lower, { uid: `email_${lower}`, name: em.split('@')[0], email: lower });
+            }
+          });
+        });
+        return Array.from(peopleMap.values())
+          .map((p) => ({ ...p, balance: computeBucksBalance(transactions, p.uid, p.email) }))
+          .sort((a, b) => b.balance - a.balance)
+          .slice(0, 8);
+      }, [users, classrooms, transactions]);
+
+      return (
+        <div className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
+          {/* Hero Wallet */}
+          <div className="rounded-3xl bg-gradient-to-br from-emerald-700 via-emerald-800 to-amber-700 text-white p-6 shadow-md flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-amber-200">Bayaan Academy Economy</p>
+              <h2 className="text-2xl sm:text-3xl font-extrabold mt-1">🪙 {myBalance} Bayaan Bucks</h2>
+              <p className="text-xs text-emerald-100 mt-1">
+                {isStaff
+                  ? 'Award students or whole classes for recitation, BA CW/HW, and good character.'
+                  : 'Earn Bayaan Bucks from teachers, donate to classmates, and redeem rewards.'}
+              </p>
+            </div>
+            {classrooms.length > 0 && (
+              <div className="bg-white/10 backdrop-blur rounded-2xl p-3">
+                <label className="block text-[10px] font-bold uppercase text-amber-100 mb-1">Active Class Context</label>
+                <select
+                  value={selectedClassId}
+                  onChange={(e) => setSelectedClassId(e.target.value)}
+                  className="px-3 py-1.5 rounded-xl bg-slate-900/70 text-white text-xs font-bold border border-white/20"
+                >
+                  {classrooms.map((c) => (
+                    <option key={c.id} value={c.id}>{c.title}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          <div className="grid md:grid-cols-2 gap-5">
+            {/* Staff Award Card */}
+            {isStaff && (
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-3">
+                <h3 className="font-bold text-base">🏆 Award Bayaan Bucks (Teacher / Admin)</h3>
+                <div className="space-y-2.5">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Student Email</label>
+                    {enrolledList.length > 0 ? (
+                      <select
+                        value={awardEmail}
+                        onChange={(e) => setAwardEmail(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700"
+                      >
+                        {enrolledList.map((em) => (
+                          <option key={em} value={em}>{em}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        value={awardEmail}
+                        onChange={(e) => setAwardEmail(e.target.value)}
+                        placeholder="student@school.edu"
+                        className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700"
+                      />
+                    )}
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <input
+                      type="number"
+                      min="1"
+                      max="1000"
+                      value={awardAmount}
+                      onChange={(e) => setAwardAmount(e.target.value)}
+                      placeholder="Amount"
+                      className="px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700"
+                    />
+                    <input
+                      type="text"
+                      value={awardReason}
+                      onChange={(e) => setAwardReason(e.target.value)}
+                      placeholder="Reason"
+                      className="col-span-2 px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={() => {
+                        const lower = awardEmail.trim().toLowerCase();
+                        if (!lower) return;
+                        const mu = users.find((u) => (u.email || '').toLowerCase() === lower);
+                        onAwardSingle(targetClass, mu?.uid || `email_${lower}`, mu?.name || lower.split('@')[0], lower, Number(awardAmount), awardReason);
+                      }}
+                      className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                    >
+                      🪙 Award Student
+                    </button>
+                    {targetClass && (
+                      <button
+                        onClick={() => onAwardWholeClass(targetClass, Number(awardAmount), awardReason)}
+                        className="flex-1 py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-amber-950 text-xs font-extrabold"
+                      >
+                        🎉 Award Whole Class
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Peer Donate Card */}
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-3">
+              <h3 className="font-bold text-base">🤝 Donate Bayaan Bucks to Classmate</h3>
+              <p className="text-xs text-slate-500">Share your earned Bayaan Bucks (up to {myBalance} BB) to encourage peers.</p>
+              <div className="space-y-2.5">
+                {classmateOptions.length > 0 ? (
+                  <select
+                    value={donateEmail}
+                    onChange={(e) => setDonateEmail(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700"
+                  >
+                    {classmateOptions.map((em) => (
+                      <option key={em} value={em}>{em}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    value={donateEmail}
+                    onChange={(e) => setDonateEmail(e.target.value)}
+                    placeholder="classmate@school.edu"
+                    className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700"
+                  />
+                )}
+                <div className="grid grid-cols-3 gap-2">
+                  <input
+                    type="number"
+                    min="1"
+                    max={Math.max(1, myBalance)}
+                    value={donateAmount}
+                    onChange={(e) => setDonateAmount(e.target.value)}
+                    className="px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700"
+                  />
+                  <input
+                    type="text"
+                    value={donateReason}
+                    onChange={(e) => setDonateReason(e.target.value)}
+                    placeholder="Encouragement note"
+                    className="col-span-2 px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700"
+                  />
+                </div>
+                <button
+                  disabled={myBalance <= 0 || !donateEmail.trim()}
+                  onClick={() => {
+                    const lower = donateEmail.trim().toLowerCase();
+                    const mu = users.find((u) => (u.email || '').toLowerCase() === lower);
+                    onDonate(targetClass, mu?.uid || `email_${lower}`, mu?.name || lower.split('@')[0], lower, Number(donateAmount), donateReason);
+                  }}
+                  className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 disabled:opacity-40 text-white text-xs font-bold"
+                >
+                  💚 Donate Bayaan Bucks
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Rewards Shop */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-3">
+            <h3 className="font-bold text-base">🎁 Bayaan Rewards Shop</h3>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {REWARD_CATALOG.map((rw) => (
+                <div key={rw.id} className="p-4 rounded-2xl border border-slate-200 dark:border-slate-700 flex flex-col justify-between gap-3 bg-slate-50/70 dark:bg-slate-800/40">
+                  <div>
+                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-extrabold">
+                      🪙 {rw.cost} BB
+                    </span>
+                    <h4 className="font-bold text-sm mt-2">{rw.title}</h4>
+                    <p className="text-xs text-slate-500 mt-1">{rw.description}</p>
+                  </div>
+                  <button
+                    disabled={myBalance < rw.cost}
+                    onClick={() => onRedeem(targetClass, rw)}
+                    className="w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-40 text-amber-950 text-xs font-extrabold"
+                  >
+                    {myBalance >= rw.cost ? 'Redeem Reward' : `Need ${rw.cost - myBalance} more BB`}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid md:grid-cols-2 gap-5">
+            {/* Leaderboard */}
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-3">
+              <h3 className="font-bold text-base">🥇 Student Bayaan Bucks Leaderboard</h3>
+              {leaderboard.length === 0 ? (
+                <p className="text-xs text-slate-500">No student balances yet.</p>
+              ) : (
+                <div className="space-y-2">
+                  {leaderboard.map((st, idx) => (
+                    <div key={st.uid} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between text-xs">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-900 font-extrabold flex items-center justify-center shrink-0">
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="font-bold truncate">{st.name}</p>
+                          <p className="text-[11px] text-slate-500 truncate">{st.email}</p>
+                        </div>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-950 font-extrabold shrink-0">
+                        🪙 {st.balance} BB
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Transaction Ledger */}
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-3">
+              <h3 className="font-bold text-base">📜 Bayaan Bucks Ledger ({transactions.length})</h3>
+              {transactions.length === 0 ? (
+                <p className="text-xs text-slate-500">No Bayaan Bucks transactions yet.</p>
+              ) : (
+                <div className="space-y-2 max-h-72 overflow-y-auto">
+                  {transactions.slice(0, 20).map((tx) => (
+                    <div key={tx.id} className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                            tx.txType === 'AWARD' ? 'bg-emerald-100 text-emerald-800'
+                            : tx.txType === 'DONATE' ? 'bg-sky-100 text-sky-800'
+                            : 'bg-amber-100 text-amber-800'
+                          }`}>
+                            {tx.txType}
+                          </span>
+                          <span className="font-bold truncate">{tx.fromName} → {tx.toName}</span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 truncate mt-0.5">{tx.reason} • {fmtTime(tx.createdAt)}</p>
+                      </div>
+                      <span className="font-extrabold text-amber-700 dark:text-amber-300 shrink-0">{tx.amount} BB</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
     // REUSABLE MODALS
     // =========================================================================
     function ModalShell({ title, onClose, children }) {
@@ -4414,9 +5682,9 @@
       );
     }
 
-    function CreateMultipleCoursesModal({ onClose, onCreateCourses }) {
+    function CreateMultipleCoursesModal({ onClose, onCreateCourses, onImportDivisionPack }) {
       const [courses, setCourses] = useState([
-        { title: '', description: '', channelType: 'CLASS', canvasCourseId: '' },
+        { title: '', description: '', channelType: 'CLASS', division: 'MS', baCourseCode: '' },
       ]);
       const [emailsText, setEmailsText] = useState('');
       const [dailyProgress, setDailyProgress] = useState(true);
@@ -4428,8 +5696,25 @@
       const validCount = courses.filter((c) => c.title.trim()).length;
 
       return (
-        <ModalShell title="Create Courses & Invite Students" onClose={onClose}>
+        <ModalShell title="Create ES / MS / HS Courses & Invite Students" onClose={onClose}>
           <div className="space-y-3">
+            {/* 1-Tap Bayaan Division Starter Packs */}
+            <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 space-y-2">
+              <p className="text-[11px] font-bold uppercase text-emerald-800 dark:text-emerald-300">✨ 1-Tap Bayaan Academy Division Starter Packs</p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {['ES', 'MS', 'HS'].map((divCode) => (
+                  <button
+                    key={divCode}
+                    type="button"
+                    onClick={() => onImportDivisionPack(divCode)}
+                    className="py-1.5 px-2 rounded-lg bg-white dark:bg-slate-900 border border-emerald-300 text-emerald-800 dark:text-emerald-300 text-xs font-bold hover:bg-emerald-100"
+                  >
+                    + Add {divCode} Pack
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="space-y-2.5">
               {courses.map((row, idx) => (
                 <div key={idx} className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2 bg-slate-50/70 dark:bg-slate-800/40">
@@ -4448,7 +5733,7 @@
                   <input
                     value={row.title}
                     onChange={(e) => updateRow(idx, { title: e.target.value })}
-                    placeholder="Course Title (e.g., Hifz Circle)"
+                    placeholder="Course Title (e.g., MS Quran & Tajweed)"
                     className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700"
                   />
                   <input
@@ -4457,28 +5742,38 @@
                     placeholder="Short Description"
                     className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700"
                   />
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-3 gap-2">
+                    <select
+                      value={row.division}
+                      onChange={(e) => updateRow(idx, { division: e.target.value })}
+                      className="px-2.5 py-2 rounded-xl border text-xs dark:bg-slate-800 dark:border-slate-700"
+                    >
+                      <option value="ES">ES (Elem)</option>
+                      <option value="MS">MS (Middle)</option>
+                      <option value="HS">HS (High)</option>
+                      <option value="ALL">All Divisions</option>
+                    </select>
                     <select
                       value={row.channelType}
                       onChange={(e) => updateRow(idx, { channelType: e.target.value })}
-                      className="px-3 py-2 rounded-xl border text-xs dark:bg-slate-800 dark:border-slate-700"
+                      className="px-2.5 py-2 rounded-xl border text-xs dark:bg-slate-800 dark:border-slate-700"
                     >
-                      <option value="CLASS">Standard Classroom</option>
-                      <option value="ANNOUNCEMENTS">Announcements Channel</option>
+                      <option value="CLASS">Classroom</option>
+                      <option value="ANNOUNCEMENTS">Announcements</option>
                       <option value="GENERAL_CHAT">General Chat</option>
                     </select>
                     <input
-                      value={row.canvasCourseId}
-                      onChange={(e) => updateRow(idx, { canvasCourseId: e.target.value })}
-                      placeholder="Optional Canvas ID"
-                      className="px-3 py-2 rounded-xl border text-xs dark:bg-slate-800 dark:border-slate-700"
+                      value={row.baCourseCode}
+                      onChange={(e) => updateRow(idx, { baCourseCode: e.target.value })}
+                      placeholder="BA Code (auto)"
+                      className="px-2.5 py-2 rounded-xl border text-xs dark:bg-slate-800 dark:border-slate-700"
                     />
                   </div>
                 </div>
               ))}
               <button
                 type="button"
-                onClick={() => setCourses((prev) => [...prev, { title: '', description: '', channelType: 'CLASS', canvasCourseId: '' }])}
+                onClick={() => setCourses((prev) => [...prev, { title: '', description: '', channelType: 'CLASS', division: 'MS', baCourseCode: '' }])}
                 className="w-full py-2 rounded-xl border border-dashed border-emerald-400 text-emerald-700 dark:text-emerald-300 text-xs font-bold hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
               >
                 + Add Another Course
@@ -4517,13 +5812,13 @@
       );
     }
 
-    function JoinCanvasModal({ onClose, onJoin }) {
+    function JoinBaCodeModal({ onClose, onJoin }) {
       const [val, setVal] = useState('');
       return (
-        <ModalShell title="Join from Canvas Instructure or Code" onClose={onClose}>
+        <ModalShell title="Join via BA CW/HW Code" onClose={onClose}>
           <div className="space-y-3">
-            <p className="text-xs text-slate-500">Paste a Canvas Course URL (e.g., https://bayaan.instructure.com/courses/10425), Course ID (10425), or Class Code.</p>
-            <input value={val} onChange={(e) => setVal(e.target.value)} placeholder="10425 or https://school.instructure.com/courses/10425" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            <p className="text-xs text-slate-500">Enter a BA CW/HW Code (e.g., <span className="mono">BA-MS-101</span>), Class ID, or Live BA invite link.</p>
+            <input value={val} onChange={(e) => setVal(e.target.value)} placeholder="BA-MS-101 or https://.../index.html?join=..." className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
             <div className="flex justify-end gap-2">
               <button onClick={onClose} className="px-4 py-2 rounded-xl border text-xs font-semibold">Cancel</button>
               <button disabled={!val.trim()} onClick={() => onJoin(val)} className="px-4 py-2 rounded-xl bg-emerald-600 disabled:opacity-40 text-white text-xs font-bold">Join Class</button>
@@ -4536,13 +5831,16 @@
     function ClassControlsModal({ classroom, onClose, onUpdateClassroom, notify }) {
       const toggles = [
         ['classLocked', 'Lock Class', 'Block new students from entering live classroom'],
+        ['forceStudentCamerasOn', 'Force All Student Cameras ON', 'Auto-requests and locks student cameras ON during session'],
+        ['autoMuteOnJoin', 'Auto-Mute Students on Join', 'Students enter live sessions muted by default'],
         ['muteStudentChat', 'Mute Student Chat', 'Only teachers & admins can post in chat'],
+        ['reactionsLocked', 'Lock Reactions & Hand Raise', 'Pause student reactions & hand raises temporarily'],
         ['whiteboardLocked', 'Lock Whiteboard', 'Make live whiteboard view-only for students'],
         ['screenShareAllowedForStudents', 'Student Screen Share', 'Allow students to present screen or slides'],
         ['screenShareProctorRequired', 'Screen-Share Proctor', 'Monitor student screen share during quizzes & live room'],
       ];
       return (
-        <ModalShell title="Classroom Controls" onClose={onClose}>
+        <ModalShell title="Live BA Classroom Moderation Controls" onClose={onClose}>
           <div className="space-y-3">
             {toggles.map(([key, label, sub]) => (
               <label key={key} className="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer">
@@ -4561,6 +5859,38 @@
                 />
               </label>
             ))}
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-700 grid grid-cols-3 gap-2">
+              <button
+                onClick={() => {
+                  onUpdateClassroom((c) => ({
+                    ...c,
+                    liveParticipants: (c.liveParticipants || []).map((p) => ({ ...p, handRaised: false })),
+                  }));
+                  notify('Lowered all raised hands.');
+                }}
+                className="py-2 px-2 rounded-xl border text-[11px] font-bold hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                ✋ Lower Hands
+              </button>
+              <button
+                onClick={() => {
+                  onUpdateClassroom((c) => ({ ...c, forceStudentCamerasOn: false, forceCameraStudentUids: [] }));
+                  notify('Cleared all camera locks.');
+                }}
+                className="py-2 px-2 rounded-xl border text-[11px] font-bold hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                📷 Clear Cams
+              </button>
+              <button
+                onClick={() => {
+                  onUpdateClassroom((c) => ({ ...c, kickedLiveUids: [], mutedChatStudentUids: [] }));
+                  notify('Unkicked & unmuted all students.');
+                }}
+                className="py-2 px-2 rounded-xl border text-[11px] font-bold hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                🔓 Unkick All
+              </button>
+            </div>
           </div>
         </ModalShell>
       );
@@ -4688,30 +6018,47 @@
       );
     }
 
-    function CanvasSyncModal({ classroom, onClose, onLink, onImport, notify }) {
-      const [instanceUrl, setInstanceUrl] = useState(classroom.canvasInstanceUrl || 'https://bayaan.instructure.com');
-      const [courseId, setCourseId] = useState(classroom.canvasCourseId || '10425');
-      const [token, setToken] = useState('');
-      const shareWebLink = `${getBaseWebUrl()}?classId=${encodeURIComponent(classroom.id)}&courseId=${encodeURIComponent(courseId.trim())}`;
+    function BaCwHwSyncModal({ classroom, onClose, onSaveCode, onImportPack, notify }) {
+      const [division, setDivision] = useState(classroom.division && classroom.division !== 'ALL' ? classroom.division : 'MS');
+      const [baCourseCode, setBaCourseCode] = useState(classroom.baCourseCode || generateBaCourseCode(division, classroom.title));
+      const shareWebLink = `${getBaseWebUrl()}?join=${encodeURIComponent(classroom.id)}&baCode=${encodeURIComponent(baCourseCode.trim())}`;
       return (
-        <ModalShell title="Canvas Instructure LMS Sync" onClose={onClose}>
+        <ModalShell title="BA CW/HW Hub & Division Pack" onClose={onClose}>
           <div className="space-y-3">
-            <input value={instanceUrl} onChange={(e) => setInstanceUrl(e.target.value)} placeholder="Canvas URL (https://school.instructure.com)" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
-            <input value={courseId} onChange={(e) => setCourseId(e.target.value)} placeholder="Canvas Course ID (e.g., 10425)" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
-            <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Optional Canvas API Token (never stored)" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            <div>
+              <label className="block text-xs font-bold mb-1">School Division</label>
+              <div className="grid grid-cols-3 gap-2">
+                {['ES', 'MS', 'HS'].map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setDivision(d)}
+                    className={`py-2 rounded-xl text-xs font-bold border ${
+                      division === d ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
+                    }`}
+                  >
+                    {d}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-bold mb-1">BA CW/HW Course Code</label>
+              <input value={baCourseCode} onChange={(e) => setBaCourseCode(e.target.value)} placeholder="BA-MS-101" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            </div>
             <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 space-y-1">
-              <p className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300">Canvas Module External URL</p>
+              <p className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300">Shareable Live BA Class &amp; CW/HW Join URL</p>
               <p className="mono text-[11px] break-all">{shareWebLink}</p>
               <button
-                onClick={() => { navigator.clipboard?.writeText(shareWebLink); notify('Copied Canvas External Tool URL!'); }}
+                onClick={() => { navigator.clipboard?.writeText(shareWebLink); notify('Copied BA CW/HW invite URL!'); }}
                 className="text-xs font-bold text-emerald-700 underline"
               >
-                Copy External Link
+                Copy Join URL
               </button>
             </div>
             <div className="flex justify-end gap-2">
-              <button onClick={() => onLink(instanceUrl, courseId)} className="px-3.5 py-2 rounded-xl border text-xs font-bold">Save Link</button>
-              <button onClick={() => onImport(instanceUrl, courseId, token)} className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Import Assignments</button>
+              <button onClick={() => onSaveCode(division, baCourseCode)} className="px-3.5 py-2 rounded-xl border text-xs font-bold">Save Code</button>
+              <button onClick={() => onImportPack(division, baCourseCode)} className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Import {division} CW/HW Pack</button>
             </div>
           </div>
         </ModalShell>

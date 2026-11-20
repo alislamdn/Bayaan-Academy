@@ -144,7 +144,7 @@ fun BayaanAcademyApp(
                 LaunchedEffect(pendingDeepLink, profile?.uid) {
                     val link = pendingDeepLink
                     if (!link.isNullOrBlank() && profile != null) {
-                        demoVm.joinFromCanvasOrInvite(link)
+                        demoVm.joinFromBaCodeOrInvite(link)
                         onClearPendingDeepLink()
                     }
                 }
@@ -165,8 +165,8 @@ fun BayaanAcademyApp(
 
         signedInUser == null -> {
             LandingAuthScreen(
-                pendingCanvasLink = pendingDeepLink,
-                onJoinCanvasWithDemoStudent = { linkOrCourse ->
+                pendingBaJoinLink = pendingDeepLink,
+                onJoinBaCodeWithDemoStudent = { linkOrCourse ->
                     onSetPendingDeepLink(linkOrCourse)
                     demoRole = UserRole.STUDENT
                 },
@@ -267,7 +267,7 @@ fun BayaanAcademyApp(
                             LaunchedEffect(pendingDeepLink, profile.uid) {
                                 val link = pendingDeepLink
                                 if (!link.isNullOrBlank()) {
-                                    firebaseVm.joinFromCanvasOrInvite(link)
+                                    firebaseVm.joinFromBaCodeOrInvite(link)
                                     onClearPendingDeepLink()
                                 }
                             }

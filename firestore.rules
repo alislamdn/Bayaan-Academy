@@ -108,7 +108,7 @@ service cloud.firestore {
 
     function isValidClassroom(data) {
       return isStringBounded(data.title, 2, 80) &&
-             isStringBounded(data.description, 0, 240) &&
+             (data.description is string && data.description.size() <= 240) &&
              data.channelType in ['CLASS', 'ANNOUNCEMENTS', 'GENERAL_CHAT'] &&
              isStringBounded(data.ownerId, 1, 128) &&
              isBoundedList(data.staffUids, 20) &&
@@ -118,24 +118,30 @@ service cloud.firestore {
              data.muteStudentChat is bool &&
              data.proctorModeActive is bool &&
              data.dailyProgressEnabled is bool &&
-             (!('pinnedAnnouncementId' in data) || isStringBounded(data.pinnedAnnouncementId, 0, 128)) &&
-             (!('pinnedAnnouncementText' in data) || isStringBounded(data.pinnedAnnouncementText, 0, 500)) &&
+             (!('pinnedAnnouncementId' in data) || (data.pinnedAnnouncementId is string && data.pinnedAnnouncementId.size() <= 128)) &&
+             (!('pinnedAnnouncementText' in data) || (data.pinnedAnnouncementText is string && data.pinnedAnnouncementText.size() <= 500)) &&
              (!('liveSessionActive' in data) || data.liveSessionActive is bool) &&
-             (!('liveHostName' in data) || isStringBounded(data.liveHostName, 0, 80)) &&
+             (!('liveHostName' in data) || (data.liveHostName is string && data.liveHostName.size() <= 80)) &&
              (!('classLocked' in data) || data.classLocked is bool) &&
              (!('whiteboardLocked' in data) || data.whiteboardLocked is bool) &&
              (!('screenShareAllowedForStudents' in data) || data.screenShareAllowedForStudents is bool) &&
-             (!('spotlightUid' in data) || isStringBounded(data.spotlightUid, 0, 128)) &&
+             (!('spotlightUid' in data) || (data.spotlightUid is string && data.spotlightUid.size() <= 128)) &&
              (!('screenShareActive' in data) || data.screenShareActive is bool) &&
-             (!('screenSharePresenterUid' in data) || isStringBounded(data.screenSharePresenterUid, 0, 128)) &&
-             (!('screenSharePresenterName' in data) || isStringBounded(data.screenSharePresenterName, 0, 80)) &&
-             (!('screenShareMode' in data) || isStringBounded(data.screenShareMode, 0, 32)) &&
-             (!('screenShareTitle' in data) || isStringBounded(data.screenShareTitle, 0, 120)) &&
-             (!('screenShareBody' in data) || isStringBounded(data.screenShareBody, 0, 1000)) &&
+             (!('screenSharePresenterUid' in data) || (data.screenSharePresenterUid is string && data.screenSharePresenterUid.size() <= 128)) &&
+             (!('screenSharePresenterName' in data) || (data.screenSharePresenterName is string && data.screenSharePresenterName.size() <= 80)) &&
+             (!('screenShareMode' in data) || (data.screenShareMode is string && data.screenShareMode.size() <= 32)) &&
+             (!('screenShareTitle' in data) || (data.screenShareTitle is string && data.screenShareTitle.size() <= 120)) &&
+             (!('screenShareBody' in data) || (data.screenShareBody is string && data.screenShareBody.size() <= 1000)) &&
              (!('lessonTimerEndMs' in data) || (data.lessonTimerEndMs is int && data.lessonTimerEndMs >= 0)) &&
-             (!('canvasCourseId' in data) || isStringBounded(data.canvasCourseId, 0, 64)) &&
-             (!('canvasInstanceUrl' in data) || isStringBounded(data.canvasInstanceUrl, 0, 200)) &&
-             (!('screenShareProctorRequired' in data) || data.screenShareProctorRequired is bool);
+             (!('division' in data) || data.division in ['ES', 'MS', 'HS', 'ALL']) &&
+             (!('baCourseCode' in data) || (data.baCourseCode is string && data.baCourseCode.size() <= 64)) &&
+             (!('screenShareProctorRequired' in data) || data.screenShareProctorRequired is bool) &&
+             (!('forceStudentCamerasOn' in data) || data.forceStudentCamerasOn is bool) &&
+             (!('forceCameraStudentUids' in data) || (data.forceCameraStudentUids is list && data.forceCameraStudentUids.size() <= 100)) &&
+             (!('mutedChatStudentUids' in data) || (data.mutedChatStudentUids is list && data.mutedChatStudentUids.size() <= 100)) &&
+             (!('kickedLiveUids' in data) || (data.kickedLiveUids is list && data.kickedLiveUids.size() <= 100)) &&
+             (!('reactionsLocked' in data) || data.reactionsLocked is bool) &&
+             (!('autoMuteOnJoin' in data) || data.autoMuteOnJoin is bool);
     }
 
     function isValidMessage(data) {
@@ -160,6 +166,8 @@ service cloud.firestore {
              data.handRaised is bool &&
              data.speaking is bool &&
              isStringBounded(data.reaction, 0, 24) &&
+             (!('cameraForcedByStaff' in data) || data.cameraForcedByStaff is bool) &&
+             (!('cameraComplianceStatus' in data) || data.cameraComplianceStatus in ['ACTIVE', 'PERMISSION_REQUIRED', 'OFF']) &&
              isStringBounded(data.classOwnerId, 1, 128) &&
              isBoundedList(data.memberUids, 200) &&
              isBoundedList(data.enrolledEmails, 100);
@@ -282,6 +290,22 @@ service cloud.firestore {
              data.status in ['PENDING', 'APPROVED', 'REJECTED'];
     }
 
+    function isValidBucksTx(data) {
+      return data.txType in ['AWARD', 'DONATE', 'REDEEM'] &&
+             data.amount is int && data.amount >= 1 && data.amount <= 1000 &&
+             isStringBounded(data.fromUid, 1, 128) &&
+             isStringBounded(data.fromName, 1, 80) &&
+             isStringBounded(data.fromEmail, 1, 150) &&
+             isStringBounded(data.toUid, 1, 128) &&
+             isStringBounded(data.toName, 1, 80) &&
+             isStringBounded(data.toEmail, 1, 150) &&
+             isStringBounded(data.reason, 0, 200) &&
+             isStringBounded(data.classId, 1, 128) &&
+             isStringBounded(data.classOwnerId, 1, 128) &&
+             isBoundedList(data.staffUids, 20) &&
+             isBoundedList(data.memberUids, 200);
+    }
+
     // --- 1. USERS ---
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isBootstrappedAdmin());
@@ -339,7 +363,10 @@ service cloud.firestore {
                          'spotlightUid', 'screenShareActive', 'screenSharePresenterUid',
                          'screenSharePresenterName', 'screenShareMode', 'screenShareTitle',
                          'screenShareBody', 'lessonTimerEndMs',
-                         'canvasCourseId', 'canvasInstanceUrl', 'screenShareProctorRequired',
+                         'division', 'baCourseCode', 'screenShareProctorRequired',
+                         'forceStudentCamerasOn', 'forceCameraStudentUids',
+                         'mutedChatStudentUids', 'kickedLiveUids',
+                         'reactionsLocked', 'autoMuteOnJoin',
                          'createdAt', 'updatedAt'
                        ]) &&
                        isValidClassroom(incoming()) &&
@@ -354,17 +381,26 @@ service cloud.firestore {
                        (
                          (
                            isClassStaff(existing()) &&
-                           incoming().diff(existing()).affectedKeys().hasOnly([
-                             'title', 'description', 'staffUids', 'studentUids', 'enrolledEmails',
-                             'approvedParentUids', 'muteStudentChat', 'proctorModeActive',
-                             'dailyProgressEnabled', 'pinnedAnnouncementId', 'pinnedAnnouncementText',
+                           !incoming().diff(existing()).affectedKeys().hasAny(['ownerId', 'channelType', 'createdAt']) &&
+                           incoming().keys().hasOnly([
+                             'title', 'description', 'channelType', 'ownerId',
+                             'staffUids', 'studentUids', 'enrolledEmails', 'approvedParentUids',
+                             'muteStudentChat', 'proctorModeActive', 'dailyProgressEnabled',
+                             'pinnedAnnouncementId', 'pinnedAnnouncementText',
                              'liveSessionActive', 'liveHostName',
                              'classLocked', 'whiteboardLocked', 'screenShareAllowedForStudents',
                              'spotlightUid', 'screenShareActive', 'screenSharePresenterUid',
                              'screenSharePresenterName', 'screenShareMode', 'screenShareTitle',
                              'screenShareBody', 'lessonTimerEndMs',
-                             'canvasCourseId', 'canvasInstanceUrl', 'screenShareProctorRequired', 'updatedAt'
+                             'division', 'baCourseCode', 'screenShareProctorRequired',
+                             'forceStudentCamerasOn', 'forceCameraStudentUids',
+                             'mutedChatStudentUids', 'kickedLiveUids',
+                             'reactionsLocked', 'autoMuteOnJoin', 'createdAt', 'updatedAt'
                            ])
+                         ) ||
+                         (
+                           (request.auth.uid in existing().approvedParentUids) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['forceCameraStudentUids', 'updatedAt'])
                          ) ||
                          (
                            incoming().diff(existing()).affectedKeys().hasOnly([
@@ -384,8 +420,8 @@ service cloud.firestore {
                            (
                              isEnrolledByEmail(existing()) ||
                              (
-                               ('canvasCourseId' in existing()) &&
-                               existing().canvasCourseId != '' &&
+                               ('baCourseCode' in existing()) &&
+                               existing().baCourseCode != '' &&
                                (!('classLocked' in existing()) || existing().classLocked == false) &&
                                incoming().studentUids.hasAll(existing().studentUids) &&
                                incoming().studentUids.size() <= existing().studentUids.size() + 1
@@ -420,7 +456,7 @@ service cloud.firestore {
                          hasValidTimestampsOnCreate(incoming()) &&
                          parentClassExists(classId) &&
                          isClassMember(parentClassData(classId)) &&
-                         (!parentClassData(classId).muteStudentChat || isClassStaff(parentClassData(classId))) &&
+                         ((!parentClassData(classId).muteStudentChat && !(request.auth.uid in parentClassData(classId).get('mutedChatStudentUids', []))) || isClassStaff(parentClassData(classId))) &&
                          (!incoming().pinned || isClassStaff(parentClassData(classId)));
 
         allow update: if isSignedIn() &&
@@ -741,13 +777,14 @@ service cloud.firestore {
                          ]) &&
                          incoming().keys().hasOnly([
                            'uid', 'name', 'role', 'cameraEnabled', 'micMuted', 'handRaised', 'speaking',
-                           'reaction', 'classOwnerId', 'memberUids', 'enrolledEmails', 'createdAt', 'updatedAt'
+                           'reaction', 'cameraForcedByStaff', 'cameraComplianceStatus',
+                           'classOwnerId', 'memberUids', 'enrolledEmails', 'createdAt', 'updatedAt'
                          ]) &&
                          isValidLiveParticipant(incoming()) &&
                          hasValidTimestampsOnCreate(incoming()) &&
                          parentClassExists(classId) &&
                          isClassMember(parentClassData(classId)) &&
-                         (!('classLocked' in parentClassData(classId)) || parentClassData(classId).classLocked == false || isClassStaff(parentClassData(classId)));
+                         ((!parentClassData(classId).get('classLocked', false) && !(request.auth.uid in parentClassData(classId).get('kickedLiveUids', []))) || isClassStaff(parentClassData(classId)));
 
         allow update: if isSignedIn() &&
                          isValidId(classId) &&
@@ -761,14 +798,14 @@ service cloud.firestore {
                            (
                              request.auth.uid == participantUid &&
                              incoming().diff(existing()).affectedKeys().hasOnly([
-                               'cameraEnabled', 'micMuted', 'handRaised', 'speaking', 'reaction',
+                               'cameraEnabled', 'cameraComplianceStatus', 'micMuted', 'handRaised', 'speaking', 'reaction',
                                'memberUids', 'enrolledEmails', 'updatedAt'
                              ])
                            ) ||
                            (
                              isClassStaff(parentClassData(classId)) &&
                              incoming().diff(existing()).affectedKeys().hasOnly([
-                               'micMuted', 'handRaised', 'speaking', 'memberUids', 'enrolledEmails', 'updatedAt'
+                               'micMuted', 'handRaised', 'speaking', 'cameraForcedByStaff', 'memberUids', 'enrolledEmails', 'updatedAt'
                              ])
                            )
                          );
@@ -988,33 +1025,91 @@ service cloud.firestore {
       allow delete: if isSignedIn() && isValidId(classId) && (existing().classOwnerId == request.auth.uid || isBootstrappedAdmin());
     }
 
-    // --- 5. CANVAS INSTRUCTURE COURSE LOOKUP (NO PII, GET BY COURSE ID ONLY) ---
-    match /canvas_courses/{courseId} {
-      allow get: if isSignedIn() && isValidId(courseId);
+    // --- 5. BA CW/HW COURSE LOOKUP (NO PII, GET BY COURSE CODE ONLY) ---
+    match /ba_courses/{courseCode} {
+      allow get: if isSignedIn() && isValidId(courseCode);
       allow list: if false;
 
       allow create: if isSignedIn() &&
-                       isValidId(courseId) &&
+                       isValidId(courseCode) &&
                        incoming().classOwnerId == request.auth.uid &&
                        (request.auth.uid in incoming().staffUids) &&
                        incoming().keys().hasAll(['classId', 'title', 'classOwnerId', 'staffUids', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['classId', 'title', 'classOwnerId', 'staffUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['classId', 'title', 'division', 'classOwnerId', 'staffUids', 'createdAt', 'updatedAt']) &&
                        isStringBounded(incoming().classId, 1, 128) &&
                        isStringBounded(incoming().title, 2, 80) &&
+                       (!('division' in incoming()) || incoming().division in ['ES', 'MS', 'HS', 'ALL']) &&
                        isBoundedList(incoming().staffUids, 20) &&
                        hasValidTimestampsOnCreate(incoming());
 
       allow update: if isSignedIn() &&
-                       isValidId(courseId) &&
+                       isValidId(courseCode) &&
                        (existing().classOwnerId == request.auth.uid || request.auth.uid in existing().staffUids || isBootstrappedAdmin()) &&
                        incoming().classOwnerId == existing().classOwnerId &&
                        isStringBounded(incoming().classId, 1, 128) &&
                        isStringBounded(incoming().title, 2, 80) &&
+                       (!('division' in incoming()) || incoming().division in ['ES', 'MS', 'HS', 'ALL']) &&
                        isBoundedList(incoming().staffUids, 20) &&
                        hasValidTimestampsOnUpdate(incoming(), existing()) &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['classId', 'title', 'staffUids', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['classId', 'title', 'division', 'staffUids', 'updatedAt']);
 
-      allow delete: if isSignedIn() && isValidId(courseId) && (existing().classOwnerId == request.auth.uid || isBootstrappedAdmin());
+      allow delete: if isSignedIn() && isValidId(courseCode) && (existing().classOwnerId == request.auth.uid || isBootstrappedAdmin());
+    }
+
+    // --- 6. BAYAAN BUCKS IMMUTABLE LEDGER ---
+    match /bucks_transactions/{txId} {
+      allow get: if isSignedIn() &&
+                    isValidId(txId) &&
+                    (existing().fromUid == request.auth.uid ||
+                     existing().toUid == request.auth.uid ||
+                     existing().classOwnerId == request.auth.uid ||
+                     (request.auth.uid in existing().staffUids) ||
+                     (request.auth.uid in existing().memberUids) ||
+                     isBootstrappedAdmin());
+
+      allow list: if isSignedIn() &&
+                     (existing().fromUid == request.auth.uid ||
+                      existing().toUid == request.auth.uid ||
+                      existing().classOwnerId == request.auth.uid ||
+                      (request.auth.uid in existing().staffUids) ||
+                      (request.auth.uid in existing().memberUids) ||
+                      isBootstrappedAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(txId) &&
+                       incoming().fromUid == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'txType', 'amount', 'fromUid', 'fromName', 'fromEmail',
+                         'toUid', 'toName', 'toEmail', 'reason', 'classId', 'classOwnerId',
+                         'staffUids', 'memberUids', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'txType', 'amount', 'fromUid', 'fromName', 'fromEmail',
+                         'toUid', 'toName', 'toEmail', 'reason', 'classId', 'classOwnerId',
+                         'staffUids', 'memberUids', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidBucksTx(incoming()) &&
+                       hasValidTimestampsOnCreate(incoming()) &&
+                       parentClassExists(incoming().classId) &&
+                       (
+                         (
+                           incoming().txType == 'AWARD' &&
+                           isClassStaff(parentClassData(incoming().classId))
+                         ) ||
+                         (
+                           incoming().txType == 'DONATE' &&
+                           incoming().toUid != request.auth.uid &&
+                           incoming().amount <= 500 &&
+                           isClassMember(parentClassData(incoming().classId))
+                         ) ||
+                         (
+                           incoming().txType == 'REDEEM' &&
+                           incoming().toUid == 'BAYAAN_STORE' &&
+                           isClassMember(parentClassData(incoming().classId))
+                         )
+                       );
+
+      allow update, delete: if false;
     }
   }
 }

@@ -71,15 +71,17 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.data.canvas.CanvasLmsClient
+import com.example.data.bacwhw.BaCwHwClient
 import com.example.data.model.Classroom
 import com.example.data.model.ClassworkItem
 import com.example.data.model.ClassworkSubmission
 import com.example.data.model.ClassworkType
+import com.example.data.model.CourseDivision
 import com.example.data.model.DailyProgressEntry
 import com.example.data.model.SubmissionStatus
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
+import com.example.ui.components.DivisionBadgeChip
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.EmeraldContainer
@@ -103,8 +105,8 @@ fun ClassworkProgressTab(
     onSubmitClasswork: (item: ClassworkItem, responseText: String, attachmentUrl: String) -> Unit,
     onCompleteLesson: (item: ClassworkItem) -> Unit,
     onGradeSubmission: (submissionId: String, score: Long, feedback: String) -> Unit,
-    onLinkCanvasCourse: (instanceUrl: String, courseId: String) -> Unit,
-    onImportFromCanvasApi: (instanceUrl: String, courseId: String, apiToken: String) -> Unit,
+    onUpdateBaCourseLink: (baCourseCode: String, division: CourseDivision) -> Unit,
+    onImportBaCwHwPack: (division: CourseDivision, baCourseCode: String) -> Unit,
     onSaveDailyProgress: (DailyProgressEntry) -> Unit,
     onFeedback: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -117,7 +119,7 @@ fun ClassworkProgressTab(
     var bookmarkedIds by remember(profile.uid) { mutableStateOf(setOf<String>()) }
     var showAddClassworkDialog by remember { mutableStateOf(false) }
     var defaultAddType by remember { mutableStateOf(ClassworkType.ASSIGNMENT) }
-    var showCanvasSyncDialog by remember { mutableStateOf(false) }
+    var showBaCwHwDialog by remember { mutableStateOf(false) }
     var readingLessonItem by remember { mutableStateOf<ClassworkItem?>(null) }
     var submittingAssignmentItem by remember { mutableStateOf<ClassworkItem?>(null) }
     var gradingClassworkItem by remember { mutableStateOf<ClassworkItem?>(null) }
@@ -199,15 +201,15 @@ fun ClassworkProgressTab(
                         Text("Post Work", fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                     OutlinedButton(
-                        onClick = { showCanvasSyncDialog = true },
+                        onClick = { showBaCwHwDialog = true },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .height(48.dp)
-                            .testTag("sync_canvas_button")
+                            .testTag("sync_ba_cwhw_button")
                     ) {
                         Icon(Icons.Rounded.Sync, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Canvas LMS", maxLines = 1)
+                        Text("BA CW/HW", maxLines = 1)
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
@@ -233,7 +235,7 @@ fun ClassworkProgressTab(
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
-                            if (items.isNotEmpty() || classroom.canvasCourseId.isNotBlank()) {
+                            if (items.isNotEmpty() || classroom.baCourseCode.isNotBlank()) {
                                 item {
                                     LearningOverviewBanner(
                                         classroom = classroom,
@@ -572,16 +574,16 @@ fun ClassworkProgressTab(
         )
     }
 
-    if (showCanvasSyncDialog) {
-        CanvasCourseSyncDialog(
+    if (showBaCwHwDialog) {
+        BaCwHwSyncDialog(
             classroom = classroom,
-            onDismiss = { showCanvasSyncDialog = false },
-            onLinkCourse = { url, courseId ->
-                onLinkCanvasCourse(url, courseId)
+            onDismiss = { showBaCwHwDialog = false },
+            onSaveLink = { code, div ->
+                onUpdateBaCourseLink(code, div)
             },
-            onImportFromApi = { url, courseId, token ->
-                onImportFromCanvasApi(url, courseId, token)
-                showCanvasSyncDialog = false
+            onImportPack = { div, code ->
+                onImportBaCwHwPack(div, code)
+                showBaCwHwDialog = false
             },
             onFeedback = onFeedback
         )
@@ -684,15 +686,18 @@ private fun LearningOverviewBanner(
                         color = Slate600
                     )
                 }
-                if (classroom.canvasCourseId.isNotBlank()) {
-                    Surface(color = PureWhite, shape = RoundedCornerShape(50), border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.4f))) {
-                        Text(
-                            text = "Canvas #${classroom.canvasCourseId}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = EmeraldDeep,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    DivisionBadgeChip(division = classroom.parsedDivision)
+                    if (classroom.baCourseCode.isNotBlank()) {
+                        Surface(color = PureWhite, shape = RoundedCornerShape(50), border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.4f))) {
+                            Text(
+                                text = "BA CW/HW ${classroom.baCourseCode}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = EmeraldDeep,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -759,10 +764,10 @@ private fun ClassworkCard(
                         )
                     }
                 }
-                if (item.externalSource == "CANVAS_INSTRUCTURE") {
+                if (item.externalSource == "BA_CW_HW") {
                     Surface(shape = RoundedCornerShape(8.dp), color = SkyContainer) {
                         Text(
-                            text = "CANVAS",
+                            text = "BA CW/HW",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = SkyInfo,
@@ -1053,7 +1058,7 @@ private fun SubmitAssignmentDialog(
                 OutlinedTextField(
                     value = attachmentUrl,
                     onValueChange = { attachmentUrl = it },
-                    label = { Text("Google Drive / Canvas File Link (Optional)") },
+                    label = { Text("Resource / Attachment Link (Optional)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1159,67 +1164,76 @@ private fun TeacherSubmissionsGradingDialog(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CanvasCourseSyncDialog(
+private fun BaCwHwSyncDialog(
     classroom: Classroom,
     onDismiss: () -> Unit,
-    onLinkCourse: (instanceUrl: String, courseId: String) -> Unit,
-    onImportFromApi: (instanceUrl: String, courseId: String, apiToken: String) -> Unit,
+    onSaveLink: (baCourseCode: String, division: CourseDivision) -> Unit,
+    onImportPack: (division: CourseDivision, baCourseCode: String) -> Unit,
     onFeedback: (String) -> Unit
 ) {
     val clipboardManager = LocalClipboardManager.current
-    var instanceUrl by remember {
-        mutableStateOf(classroom.canvasInstanceUrl.ifBlank { "https://bayaan.instructure.com" })
+    var selectedDivision by remember {
+        mutableStateOf(
+            if (classroom.parsedDivision == CourseDivision.ALL) CourseDivision.MS else classroom.parsedDivision
+        )
     }
-    var courseId by remember { mutableStateOf(classroom.canvasCourseId) }
-    var apiToken by remember { mutableStateOf("") }
+    var baCourseCode by remember {
+        mutableStateOf(
+            classroom.baCourseCode.ifBlank {
+                BaCwHwClient.generateCourseCode(selectedDivision, classroom.title)
+            }
+        )
+    }
 
-    val deepLink = CanvasLmsClient.buildCanvasJoinDeepLink(
+    val deepLink = BaCwHwClient.buildBaJoinDeepLink(
         classId = classroom.id,
-        canvasCourseId = courseId,
-        canvasInstanceUrl = instanceUrl
+        baCourseCode = baCourseCode
     )
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Canvas Instructure Sync") },
+        title = { Text("BA CW/HW Integration") },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.verticalScroll(rememberScrollState())
             ) {
                 Text(
-                    text = "Link this classroom to a Canvas Instructure course so students can join directly from Canvas Modules or Course ID.",
+                    text = "Bayaan Academy's built-in Classwork & Homework (BA CW/HW) hub. Assign an ES/MS/HS division, share the join link, or deploy ready-to-teach CW/HW packets.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Slate600
                 )
+                Text("School Division", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(CourseDivision.ES, CourseDivision.MS, CourseDivision.HS).forEach { div ->
+                        FilterChip(
+                            selected = selectedDivision == div,
+                            onClick = { selectedDivision = div },
+                            label = { Text(div.label) }
+                        )
+                    }
+                }
                 OutlinedTextField(
-                    value = instanceUrl,
-                    onValueChange = { instanceUrl = it },
-                    label = { Text("Canvas Domain URL") },
-                    placeholder = { Text("https://school.instructure.com") },
+                    value = baCourseCode,
+                    onValueChange = { baCourseCode = it.uppercase() },
+                    label = { Text("BA CW/HW Course Code") },
+                    placeholder = { Text("e.g., BA-MS-101") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("canvas_instance_url_input")
-                )
-                OutlinedTextField(
-                    value = courseId,
-                    onValueChange = { courseId = it },
-                    label = { Text("Canvas Course ID") },
-                    placeholder = { Text("e.g., 10425") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("canvas_course_id_input")
+                    modifier = Modifier.fillMaxWidth().testTag("ba_course_code_input")
                 )
                 Button(
-                    onClick = { onLinkCourse(instanceUrl, courseId) },
-                    modifier = Modifier.fillMaxWidth().height(46.dp).testTag("link_canvas_course_button")
+                    onClick = { onSaveLink(baCourseCode, selectedDivision) },
+                    modifier = Modifier.fillMaxWidth().height(46.dp).testTag("save_ba_course_link_button")
                 ) {
-                    Text("Save Canvas Course Link")
+                    Text("Save Division & BA Code")
                 }
 
                 HorizontalDivider()
 
                 Text(
-                    text = "Canvas External Tool / Join URI:",
+                    text = "Live BA class Student Invite Link:",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -1238,37 +1252,29 @@ private fun CanvasCourseSyncDialog(
                 OutlinedButton(
                     onClick = {
                         clipboardManager.setText(AnnotatedString(deepLink))
-                        onFeedback("Copied Canvas External Link! Paste it into a Canvas Module item.")
+                        onFeedback("Copied Live BA class invite link!")
                     },
                     modifier = Modifier.fillMaxWidth().height(46.dp)
                 ) {
                     Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Copy Canvas Module Deep Link")
+                    Text("Copy BA CW/HW Invite Link")
                 }
 
                 HorizontalDivider()
 
                 Text(
-                    text = "Import Assignments & Modules (Canvas API v1)",
+                    text = "Deploy Ready-to-Teach BA CW/HW Pack:",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold
                 )
-                OutlinedTextField(
-                    value = apiToken,
-                    onValueChange = { apiToken = it },
-                    label = { Text("Canvas API Access Token (Optional if public)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("canvas_api_token_input")
-                )
                 OutlinedButton(
-                    onClick = { onImportFromApi(instanceUrl, courseId, apiToken) },
-                    enabled = instanceUrl.isNotBlank() && courseId.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth().height(46.dp).testTag("import_canvas_api_button")
+                    onClick = { onImportPack(selectedDivision, baCourseCode) },
+                    modifier = Modifier.fillMaxWidth().height(46.dp).testTag("import_ba_cwhw_pack_button")
                 ) {
                     Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Fetch Assignments & Modules")
+                    Text("Add ${selectedDivision.shortLabel} Classwork & Homework Pack")
                 }
             }
         },

@@ -3,12 +3,14 @@ package com.example.data.repository
 import com.example.data.model.AssessmentQuiz
 import com.example.data.model.AttendanceRecord
 import com.example.data.model.AttendanceStatus
+import com.example.data.model.BayaanBucksTx
 import com.example.data.model.ChannelType
 import com.example.data.model.ChatMessage
 import com.example.data.model.Classroom
 import com.example.data.model.ClassworkItem
 import com.example.data.model.ClassworkSubmission
 import com.example.data.model.ClassworkType
+import com.example.data.model.CourseDivision
 import com.example.data.model.DailyProgressEntry
 import com.example.data.model.LiveParticipant
 import com.example.data.model.LivePoll
@@ -42,12 +44,14 @@ interface AcademyRepository {
         title: String,
         description: String,
         channelType: ChannelType,
-        dailyProgressEnabled: Boolean
+        dailyProgressEnabled: Boolean,
+        division: CourseDivision = CourseDivision.ALL,
+        baCourseCode: String = ""
     ): Result<String>
 
     suspend fun createMultipleCourses(
         ownerProfile: UserProfile,
-        courses: List<Pair<String, String>>,
+        courses: List<Triple<String, String, CourseDivision>>,
         studentEmails: List<String>,
         dailyProgressEnabled: Boolean
     ): Result<List<String>>
@@ -186,7 +190,8 @@ interface AcademyRepository {
         micMuted: Boolean,
         handRaised: Boolean,
         speaking: Boolean,
-        reaction: String
+        reaction: String,
+        cameraComplianceStatus: String = if (cameraEnabled) "ACTIVE" else "OFF"
     ): Result<Unit>
 
     suspend fun leaveLiveSession(classId: String, uid: String): Result<Unit>
@@ -226,19 +231,31 @@ interface AcademyRepository {
 
     suspend fun toggleScreenShareProctorRequired(classId: String, required: Boolean): Result<Unit>
 
-    suspend fun updateCanvasCourseLink(
+    suspend fun toggleForceStudentCameras(classId: String, forced: Boolean): Result<Unit>
+
+    suspend fun setStudentCameraForced(classroom: Classroom, studentUid: String, forced: Boolean): Result<Unit>
+
+    suspend fun toggleStudentChatMuted(classroom: Classroom, studentUid: String, muted: Boolean): Result<Unit>
+
+    suspend fun kickLiveParticipant(classroom: Classroom, participantUid: String, kicked: Boolean): Result<Unit>
+
+    suspend fun toggleReactionsLocked(classId: String, locked: Boolean): Result<Unit>
+
+    suspend fun toggleAutoMuteOnJoin(classId: String, autoMute: Boolean): Result<Unit>
+
+    suspend fun updateBaCourseLink(
         classId: String,
         title: String,
+        division: CourseDivision,
         ownerId: String,
         staffUids: List<String>,
-        instanceUrl: String,
-        courseId: String
+        baCourseCode: String
     ): Result<Unit>
 
-    suspend fun joinClassroomFromCanvasOrCode(
+    suspend fun joinClassroomByBaCode(
         profile: UserProfile,
         classIdOrCode: String,
-        canvasCourseId: String
+        baCourseCode: String
     ): Result<String>
 
     suspend fun setSpotlightParticipant(classId: String, uid: String): Result<Unit>
@@ -269,4 +286,33 @@ interface AcademyRepository {
     ): Result<Unit>
 
     suspend fun markAllEnrolledPresent(classroom: Classroom, markedByUid: String): Result<Unit>
+
+    fun observeBucksTransactions(uid: String): Flow<List<BayaanBucksTx>>
+
+    suspend fun awardBayaanBucks(
+        classroom: Classroom,
+        staffProfile: UserProfile,
+        toUid: String,
+        toName: String,
+        toEmail: String,
+        amount: Long,
+        reason: String
+    ): Result<Unit>
+
+    suspend fun donateBayaanBucks(
+        classroom: Classroom,
+        fromProfile: UserProfile,
+        toUid: String,
+        toName: String,
+        toEmail: String,
+        amount: Long,
+        reason: String
+    ): Result<Unit>
+
+    suspend fun redeemBayaanBucksReward(
+        classroom: Classroom,
+        studentProfile: UserProfile,
+        rewardTitle: String,
+        cost: Long
+    ): Result<Unit>
 }

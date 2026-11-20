@@ -724,26 +724,27 @@ test("Class Controls: Lock Class blocks new live joins, Share Screen & Spotlight
   );
 });
 
-test("Canvas Instructure join, Classwork submissions & grading, and Screen-Share Proctor Mode work", async () => {
+test("BA CW/HW join, ES/MS/HS divisions, Classwork submissions & grading, and Screen-Share Proctor Mode work", async () => {
   await seedQuranClassroom();
   const teacherDb = testEnv.authenticatedContext(TEACHER_UID, { email: "ustadh@bayaan.org", email_verified: true }).firestore();
   const studentDb = testEnv.authenticatedContext(STUDENT_UID, { email: STUDENT_EMAIL, email_verified: true }).firestore();
-  const canvasJoinerDb = testEnv.authenticatedContext(OUTSIDER_UID, { email: "canvas.learner@school.edu", email_verified: true }).firestore();
+  const baJoinerDb = testEnv.authenticatedContext(OUTSIDER_UID, { email: "ba.learner@bayaan.academy", email_verified: true }).firestore();
   const now = pastDate(10000);
 
-  // Teacher links Canvas course & enables Screen-Share Proctor Required
+  // Teacher links BA CW/HW course code & ES/MS/HS division + Screen-Share Proctor Required
   await assertSucceeds(
     teacherDb.collection("classrooms").doc("quran_tajweed").update({
-      canvasCourseId: "10425",
-      canvasInstanceUrl: "https://school.instructure.com",
+      division: "MS",
+      baCourseCode: "BA-MS-104",
       screenShareProctorRequired: true,
       updatedAt: pastDate(),
     })
   );
   await assertSucceeds(
-    teacherDb.collection("canvas_courses").doc("10425").set({
+    teacherDb.collection("ba_courses").doc("BA-MS-104").set({
       classId: "quran_tajweed",
       title: "Quran & Tajweed",
+      division: "MS",
       classOwnerId: TEACHER_UID,
       staffUids: [TEACHER_UID],
       createdAt: now,
@@ -751,27 +752,27 @@ test("Canvas Instructure join, Classwork submissions & grading, and Screen-Share
     })
   );
 
-  // Student joining from Canvas looks up canvas_courses/10425 (list blocked, get allowed) and joins class
-  await assertSucceeds(canvasJoinerDb.collection("canvas_courses").doc("10425").get());
-  await assertFails(canvasJoinerDb.collection("canvas_courses").get());
+  // Student joining via BA CW/HW code looks up ba_courses/BA-MS-104 (list blocked, get allowed) and joins class
+  await assertSucceeds(baJoinerDb.collection("ba_courses").doc("BA-MS-104").get());
+  await assertFails(baJoinerDb.collection("ba_courses").get());
   await assertSucceeds(
-    canvasJoinerDb.collection("classrooms").doc("quran_tajweed").update({
+    baJoinerDb.collection("classrooms").doc("quran_tajweed").update({
       studentUids: [OUTSIDER_UID],
       updatedAt: pastDate(),
     })
   );
 
-  // Student submits assignment; cannot self-grade; another student cannot read; teacher grades
+  // Student submits BA CW/HW assignment; cannot self-grade; another student cannot read; teacher grades
   const subId = `cw1_${OUTSIDER_UID}`;
   await assertSucceeds(
-    canvasJoinerDb.collection("classrooms").doc("quran_tajweed").collection("submissions").doc(subId).set({
+    baJoinerDb.collection("classrooms").doc("quran_tajweed").collection("submissions").doc(subId).set({
       classworkId: "cw1",
-      classworkTitle: "Surah Al-Mulk Assignment",
+      classworkTitle: "Surah Al-Mulk BA Homework",
       studentUid: OUTSIDER_UID,
-      studentName: "Canvas Learner",
-      studentEmail: "canvas.learner@school.edu",
+      studentName: "BA Learner",
+      studentEmail: "ba.learner@bayaan.academy",
       responseText: "Completed recitation notes for verses 1-5.",
-      attachmentUrl: "https://school.instructure.com/courses/10425",
+      attachmentUrl: "livebaclass://join?classId=quran_tajweed&baCode=BA-MS-104",
       status: "SUBMITTED",
       teacherFeedback: "",
       classOwnerId: TEACHER_UID,
@@ -782,21 +783,18 @@ test("Canvas Instructure join, Classwork submissions & grading, and Screen-Share
     })
   );
 
-  // Student cannot self-assign gradeScore
   await assertFails(
-    canvasJoinerDb.collection("classrooms").doc("quran_tajweed").collection("submissions").doc(subId).update({
+    baJoinerDb.collection("classrooms").doc("quran_tajweed").collection("submissions").doc(subId).update({
       gradeScore: 100,
       status: "GRADED",
       updatedAt: pastDate(),
     })
   );
 
-  // Other student cannot read private submission
   await assertFails(
     studentDb.collection("classrooms").doc("quran_tajweed").collection("submissions").doc(subId).get()
   );
 
-  // Teacher grades submission
   await assertSucceeds(
     teacherDb.collection("classrooms").doc("quran_tajweed").collection("submissions").doc(subId).update({
       gradeScore: 96,
@@ -806,12 +804,11 @@ test("Canvas Instructure join, Classwork submissions & grading, and Screen-Share
     })
   );
 
-  // Screen-share proctor session telemetry
   await assertSucceeds(
-    canvasJoinerDb.collection("classrooms").doc("quran_tajweed").collection("proctor_sessions").doc(OUTSIDER_UID).set({
+    baJoinerDb.collection("classrooms").doc("quran_tajweed").collection("proctor_sessions").doc(OUTSIDER_UID).set({
       studentUid: OUTSIDER_UID,
-      studentName: "Canvas Learner",
-      studentEmail: "canvas.learner@school.edu",
+      studentName: "BA Learner",
+      studentEmail: "ba.learner@bayaan.academy",
       assessmentId: "quiz_1",
       assessmentTitle: "Tajweed Exam",
       status: "ACTIVE",
@@ -830,7 +827,7 @@ test("Canvas Instructure join, Classwork submissions & grading, and Screen-Share
     })
   );
   await assertSucceeds(
-    canvasJoinerDb.collection("classrooms").doc("quran_tajweed").collection("proctor_sessions").doc(OUTSIDER_UID).update({
+    baJoinerDb.collection("classrooms").doc("quran_tajweed").collection("proctor_sessions").doc(OUTSIDER_UID).update({
       status: "FLAGGED",
       screenShareProctored: false,
       screenShareViolationCount: 1,
@@ -839,7 +836,6 @@ test("Canvas Instructure join, Classwork submissions & grading, and Screen-Share
     })
   );
 
-  // Teacher posts a RESOURCE library item; Canvas-joined student can read pre-existing messages & resources
   await assertSucceeds(
     teacherDb.collection("classrooms").doc("quran_tajweed").collection("messages").doc("pre_msg").set({
       senderId: TEACHER_UID,
@@ -871,10 +867,179 @@ test("Canvas Instructure join, Classwork submissions & grading, and Screen-Share
     })
   );
   await assertSucceeds(
-    canvasJoinerDb.collection("classrooms").doc("quran_tajweed").collection("messages").get()
+    baJoinerDb.collection("classrooms").doc("quran_tajweed").collection("messages").get()
   );
   await assertSucceeds(
-    canvasJoinerDb.collection("classrooms").doc("quran_tajweed").collection("classwork").get()
+    baJoinerDb.collection("classrooms").doc("quran_tajweed").collection("classwork").get()
+  );
+});
+
+test("Moderation & Force Student Camera ON (Staff + Approved Parent) and Bayaan Bucks ledger", async () => {
+  await seedQuranClassroom();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("classrooms").doc("quran_tajweed").update({
+      studentUids: [STUDENT_UID, OUTSIDER_UID],
+      approvedParentUids: [PARENT_UID],
+    });
+  });
+
+  const teacherDb = testEnv.authenticatedContext(TEACHER_UID, { email: "ustadh@bayaan.org", email_verified: true }).firestore();
+  const studentDb = testEnv.authenticatedContext(STUDENT_UID, { email: STUDENT_EMAIL, email_verified: true }).firestore();
+  const peerDb = testEnv.authenticatedContext(OUTSIDER_UID, { email: "zayd@bayaan.academy", email_verified: true }).firestore();
+  const parentDb = testEnv.authenticatedContext(PARENT_UID, { email: "parent@gmail.com", email_verified: true }).firestore();
+
+  // Teacher enables class-wide moderation: autoMuteOnJoin, reactionsLocked, chat timeout, kick
+  await assertSucceeds(
+    teacherDb.collection("classrooms").doc("quran_tajweed").update({
+      autoMuteOnJoin: true,
+      reactionsLocked: true,
+      forceStudentCamerasOn: true,
+      mutedChatStudentUids: [STUDENT_UID],
+      kickedLiveUids: [STUDENT_UID],
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Timed-out student cannot post message
+  await assertFails(
+    studentDb.collection("classrooms").doc("quran_tajweed").collection("messages").doc("msg_timeout").set({
+      senderId: STUDENT_UID,
+      senderName: "Amina",
+      senderRole: "STUDENT",
+      text: "Trying to chat while timed out",
+      pinned: false,
+      classOwnerId: TEACHER_UID,
+      memberUids: [TEACHER_UID, STUDENT_UID],
+      enrolledEmails: [STUDENT_EMAIL],
+      createdAt: pastDate(),
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Kicked student cannot join live_participants
+  await assertFails(
+    studentDb.collection("classrooms").doc("quran_tajweed").collection("live_participants").doc(STUDENT_UID).set({
+      uid: STUDENT_UID,
+      name: "Amina",
+      role: "STUDENT",
+      cameraEnabled: true,
+      micMuted: true,
+      handRaised: false,
+      speaking: false,
+      reaction: "",
+      cameraForcedByStaff: true,
+      cameraComplianceStatus: "ACTIVE",
+      classOwnerId: TEACHER_UID,
+      memberUids: [TEACHER_UID, STUDENT_UID],
+      enrolledEmails: [STUDENT_EMAIL],
+      createdAt: pastDate(),
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Approved Parent can toggle forceCameraStudentUids, but cannot change proctorModeActive
+  await assertSucceeds(
+    parentDb.collection("classrooms").doc("quran_tajweed").update({
+      forceCameraStudentUids: [STUDENT_UID],
+      updatedAt: pastDate(),
+    })
+  );
+  await assertFails(
+    parentDb.collection("classrooms").doc("quran_tajweed").update({
+      proctorModeActive: false,
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Bayaan Bucks: Teacher awards Amina +25 BB; Student cannot award BB; Amina donates 10 BB to peer; Amina redeems 5 BB
+  const txNow = pastDate(3000);
+  await assertSucceeds(
+    teacherDb.collection("bucks_transactions").doc("tx_award_1").set({
+      txType: "AWARD",
+      amount: 25,
+      fromUid: TEACHER_UID,
+      fromName: "Ustadh Tariq",
+      fromEmail: "ustadh@bayaan.org",
+      toUid: STUDENT_UID,
+      toName: "Amina",
+      toEmail: STUDENT_EMAIL,
+      reason: "Tajweed Excellence",
+      classId: "quran_tajweed",
+      classOwnerId: TEACHER_UID,
+      staffUids: [TEACHER_UID],
+      memberUids: [TEACHER_UID, STUDENT_UID],
+      createdAt: txNow,
+      updatedAt: txNow,
+    })
+  );
+
+  await assertFails(
+    studentDb.collection("bucks_transactions").doc("tx_award_hack").set({
+      txType: "AWARD",
+      amount: 500,
+      fromUid: STUDENT_UID,
+      fromName: "Amina",
+      fromEmail: STUDENT_EMAIL,
+      toUid: STUDENT_UID,
+      toName: "Amina",
+      toEmail: STUDENT_EMAIL,
+      reason: "Self hack",
+      classId: "quran_tajweed",
+      classOwnerId: TEACHER_UID,
+      staffUids: [TEACHER_UID],
+      memberUids: [TEACHER_UID, STUDENT_UID],
+      createdAt: txNow,
+      updatedAt: txNow,
+    })
+  );
+
+  await assertSucceeds(
+    studentDb.collection("bucks_transactions").doc("tx_donate_1").set({
+      txType: "DONATE",
+      amount: 10,
+      fromUid: STUDENT_UID,
+      fromName: "Amina",
+      fromEmail: STUDENT_EMAIL,
+      toUid: OUTSIDER_UID,
+      toName: "Zayd",
+      toEmail: "zayd@bayaan.academy",
+      reason: "Helping with Hifz review!",
+      classId: "quran_tajweed",
+      classOwnerId: TEACHER_UID,
+      staffUids: [TEACHER_UID],
+      memberUids: [TEACHER_UID, STUDENT_UID, OUTSIDER_UID],
+      createdAt: txNow,
+      updatedAt: txNow,
+    })
+  );
+
+  // Self-donation blocked
+  await assertFails(
+    studentDb.collection("bucks_transactions").doc("tx_self_donate").set({
+      txType: "DONATE",
+      amount: 10,
+      fromUid: STUDENT_UID,
+      fromName: "Amina",
+      fromEmail: STUDENT_EMAIL,
+      toUid: STUDENT_UID,
+      toName: "Amina",
+      toEmail: STUDENT_EMAIL,
+      reason: "Loop",
+      classId: "quran_tajweed",
+      classOwnerId: TEACHER_UID,
+      staffUids: [TEACHER_UID],
+      memberUids: [TEACHER_UID, STUDENT_UID],
+      createdAt: txNow,
+      updatedAt: txNow,
+    })
+  );
+
+  // Student queries ledger by memberUids
+  await assertSucceeds(
+    studentDb.collection("bucks_transactions").where("memberUids", "array-contains", STUDENT_UID).get()
+  );
+  await assertSucceeds(
+    peerDb.collection("bucks_transactions").where("memberUids", "array-contains", OUTSIDER_UID).get()
   );
 });
 
