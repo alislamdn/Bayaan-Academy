@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
@@ -25,7 +27,11 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Grade
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -35,6 +41,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -51,19 +58,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.canvas.CanvasLmsClient
 import com.example.data.model.Classroom
 import com.example.data.model.ClassworkItem
+import com.example.data.model.ClassworkSubmission
 import com.example.data.model.ClassworkType
 import com.example.data.model.DailyProgressEntry
+import com.example.data.model.SubmissionStatus
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
+import com.example.ui.theme.AmberContainer
+import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.EmeraldContainer
 import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.RoseDanger
 import com.example.ui.theme.SkyContainer
@@ -75,19 +92,32 @@ fun ClassworkProgressTab(
     classroom: Classroom,
     profile: UserProfile,
     classworkState: UiState<List<ClassworkItem>>,
+    submissionsState: UiState<List<ClassworkSubmission>>,
     progressState: UiState<List<DailyProgressEntry>>,
-    onAddClasswork: (title: String, desc: String, type: ClassworkType, url: String, due: String) -> Unit,
+    onAddClasswork: (title: String, desc: String, type: ClassworkType, url: String, due: String, lessonContent: String, maxPoints: Long) -> Unit,
+    onSubmitClasswork: (item: ClassworkItem, responseText: String, attachmentUrl: String) -> Unit,
+    onCompleteLesson: (item: ClassworkItem) -> Unit,
+    onGradeSubmission: (submissionId: String, score: Long, feedback: String) -> Unit,
+    onLinkCanvasCourse: (instanceUrl: String, courseId: String) -> Unit,
+    onImportFromCanvasApi: (instanceUrl: String, courseId: String, apiToken: String) -> Unit,
     onSaveDailyProgress: (DailyProgressEntry) -> Unit,
+    onFeedback: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isStaff = profile.parsedRole.isStaff
     var subTab by remember { mutableIntStateOf(0) }
     var showAddClassworkDialog by remember { mutableStateOf(false) }
+    var showCanvasSyncDialog by remember { mutableStateOf(false) }
+    var readingLessonItem by remember { mutableStateOf<ClassworkItem?>(null) }
+    var submittingAssignmentItem by remember { mutableStateOf<ClassworkItem?>(null) }
+    var gradingClassworkItem by remember { mutableStateOf<ClassworkItem?>(null) }
     var editingProgressTarget by remember { mutableStateOf<DailyProgressEntry?>(null) }
     val uriHandler = LocalUriHandler.current
 
+    val submissions = (submissionsState as? UiState.Success)?.data.orEmpty()
+
     Column(modifier = modifier.fillMaxSize()) {
-        // Sub-navigation Pills: Classwork & Materials vs Daily Progress Sheet
+        // Sub-navigation Pills: Classwork & Learning vs Daily Progress Sheet
         Row(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
@@ -98,7 +128,7 @@ fun ClassworkProgressTab(
                 selected = subTab == 0,
                 onClick = { subTab = 0 },
                 leadingIcon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                label = { Text("Classwork & Links") },
+                label = { Text("Learning & Work") },
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = EmeraldContainer,
                     selectedLabelColor = EmeraldDeep
@@ -120,19 +150,36 @@ fun ClassworkProgressTab(
 
         if (subTab == 0) {
             if (isStaff) {
-                Button(
-                    onClick = { showAddClassworkDialog = true },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                        .height(48.dp)
-                        .testTag("post_classwork_button")
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Post Lesson Link / Assignment / Material", fontWeight = FontWeight.Bold)
+                    Button(
+                        onClick = { showAddClassworkDialog = true },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("post_classwork_button")
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Post Work", fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = { showCanvasSyncDialog = true },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("sync_canvas_button")
+                    ) {
+                        Icon(Icons.Rounded.Sync, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Canvas LMS", maxLines = 1)
+                    }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
             }
@@ -143,26 +190,54 @@ fun ClassworkProgressTab(
                     is UiState.Error -> Text(classworkState.message, color = RoseDanger, modifier = Modifier.align(Alignment.Center).padding(16.dp))
                     is UiState.Success -> {
                         val items = classworkState.data
-                        if (items.isEmpty()) {
-                            Text(
-                                text = "No classwork posted yet.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Slate600,
-                                modifier = Modifier.align(Alignment.Center)
-                            )
-                        } else {
-                            LazyColumn(
-                                contentPadding = PaddingValues(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.fillMaxSize()
-                            ) {
+                        val myDoneIds = submissions.filter { it.studentUid == profile.uid }.map { it.classworkId }.toSet()
+                        val completedCount = items.count { it.id in myDoneIds }
+                        val pendingToGradeCount = submissions.count { it.parsedStatus == SubmissionStatus.SUBMITTED }
+
+                        LazyColumn(
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            if (items.isNotEmpty() || classroom.canvasCourseId.isNotBlank()) {
+                                item {
+                                    LearningOverviewBanner(
+                                        classroom = classroom,
+                                        isStaff = isStaff,
+                                        totalItems = items.size,
+                                        completedItems = completedCount,
+                                        pendingToGrade = pendingToGradeCount
+                                    )
+                                }
+                            }
+
+                            if (items.isEmpty()) {
+                                item {
+                                    Text(
+                                        text = "No classwork posted yet.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Slate600,
+                                        modifier = Modifier.padding(16.dp)
+                                    )
+                                }
+                            } else {
                                 items(items, key = { it.id }) { item ->
+                                    val itemSubmissions = submissions.filter { it.classworkId == item.id }
+                                    val mySubmission = itemSubmissions.firstOrNull { it.studentUid == profile.uid }
                                     ClassworkCard(
                                         item = item,
+                                        isStaff = isStaff,
+                                        mySubmission = mySubmission,
+                                        totalSubmissions = itemSubmissions.size,
+                                        gradedSubmissions = itemSubmissions.count { it.parsedStatus == SubmissionStatus.GRADED },
+                                        onOpenLesson = { readingLessonItem = item },
+                                        onOpenSubmit = { submittingAssignmentItem = item },
+                                        onOpenGradebook = { gradingClassworkItem = item },
                                         onOpenLink = { url ->
                                             try {
                                                 uriHandler.openUri(url)
                                             } catch (_: Exception) {
+                                                onFeedback("Unable to open URL: $url")
                                             }
                                         }
                                     )
@@ -247,9 +322,70 @@ fun ClassworkProgressTab(
     if (showAddClassworkDialog) {
         AddClassworkDialog(
             onDismiss = { showAddClassworkDialog = false },
-            onConfirm = { title, desc, type, url, due ->
-                onAddClasswork(title, desc, type, url, due)
+            onConfirm = { title, desc, type, url, due, content, maxPts ->
+                onAddClasswork(title, desc, type, url, due, content, maxPts)
                 showAddClassworkDialog = false
+            }
+        )
+    }
+
+    if (showCanvasSyncDialog) {
+        CanvasCourseSyncDialog(
+            classroom = classroom,
+            onDismiss = { showCanvasSyncDialog = false },
+            onLinkCourse = { url, courseId ->
+                onLinkCanvasCourse(url, courseId)
+            },
+            onImportFromApi = { url, courseId, token ->
+                onImportFromCanvasApi(url, courseId, token)
+                showCanvasSyncDialog = false
+            },
+            onFeedback = onFeedback
+        )
+    }
+
+    readingLessonItem?.let { item ->
+        val mySub = submissions.firstOrNull { it.classworkId == item.id && it.studentUid == profile.uid }
+        LessonReaderDialog(
+            item = item,
+            alreadyCompleted = mySub != null,
+            canComplete = !isStaff,
+            onDismiss = { readingLessonItem = null },
+            onMarkCompleted = {
+                onCompleteLesson(item)
+                readingLessonItem = null
+            },
+            onOpenExternalUrl = { url ->
+                try {
+                    uriHandler.openUri(url)
+                } catch (_: Exception) {
+                    onFeedback("Unable to open URL.")
+                }
+            }
+        )
+    }
+
+    submittingAssignmentItem?.let { item ->
+        val existing = submissions.firstOrNull { it.classworkId == item.id && it.studentUid == profile.uid }
+        SubmitAssignmentDialog(
+            item = item,
+            existingSubmission = existing,
+            onDismiss = { submittingAssignmentItem = null },
+            onSubmit = { responseText, attachmentUrl ->
+                onSubmitClasswork(item, responseText, attachmentUrl)
+                submittingAssignmentItem = null
+            }
+        )
+    }
+
+    gradingClassworkItem?.let { item ->
+        val itemSubs = submissions.filter { it.classworkId == item.id }
+        TeacherSubmissionsGradingDialog(
+            item = item,
+            submissions = itemSubs,
+            onDismiss = { gradingClassworkItem = null },
+            onSaveGrade = { subId, score, feedback ->
+                onGradeSubmission(subId, score, feedback)
             }
         )
     }
@@ -268,8 +404,77 @@ fun ClassworkProgressTab(
 }
 
 @Composable
+private fun LearningOverviewBanner(
+    classroom: Classroom,
+    isStaff: Boolean,
+    totalItems: Int,
+    completedItems: Int,
+    pendingToGrade: Int
+) {
+    Surface(
+        color = EmeraldContainer.copy(alpha = 0.45f),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.25f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isStaff) "Assignments & Curriculum" else "Your Learning Progress",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = EmeraldDeep
+                    )
+                    Text(
+                        text = if (isStaff) {
+                            "$totalItems posted • $pendingToGrade awaiting grade"
+                        } else {
+                            "$completedItems of $totalItems lessons & assignments completed"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Slate600
+                    )
+                }
+                if (classroom.canvasCourseId.isNotBlank()) {
+                    Surface(color = PureWhite, shape = RoundedCornerShape(50), border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.4f))) {
+                        Text(
+                            text = "Canvas #${classroom.canvasCourseId}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = EmeraldDeep,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+            if (!isStaff && totalItems > 0) {
+                Spacer(modifier = Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    progress = { (completedItems.toFloat() / totalItems.toFloat()).coerceIn(0f, 1f) },
+                    color = EmeraldPrimary,
+                    trackColor = PureWhite,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(7.dp)
+                        .clip(RoundedCornerShape(50))
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 private fun ClassworkCard(
     item: ClassworkItem,
+    isStaff: Boolean,
+    mySubmission: ClassworkSubmission?,
+    totalSubmissions: Int,
+    gradedSubmissions: Int,
+    onOpenLesson: () -> Unit,
+    onOpenSubmit: () -> Unit,
+    onOpenGradebook: () -> Unit,
     onOpenLink: (String) -> Unit
 ) {
     val (icon, badgeColor, badgeText) = when (item.parsedType) {
@@ -285,7 +490,11 @@ private fun ClassworkCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Surface(shape = RoundedCornerShape(8.dp), color = badgeColor) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -301,35 +510,502 @@ private fun ClassworkCard(
                         )
                     }
                 }
-                Spacer(modifier = Modifier.weight(1f))
-                if (item.dueDateLabel.isNotBlank()) {
-                    Text(
-                        text = item.dueDateLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Slate600
-                    )
+                if (item.externalSource == "CANVAS_INSTRUCTURE") {
+                    Surface(shape = RoundedCornerShape(8.dp), color = SkyContainer) {
+                        Text(
+                            text = "CANVAS",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = SkyInfo,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                if (item.parsedType == ClassworkType.ASSIGNMENT) {
+                    Surface(shape = RoundedCornerShape(8.dp), color = AmberContainer) {
+                        Text(
+                            text = "${item.maxPoints} pts",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = AmberWarning,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                if (mySubmission != null && !isStaff) {
+                    val statusLabel = when (mySubmission.parsedStatus) {
+                        SubmissionStatus.GRADED -> "Graded: ${mySubmission.gradeScore ?: 0}/${item.maxPoints}"
+                        SubmissionStatus.SUBMITTED -> "Submitted"
+                        SubmissionStatus.COMPLETED -> "Completed"
+                    }
+                    Surface(shape = RoundedCornerShape(8.dp), color = EmeraldContainer) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = statusLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = EmeraldDeep
+                            )
+                        }
+                    }
                 }
             }
+
             Spacer(modifier = Modifier.height(8.dp))
             Text(text = item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (item.dueDateLabel.isNotBlank()) {
+                Text(text = item.dueDateLabel, style = MaterialTheme.typography.labelSmall, color = Slate600)
+            }
             if (item.description.isNotBlank()) {
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(text = item.description, style = MaterialTheme.typography.bodyMedium, color = Slate600)
             }
-            if (item.resourceUrl.isNotBlank()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = { onOpenLink(item.resourceUrl) },
+            if (item.lessonContent.isNotBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                     shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.height(48.dp)
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Open Resource Link")
+                    Text(
+                        text = item.lessonContent,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            }
+
+            if (!isStaff && mySubmission?.teacherFeedback?.isNotBlank() == true) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    color = EmeraldContainer.copy(alpha = 0.4f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Teacher Feedback: ${mySubmission.teacherFeedback}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = EmeraldDeep,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (item.parsedType == ClassworkType.ASSIGNMENT) {
+                    if (isStaff) {
+                        Button(
+                            onClick = onOpenGradebook,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                            modifier = Modifier.height(48.dp).testTag("grade_submissions_button_${item.id}")
+                        ) {
+                            Icon(Icons.Rounded.Grade, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Submissions ($totalSubmissions • $gradedSubmissions Graded)")
+                        }
+                    } else {
+                        Button(
+                            onClick = onOpenSubmit,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                            modifier = Modifier.height(48.dp).testTag("assignment_submit_button_${item.id}")
+                        ) {
+                            Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (mySubmission == null) "Submit Assignment" else "View / Update Submission")
+                        }
+                    }
+                } else {
+                    Button(
+                        onClick = onOpenLesson,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                        modifier = Modifier.height(48.dp).testTag("open_lesson_button_${item.id}")
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (mySubmission != null && !isStaff) "Review Lesson" else "Open & Study Lesson")
+                    }
+                }
+
+                if (item.resourceUrl.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = { onOpenLink(item.resourceUrl) },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("External Link")
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun LessonReaderDialog(
+    item: ClassworkItem,
+    alreadyCompleted: Boolean,
+    canComplete: Boolean,
+    onDismiss: () -> Unit,
+    onMarkCompleted: () -> Unit,
+    onOpenExternalUrl: (String) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(item.title, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                if (item.description.isNotBlank()) {
+                    Text(item.description, style = MaterialTheme.typography.bodyMedium, color = Slate600)
+                }
+                Surface(
+                    color = EmeraldContainer.copy(alpha = 0.35f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = item.lessonContent.ifBlank {
+                            "Study this ${item.parsedType.label.lowercase()} carefully and apply the key principles before the next live session."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+                if (item.resourceUrl.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = { onOpenExternalUrl(item.resourceUrl) },
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Open Attached Resource")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (canComplete && !alreadyCompleted) {
+                Button(
+                    onClick = onMarkCompleted,
+                    modifier = Modifier.testTag("complete_lesson_button")
+                ) {
+                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Mark Completed")
+                }
+            } else {
+                Button(onClick = onDismiss) {
+                    Text(if (alreadyCompleted) "Completed" else "Close")
+                }
+            }
+        },
+        dismissButton = {
+            if (canComplete && !alreadyCompleted) {
+                TextButton(onClick = onDismiss) { Text("Close") }
+            }
+        }
+    )
+}
+
+@Composable
+private fun SubmitAssignmentDialog(
+    item: ClassworkItem,
+    existingSubmission: ClassworkSubmission?,
+    onDismiss: () -> Unit,
+    onSubmit: (responseText: String, attachmentUrl: String) -> Unit
+) {
+    var responseText by remember { mutableStateOf(existingSubmission?.responseText.orEmpty()) }
+    var attachmentUrl by remember { mutableStateOf(existingSubmission?.attachmentUrl.orEmpty()) }
+    val alreadyGraded = existingSubmission?.parsedStatus == SubmissionStatus.GRADED
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Submit: ${item.title}") },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                if (item.lessonContent.isNotBlank()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = item.lessonContent,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+                if (alreadyGraded) {
+                    Surface(
+                        color = EmeraldContainer,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Graded: ${existingSubmission?.gradeScore ?: 0}/${item.maxPoints}\n${existingSubmission?.teacherFeedback.orEmpty()}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = EmeraldDeep,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = responseText,
+                    onValueChange = { responseText = it },
+                    label = { Text("Your Answer / Recitation Notes") },
+                    minLines = 3,
+                    maxLines = 6,
+                    modifier = Modifier.fillMaxWidth().testTag("assignment_response_input")
+                )
+                OutlinedTextField(
+                    value = attachmentUrl,
+                    onValueChange = { attachmentUrl = it },
+                    label = { Text("Google Drive / Canvas File Link (Optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSubmit(responseText, attachmentUrl) },
+                enabled = responseText.trim().isNotEmpty() || attachmentUrl.trim().isNotEmpty(),
+                modifier = Modifier.testTag("confirm_submit_assignment_button")
+            ) {
+                Text(if (existingSubmission == null) "Submit" else "Resubmit")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
+private fun TeacherSubmissionsGradingDialog(
+    item: ClassworkItem,
+    submissions: List<ClassworkSubmission>,
+    onDismiss: () -> Unit,
+    onSaveGrade: (submissionId: String, score: Long, feedback: String) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Grade: ${item.title}") },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                if (submissions.isEmpty()) {
+                    Text(
+                        text = "No student submissions yet for this assignment.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Slate600
+                    )
+                } else {
+                    submissions.forEach { sub ->
+                        var scoreText by remember(sub.id, sub.gradeScore) {
+                            mutableStateOf(sub.gradeScore?.toString() ?: item.maxPoints.toString())
+                        }
+                        var feedbackText by remember(sub.id, sub.teacherFeedback) {
+                            mutableStateOf(sub.teacherFeedback)
+                        }
+                        Card(
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(sub.studentName, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                    Surface(color = EmeraldContainer, shape = RoundedCornerShape(50)) {
+                                        Text(
+                                            text = sub.parsedStatus.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = EmeraldDeep,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Text(sub.responseText, style = MaterialTheme.typography.bodySmall)
+                                if (sub.attachmentUrl.isNotBlank()) {
+                                    Text("Attachment: ${sub.attachmentUrl}", style = MaterialTheme.typography.labelSmall, color = SkyInfo)
+                                }
+                                OutlinedTextField(
+                                    value = scoreText,
+                                    onValueChange = { scoreText = it.filter { ch -> ch.isDigit() } },
+                                    label = { Text("Score (out of ${item.maxPoints})") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth().testTag("grade_score_input_${sub.id}")
+                                )
+                                OutlinedTextField(
+                                    value = feedbackText,
+                                    onValueChange = { feedbackText = it },
+                                    label = { Text("Teacher Feedback") },
+                                    maxLines = 2,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Button(
+                                    onClick = {
+                                        val pts = (scoreText.toLongOrNull() ?: 0L).coerceIn(0L, item.maxPoints)
+                                        onSaveGrade(sub.id, pts, feedbackText)
+                                    },
+                                    modifier = Modifier.fillMaxWidth().height(44.dp).testTag("save_grade_button_${sub.id}")
+                                ) {
+                                    Text("Save Grade")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) { Text("Done") }
+        }
+    )
+}
+
+@Composable
+private fun CanvasCourseSyncDialog(
+    classroom: Classroom,
+    onDismiss: () -> Unit,
+    onLinkCourse: (instanceUrl: String, courseId: String) -> Unit,
+    onImportFromApi: (instanceUrl: String, courseId: String, apiToken: String) -> Unit,
+    onFeedback: (String) -> Unit
+) {
+    val clipboardManager = LocalClipboardManager.current
+    var instanceUrl by remember {
+        mutableStateOf(classroom.canvasInstanceUrl.ifBlank { "https://bayaan.instructure.com" })
+    }
+    var courseId by remember { mutableStateOf(classroom.canvasCourseId) }
+    var apiToken by remember { mutableStateOf("") }
+
+    val deepLink = CanvasLmsClient.buildCanvasJoinDeepLink(
+        classId = classroom.id,
+        canvasCourseId = courseId,
+        canvasInstanceUrl = instanceUrl
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Canvas Instructure Sync") },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = "Link this classroom to a Canvas Instructure course so students can join directly from Canvas Modules or Course ID.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Slate600
+                )
+                OutlinedTextField(
+                    value = instanceUrl,
+                    onValueChange = { instanceUrl = it },
+                    label = { Text("Canvas Domain URL") },
+                    placeholder = { Text("https://school.instructure.com") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("canvas_instance_url_input")
+                )
+                OutlinedTextField(
+                    value = courseId,
+                    onValueChange = { courseId = it },
+                    label = { Text("Canvas Course ID") },
+                    placeholder = { Text("e.g., 10425") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("canvas_course_id_input")
+                )
+                Button(
+                    onClick = { onLinkCourse(instanceUrl, courseId) },
+                    modifier = Modifier.fillMaxWidth().height(46.dp).testTag("link_canvas_course_button")
+                ) {
+                    Text("Save Canvas Course Link")
+                }
+
+                HorizontalDivider()
+
+                Text(
+                    text = "Canvas External Tool / Join URI:",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = deepLink,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = MonoFontFamily,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        clipboardManager.setText(AnnotatedString(deepLink))
+                        onFeedback("Copied Canvas External Link! Paste it into a Canvas Module item.")
+                    },
+                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                ) {
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Copy Canvas Module Deep Link")
+                }
+
+                HorizontalDivider()
+
+                Text(
+                    text = "Import Assignments & Modules (Canvas API v1)",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                OutlinedTextField(
+                    value = apiToken,
+                    onValueChange = { apiToken = it },
+                    label = { Text("Canvas API Access Token (Optional if public)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("canvas_api_token_input")
+                )
+                OutlinedButton(
+                    onClick = { onImportFromApi(instanceUrl, courseId, apiToken) },
+                    enabled = instanceUrl.isNotBlank() && courseId.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth().height(46.dp).testTag("import_canvas_api_button")
+                ) {
+                    Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Fetch Assignments & Modules")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -444,19 +1120,24 @@ private fun ChecklistRow(
 @Composable
 private fun AddClassworkDialog(
     onDismiss: () -> Unit,
-    onConfirm: (title: String, desc: String, type: ClassworkType, url: String, due: String) -> Unit
+    onConfirm: (title: String, desc: String, type: ClassworkType, url: String, due: String, lessonContent: String, maxPoints: Long) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
     var desc by remember { mutableStateOf("") }
+    var lessonContent by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     var due by remember { mutableStateOf("This Week") }
-    var selectedType by remember { mutableStateOf(ClassworkType.LESSON_LINK) }
+    var pointsText by remember { mutableStateOf("100") }
+    var selectedType by remember { mutableStateOf(ClassworkType.ASSIGNMENT) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Post Classwork") },
+        title = { Text("Post Classwork & Lesson") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ClassworkType.entries.forEach { t ->
                         FilterChip(
@@ -471,35 +1152,58 @@ private fun AddClassworkDialog(
                     onValueChange = { title = it },
                     label = { Text("Title") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().testTag("new_classwork_title_input")
                 )
                 OutlinedTextField(
                     value = desc,
                     onValueChange = { desc = it },
-                    label = { Text("Instructions / Description") },
-                    maxLines = 3,
+                    label = { Text("Summary / Overview") },
+                    maxLines = 2,
                     modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = lessonContent,
+                    onValueChange = { lessonContent = it },
+                    label = { Text("Full Lesson Text / Assignment Prompt") },
+                    minLines = 3,
+                    maxLines = 5,
+                    modifier = Modifier.fillMaxWidth().testTag("new_classwork_content_input")
                 )
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
-                    label = { Text("Lesson / Resource URL (Optional)") },
+                    label = { Text("Resource / Video URL (Optional)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
-                    value = due,
-                    onValueChange = { due = it },
-                    label = { Text("Due / Schedule Label") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = due,
+                        onValueChange = { due = it },
+                        label = { Text("Due / Schedule") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (selectedType == ClassworkType.ASSIGNMENT) {
+                        OutlinedTextField(
+                            value = pointsText,
+                            onValueChange = { pointsText = it.filter { ch -> ch.isDigit() } },
+                            label = { Text("Points") },
+                            singleLine = true,
+                            modifier = Modifier.width(96.dp)
+                        )
+                    }
+                }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onConfirm(title, desc, selectedType, url, due) },
-                enabled = title.isNotBlank()
+                onClick = {
+                    val pts = (pointsText.toLongOrNull() ?: 100L).coerceIn(1L, 1000L)
+                    onConfirm(title, desc, selectedType, url, due, lessonContent, pts)
+                },
+                enabled = title.isNotBlank(),
+                modifier = Modifier.testTag("confirm_post_classwork_button")
             ) { Text("Post") }
         },
         dismissButton = {

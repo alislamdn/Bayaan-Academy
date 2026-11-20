@@ -48,6 +48,9 @@
         "screenShareTitle": { "type": "string" },
         "screenShareBody": { "type": "string" },
         "lessonTimerEndMs": { "type": "integer" },
+        "canvasCourseId": { "type": "string" },
+        "canvasInstanceUrl": { "type": "string" },
+        "screenShareProctorRequired": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -137,6 +140,9 @@
         "itemType": { "type": "string", "enum": ["LESSON_LINK", "ASSIGNMENT", "STUDY_MATERIAL"] },
         "resourceUrl": { "type": "string" },
         "dueDateLabel": { "type": "string" },
+        "lessonContent": { "type": "string" },
+        "maxPoints": { "type": "integer" },
+        "externalSource": { "type": "string" },
         "authorId": { "type": "string" },
         "authorName": { "type": "string" },
         "classOwnerId": { "type": "string" },
@@ -218,6 +224,8 @@
         "testLocked": { "type": "boolean" },
         "submittedScore": { "type": "integer" },
         "recentEvents": { "type": "array" },
+        "screenShareProctored": { "type": "boolean" },
+        "screenShareViolationCount": { "type": "integer" },
         "classOwnerId": { "type": "string" },
         "staffUids": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -287,12 +295,57 @@
         "studentEmail", "studentName", "studentUid", "dateLabel", "status",
         "markedByUid", "classOwnerId", "memberUids", "enrolledEmails", "createdAt", "updatedAt"
       ]
+    },
+    "ClassworkSubmission": {
+      "title": "ClassworkSubmission",
+      "description": "Student assignment submission or completed learning item with teacher grade/feedback.",
+      "type": "object",
+      "properties": {
+        "classworkId": { "type": "string" },
+        "classworkTitle": { "type": "string" },
+        "studentUid": { "type": "string" },
+        "studentName": { "type": "string" },
+        "studentEmail": { "type": "string" },
+        "responseText": { "type": "string" },
+        "attachmentUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["COMPLETED", "SUBMITTED", "GRADED"] },
+        "gradeScore": { "type": "integer" },
+        "teacherFeedback": { "type": "string" },
+        "classOwnerId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "enrolledEmails": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "classworkId", "classworkTitle", "studentUid", "studentName", "studentEmail",
+        "responseText", "attachmentUrl", "status", "teacherFeedback",
+        "classOwnerId", "memberUids", "enrolledEmails", "createdAt", "updatedAt"
+      ]
+    },
+    "CanvasCourseMapping": {
+      "title": "CanvasCourseMapping",
+      "description": "Publicly resolvable Canvas Course ID to Bayaan Classroom lookup (no PII).",
+      "type": "object",
+      "properties": {
+        "classId": { "type": "string" },
+        "title": { "type": "string" },
+        "classOwnerId": { "type": "string" },
+        "staffUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["classId", "title", "classOwnerId", "staffUids", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
     "/class_codes/{classId}": {
       "schema": { "$ref": "#/entities/ClassCode" },
       "description": "Exact-ID join code lookup for parent link routing."
+    },
+    "/canvas_courses/{courseId}": {
+      "schema": { "$ref": "#/entities/CanvasCourseMapping" },
+      "description": "Exact-ID Canvas Instructure courseId lookup for Canvas deep-link join."
     },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
@@ -309,6 +362,10 @@
     "/classrooms/{classId}/classwork/{itemId}": {
       "schema": { "$ref": "#/entities/ClassworkItem" },
       "description": "Lesson links, assignments, and study materials."
+    },
+    "/classrooms/{classId}/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/ClassworkSubmission" },
+      "description": "Student assignment submissions and completed learning lessons."
     },
     "/classrooms/{classId}/progress/{progressId}": {
       "schema": { "$ref": "#/entities/DailyProgressEntry" },

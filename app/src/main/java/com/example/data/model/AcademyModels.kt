@@ -125,6 +125,9 @@ data class Classroom(
     val screenShareTitle: String = "",
     val screenShareBody: String = "",
     val lessonTimerEndMs: Long = 0L,
+    val canvasCourseId: String = "",
+    val canvasInstanceUrl: String = "",
+    val screenShareProctorRequired: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -202,6 +205,9 @@ data class ClassworkItem(
     val itemType: String = ClassworkType.STUDY_MATERIAL.name,
     val resourceUrl: String = "",
     val dueDateLabel: String = "",
+    val lessonContent: String = "",
+    val maxPoints: Long = 100L,
+    val externalSource: String = "",
     val authorId: String = "",
     val authorName: String = "",
     val classOwnerId: String = "",
@@ -276,6 +282,8 @@ data class ProctorSession(
     val testLocked: Boolean = false,
     val submittedScore: Long? = null,
     val recentEvents: List<String> = emptyList(),
+    val screenShareProctored: Boolean = false,
+    val screenShareViolationCount: Long = 0L,
     val classOwnerId: String = "",
     val staffUids: List<String> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -320,6 +328,40 @@ data class AttendanceRecord(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     val parsedStatus: AttendanceStatus get() = AttendanceStatus.fromRaw(status)
+}
+
+enum class SubmissionStatus(val label: String) {
+    COMPLETED("Completed"),
+    SUBMITTED("Submitted"),
+    GRADED("Graded");
+
+    companion object {
+        fun fromRaw(raw: String?): SubmissionStatus =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: SUBMITTED
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class ClassworkSubmission(
+    @DocumentId val id: String = "",
+    val classworkId: String = "",
+    val classworkTitle: String = "",
+    val studentUid: String = "",
+    val studentName: String = "",
+    val studentEmail: String = "",
+    val responseText: String = "",
+    val attachmentUrl: String = "",
+    val status: String = SubmissionStatus.SUBMITTED.name,
+    val gradeScore: Long? = null,
+    val teacherFeedback: String = "",
+    val classOwnerId: String = "",
+    val memberUids: List<String> = emptyList(),
+    val enrolledEmails: List<String> = emptyList(),
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val parsedStatus: SubmissionStatus get() = SubmissionStatus.fromRaw(status)
 }
 
 sealed interface UiState<out T> {

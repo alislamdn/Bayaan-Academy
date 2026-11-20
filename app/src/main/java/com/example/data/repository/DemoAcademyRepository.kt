@@ -7,6 +7,7 @@ import com.example.data.model.ChannelType
 import com.example.data.model.ChatMessage
 import com.example.data.model.Classroom
 import com.example.data.model.ClassworkItem
+import com.example.data.model.ClassworkSubmission
 import com.example.data.model.ClassworkType
 import com.example.data.model.DailyProgressEntry
 import com.example.data.model.LinkRequestStatus
@@ -16,6 +17,7 @@ import com.example.data.model.ParentLinkRequest
 import com.example.data.model.ProctorSession
 import com.example.data.model.ProctorStatus
 import com.example.data.model.QuizQuestion
+import com.example.data.model.SubmissionStatus
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
 import com.google.firebase.Timestamp
@@ -107,6 +109,9 @@ object DemoAcademyStore {
                 pinnedAnnouncementText = "Assalamu alaikum! Surah Al-Mulk verses 1–10 Tajweed assessment is live with Proctor Mode ON.",
                 liveSessionActive = true,
                 liveHostName = "Ustadha Maryam Aziz",
+                canvasCourseId = "10425",
+                canvasInstanceUrl = "https://bayaan.instructure.com",
+                screenShareProctorRequired = true,
                 createdAt = tsOffset(1400),
                 updatedAt = tsOffset(5)
             ),
@@ -275,22 +280,41 @@ object DemoAcademyStore {
             "quran_tajweed" to listOf(
                 ClassworkItem(
                     id = "cw_qt_1",
-                    title = "Noon Sakinah & Tanween Chart (PDF)",
+                    title = "Noon Sakinah & Tanween Interactive Guide",
                     description = "Visual guide covering Idgham, Ikhfa, Izhar, and Iqlab with Surah examples.",
                     itemType = ClassworkType.STUDY_MATERIAL.name,
                     resourceUrl = "https://quran.com/67",
                     dueDateLabel = "Review Daily",
+                    lessonContent = "Lesson Focus — Four Rules of Noon Sakinah (نْ) & Tanween:\n\n1. Izhar Halqi (Clear Pronunciation): Before throat letters ء هـ ع ح غ خ.\n2. Idgham (Merging): Before ي ر م ل و ن (with Ghunnah on ي ن م و, without Ghunnah on ل ر).\n3. Iqlab (Conversion): Before ب — pronounce as hidden Meem with 2-count Ghunnah.\n4. Ikhfa Haqiqi (Concealment): Before the remaining 15 letters with gentle nasalization.\n\nPractice Activity: Read Surah Al-Mulk verses 1–5 aloud and highlight every Noon Sakinah rule.",
+                    maxPoints = 100L,
+                    externalSource = "CANVAS_INSTRUCTURE",
                     authorId = TEACHER_UID,
                     authorName = "Ustadha Maryam Aziz",
                     createdAt = tsOffset(120)
+                ),
+                ClassworkItem(
+                    id = "cw_qt_3",
+                    title = "Tajweed Practice Assignment: Surah Al-Mulk 1–5",
+                    description = "List 3 Noon Sakinah or Madd examples from verses 1–5 and submit your reflection.",
+                    itemType = ClassworkType.ASSIGNMENT.name,
+                    resourceUrl = "",
+                    dueDateLabel = "Due Tomorrow",
+                    lessonContent = "Write down 3 words from Surah Al-Mulk (1–5) demonstrating Izhar, Idgham, or Madd Munfasil, and note how many counts (harakat) you held each one.",
+                    maxPoints = 100L,
+                    externalSource = "CANVAS_INSTRUCTURE",
+                    authorId = TEACHER_UID,
+                    authorName = "Ustadha Maryam Aziz",
+                    createdAt = tsOffset(80)
                 ),
                 ClassworkItem(
                     id = "cw_qt_2",
                     title = "Live Recitation Room — Surah Al-Mulk",
                     description = "Join the live recitation session at 5:00 PM.",
                     itemType = ClassworkType.LESSON_LINK.name,
-                    resourceUrl = "https://bayaan.academy/live/tajweed",
+                    resourceUrl = "https://quran.com/67",
                     dueDateLabel = "Today 5:00 PM",
+                    lessonContent = "Prepare verses 1–10 before joining the live audio/video room. Focus on steady breath control and clear Qalqalah.",
+                    maxPoints = 100L,
                     authorId = TEACHER_UID,
                     authorName = "Ustadha Maryam Aziz",
                     createdAt = tsOffset(60)
@@ -304,6 +328,8 @@ object DemoAcademyStore {
                     itemType = ClassworkType.ASSIGNMENT.name,
                     resourceUrl = "",
                     dueDateLabel = "Due Friday",
+                    lessonContent = "Reflect on how sincerity, community support, and steady character strengthened the early companions in Makkah.",
+                    maxPoints = 100L,
                     authorId = TEACHER_UID,
                     authorName = "Ustadha Maryam Aziz",
                     createdAt = tsOffset(90)
@@ -317,9 +343,50 @@ object DemoAcademyStore {
                     itemType = ClassworkType.STUDY_MATERIAL.name,
                     resourceUrl = "https://bayaan.academy/arabic/sun-moon",
                     dueDateLabel = "This Week",
+                    lessonContent = "When 'Al-' (ال) precedes a Sun Letter (ت ث د ذ ر ز س ش ص ض ط ظ ل ن), the Lam assimilates into the letter with a Shaddah (e.g., Ash-Shams). Moon letters keep the Lam crisp (e.g., Al-Qamar).",
+                    maxPoints = 100L,
                     authorId = TEACHER_UID,
                     authorName = "Ustadha Maryam Aziz",
                     createdAt = tsOffset(150)
+                )
+            )
+        )
+    )
+
+    val submissionsByClass = MutableStateFlow(
+        mapOf(
+            "quran_tajweed" to listOf(
+                ClassworkSubmission(
+                    id = "cw_qt_3_demo_zayd_uid",
+                    classworkId = "cw_qt_3",
+                    classworkTitle = "Tajweed Practice Assignment: Surah Al-Mulk 1–5",
+                    studentUid = "demo_zayd_uid",
+                    studentName = "Zayd Omar",
+                    studentEmail = "zayd@bayaan.edu",
+                    responseText = "1) Tabaraka alladhi bi-yadihi al-mulk (Al-Qamariyyah Lam)\n2) Khalaqa al-mawta (natural Madd 2 counts)\n3) Min tafawutin (Ikhfa with 2-count Ghunnah)",
+                    attachmentUrl = "",
+                    status = SubmissionStatus.SUBMITTED.name,
+                    gradeScore = null,
+                    teacherFeedback = "",
+                    classOwnerId = TEACHER_UID,
+                    createdAt = tsOffset(25),
+                    updatedAt = tsOffset(25)
+                ),
+                ClassworkSubmission(
+                    id = "cw_qt_1_${STUDENT_UID}",
+                    classworkId = "cw_qt_1",
+                    classworkTitle = "Noon Sakinah & Tanween Interactive Guide",
+                    studentUid = STUDENT_UID,
+                    studentName = "Amina Hassan",
+                    studentEmail = DEMO_STUDENT_EMAIL,
+                    responseText = "Completed guided reading",
+                    attachmentUrl = "",
+                    status = SubmissionStatus.COMPLETED.name,
+                    gradeScore = null,
+                    teacherFeedback = "",
+                    classOwnerId = TEACHER_UID,
+                    createdAt = tsOffset(35),
+                    updatedAt = tsOffset(35)
                 )
             )
         )
@@ -770,7 +837,10 @@ class DemoAcademyRepository : AcademyRepository {
         description: String,
         itemType: ClassworkType,
         resourceUrl: String,
-        dueDateLabel: String
+        dueDateLabel: String,
+        lessonContent: String,
+        maxPoints: Long,
+        externalSource: String
     ): Result<Unit> {
         val clean = title.trim()
         if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Title is required."))
@@ -781,6 +851,9 @@ class DemoAcademyRepository : AcademyRepository {
             itemType = itemType.name,
             resourceUrl = resourceUrl.trim(),
             dueDateLabel = dueDateLabel.trim(),
+            lessonContent = lessonContent.trim(),
+            maxPoints = maxPoints.coerceIn(1L, 1000L),
+            externalSource = externalSource.trim(),
             authorId = authorProfile.uid,
             authorName = authorProfile.name,
             createdAt = Timestamp.now(),
@@ -788,6 +861,73 @@ class DemoAcademyRepository : AcademyRepository {
         )
         DemoAcademyStore.classworkByClass.update { map ->
             map + (classroom.id to (listOf(item) + map[classroom.id].orEmpty()))
+        }
+        return Result.success(Unit)
+    }
+
+    override fun observeSubmissions(classId: String, uid: String, isStaff: Boolean): Flow<List<ClassworkSubmission>> =
+        DemoAcademyStore.submissionsByClass.map { map ->
+            val list = map[classId].orEmpty()
+            if (isStaff) list else list.filter { it.studentUid == uid }
+        }
+
+    override suspend fun submitClasswork(
+        classroom: Classroom,
+        studentProfile: UserProfile,
+        item: ClassworkItem,
+        responseText: String,
+        attachmentUrl: String,
+        completedOnly: Boolean
+    ): Result<Unit> {
+        val cleanText = responseText.trim()
+        if (!completedOnly && cleanText.isEmpty() && attachmentUrl.isBlank()) {
+            return Result.failure(IllegalArgumentException("Enter your written response or link before submitting."))
+        }
+        val subId = "${item.id}_${studentProfile.uid}"
+        DemoAcademyStore.submissionsByClass.update { map ->
+            val list = map[classroom.id].orEmpty().toMutableList()
+            val idx = list.indexOfFirst { it.id == subId }
+            val existing = if (idx >= 0) list[idx] else null
+            val next = ClassworkSubmission(
+                id = subId,
+                classworkId = item.id,
+                classworkTitle = item.title,
+                studentUid = studentProfile.uid,
+                studentName = studentProfile.name,
+                studentEmail = studentProfile.email,
+                responseText = if (completedOnly && cleanText.isEmpty()) "Lesson completed" else cleanText,
+                attachmentUrl = attachmentUrl.trim(),
+                status = if (completedOnly) SubmissionStatus.COMPLETED.name else SubmissionStatus.SUBMITTED.name,
+                gradeScore = existing?.gradeScore,
+                teacherFeedback = existing?.teacherFeedback.orEmpty(),
+                classOwnerId = classroom.ownerId,
+                createdAt = existing?.createdAt ?: Timestamp.now(),
+                updatedAt = Timestamp.now()
+            )
+            if (idx >= 0) list[idx] = next else list.add(0, next)
+            map + (classroom.id to list)
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun gradeClassworkSubmission(
+        classroom: Classroom,
+        submissionId: String,
+        gradeScore: Long,
+        teacherFeedback: String
+    ): Result<Unit> {
+        DemoAcademyStore.submissionsByClass.update { map ->
+            val updated = map[classroom.id].orEmpty().map { sub ->
+                if (sub.id == submissionId) {
+                    sub.copy(
+                        gradeScore = gradeScore.coerceIn(0L, 1000L),
+                        teacherFeedback = teacherFeedback.trim(),
+                        status = SubmissionStatus.GRADED.name,
+                        updatedAt = Timestamp.now()
+                    )
+                } else sub
+            }
+            map + (classroom.id to updated)
         }
         return Result.success(Unit)
     }
@@ -862,7 +1002,9 @@ class DemoAcademyRepository : AcademyRepository {
         focusLossCount: Long,
         copyPasteCount: Long,
         recentEvents: List<String>,
-        submittedScore: Long?
+        submittedScore: Long?,
+        screenShareProctored: Boolean,
+        screenShareViolationCount: Long
     ): Result<Unit> {
         DemoAcademyStore.proctorByClass.update { map ->
             val list = map[classroom.id].orEmpty().toMutableList()
@@ -886,6 +1028,8 @@ class DemoAcademyRepository : AcademyRepository {
                 testLocked = existing?.testLocked ?: false,
                 submittedScore = submittedScore ?: existing?.submittedScore,
                 recentEvents = recentEvents.takeLast(30),
+                screenShareProctored = screenShareProctored,
+                screenShareViolationCount = screenShareViolationCount,
                 classOwnerId = classroom.ownerId,
                 staffUids = classroom.staffUids,
                 createdAt = existing?.createdAt ?: Timestamp.now(),
@@ -1177,6 +1321,67 @@ class DemoAcademyRepository : AcademyRepository {
             list.map { if (it.id == classId) it.copy(screenShareAllowedForStudents = allowed, updatedAt = Timestamp.now()) else it }
         }
         return Result.success(Unit)
+    }
+
+    override suspend fun toggleScreenShareProctorRequired(classId: String, required: Boolean): Result<Unit> {
+        DemoAcademyStore.classrooms.update { list ->
+            list.map { if (it.id == classId) it.copy(screenShareProctorRequired = required, updatedAt = Timestamp.now()) else it }
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun updateCanvasCourseLink(
+        classId: String,
+        title: String,
+        ownerId: String,
+        staffUids: List<String>,
+        instanceUrl: String,
+        courseId: String
+    ): Result<Unit> {
+        val cleanCourseId = courseId.trim()
+        val cleanUrl = instanceUrl.trim().trimEnd('/')
+        DemoAcademyStore.classrooms.update { list ->
+            list.map {
+                if (it.id == classId) {
+                    it.copy(
+                        canvasCourseId = cleanCourseId,
+                        canvasInstanceUrl = cleanUrl,
+                        updatedAt = Timestamp.now()
+                    )
+                } else it
+            }
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun joinClassroomFromCanvasOrCode(
+        profile: UserProfile,
+        classIdOrCode: String,
+        canvasCourseId: String
+    ): Result<String> {
+        val cleanCode = classIdOrCode.trim()
+        val cleanCourse = canvasCourseId.trim()
+        val match = DemoAcademyStore.classrooms.value.firstOrNull { c ->
+            (cleanCode.isNotBlank() && c.id.equals(cleanCode, ignoreCase = true)) ||
+                (cleanCourse.isNotBlank() && c.canvasCourseId.equals(cleanCourse, ignoreCase = true))
+        } ?: return Result.failure(
+            IllegalArgumentException("No classroom matched '${cleanCourse.ifBlank { cleanCode }}'. Ask your instructor for the Canvas Course ID or Class Code.")
+        )
+        if (match.classLocked && !profile.parsedRole.isStaff) {
+            return Result.failure(IllegalStateException("This classroom is currently locked by the instructor."))
+        }
+        DemoAcademyStore.classrooms.update { list ->
+            list.map { c ->
+                if (c.id == match.id && !profile.parsedRole.isStaff) {
+                    c.copy(
+                        studentUids = (c.studentUids + profile.uid).distinct(),
+                        enrolledEmails = (c.enrolledEmails + profile.email.lowercase()).distinct(),
+                        updatedAt = Timestamp.now()
+                    )
+                } else c
+            }
+        }
+        return Result.success(match.id)
     }
 
     override suspend fun setSpotlightParticipant(classId: String, uid: String): Result<Unit> {

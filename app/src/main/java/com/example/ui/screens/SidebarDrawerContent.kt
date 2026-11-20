@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -69,11 +70,13 @@ fun SidebarDrawerContent(
     isDemoMode: Boolean,
     onSelectClass: (String) -> Unit,
     onCreateClass: (title: String, description: String, type: ChannelType) -> Unit,
+    onJoinFromCanvasOrCode: (String) -> Unit,
     onSwitchDemoRole: ((UserRole) -> Unit)?,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
+    var showJoinCanvasDialog by remember { mutableStateOf(false) }
 
     val classItems = classrooms.filter { it.parsedChannelType == ChannelType.CLASS }
     val channelItems = classrooms.filter { it.parsedChannelType != ChannelType.CLASS }
@@ -144,8 +147,22 @@ fun SidebarDrawerContent(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("Create Class", fontWeight = FontWeight.Bold)
             }
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(8.dp))
         }
+
+        OutlinedButton(
+            onClick = { showJoinCanvasDialog = true },
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("join_canvas_sidebar_button")
+        ) {
+            Icon(Icons.Rounded.Link, contentDescription = null)
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Join via Canvas / Code", maxLines = 1)
+        }
+        Spacer(modifier = Modifier.height(14.dp))
 
         // Classes Section
         Text(
@@ -178,6 +195,14 @@ fun SidebarDrawerContent(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
+                            if (classroom.canvasCourseId.isNotBlank()) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Link,
+                                    contentDescription = "Canvas Instructure Linked",
+                                    tint = EmeraldDeep,
+                                    modifier = Modifier.padding(start = 4.dp).size(15.dp)
+                                )
+                            }
                             if (classroom.liveSessionActive) {
                                 Icon(
                                     imageVector = Icons.Rounded.Videocam,
@@ -325,6 +350,57 @@ fun SidebarDrawerContent(
             }
         )
     }
+
+    if (showJoinCanvasDialog) {
+        JoinCanvasOrCodeDialog(
+            onDismiss = { showJoinCanvasDialog = false },
+            onJoin = { rawInput ->
+                onJoinFromCanvasOrCode(rawInput)
+                showJoinCanvasDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun JoinCanvasOrCodeDialog(
+    onDismiss: () -> Unit,
+    onJoin: (String) -> Unit
+) {
+    var input by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Join from Canvas Instructure") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Paste a Canvas Course URL, numeric Course ID (e.g., 10425), bayaanacademy://join link, or Class Code.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Slate600
+                )
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    label = { Text("Canvas URL / Course ID / Code") },
+                    placeholder = { Text("https://school.instructure.com/courses/10425") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("sidebar_canvas_join_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onJoin(input) },
+                enabled = input.trim().isNotEmpty(),
+                modifier = Modifier.testTag("confirm_canvas_join_button")
+            ) {
+                Text("Join Class")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
 }
 
 @Composable

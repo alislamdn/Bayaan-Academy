@@ -163,6 +163,7 @@ fun LiveClassroomScreen(
     onToggleClassLocked: (Boolean) -> Unit,
     onToggleWhiteboardLocked: (Boolean) -> Unit,
     onToggleStudentScreenShareAllowed: (Boolean) -> Unit,
+    onToggleScreenShareProctor: (Boolean) -> Unit,
     onToggleMuteStudentChat: (Boolean) -> Unit,
     onSpotlightParticipant: (String) -> Unit,
     onCallOnStudent: (String) -> Unit,
@@ -203,11 +204,15 @@ fun LiveClassroomScreen(
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
             ScreenShareService.start(context, result.resultCode, result.data!!)
-            onStartScreenShare(
-                "DEVICE_SCREEN",
-                "${profile.name}'s Device Screen",
-                "Live mobile screen broadcast active."
-            )
+            if (isStaff || classroom.screenShareAllowedForStudents) {
+                onStartScreenShare(
+                    "DEVICE_SCREEN",
+                    "${profile.name}'s Device Screen",
+                    "Live mobile screen broadcast active."
+                )
+            } else {
+                onFeedback("Proctor screen capture active on device.")
+            }
         } else {
             onFeedback("Screen capture was cancelled.")
         }
@@ -463,6 +468,99 @@ fun LiveClassroomScreen(
                             Spacer(modifier = Modifier.width(6.dp))
                             TextButton(onClick = onLowerAllHands) {
                                 Text("Lower All", color = Slate200, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
+
+                // Screen-Share Proctor Mode Live Audit / Student Prompt Banner
+                if (classroom.screenShareProctorRequired) {
+                    if (isStaff) {
+                        Surface(
+                            color = EmeraldContainer.copy(alpha = 0.22f),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, EmeraldLight),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.ScreenShare,
+                                    contentDescription = null,
+                                    tint = EmeraldLight,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Screen-Share Proctor Active",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = EmeraldLight
+                                    )
+                                    Text(
+                                        text = if (classroom.screenShareActive) {
+                                            "Active stage feed: ${classroom.screenSharePresenterName}"
+                                        } else {
+                                            "Students see live screen-share prompt."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Slate200
+                                    )
+                                }
+                                if (!classroom.screenShareAllowedForStudents) {
+                                    Button(
+                                        onClick = { onToggleStudentScreenShareAllowed(true) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                                        contentPadding = PaddingValues(horizontal = 10.dp),
+                                        modifier = Modifier.height(38.dp).testTag("allow_student_share_shortcut_button")
+                                    ) {
+                                        Text("Allow Student Share", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    } else if (!isDeviceCaptureActive && !isMyScreenShare) {
+                        Surface(
+                            color = AmberContainer.copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, AmberWarning),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.ScreenShare,
+                                    contentDescription = null,
+                                    tint = AmberWarning,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Screen-Share Proctor Active",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = AmberWarning
+                                    )
+                                    Text(
+                                        text = "Tap to start proctored device screen share.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Slate200
+                                    )
+                                }
+                                Button(
+                                    onClick = ::launchDeviceScreenCapture,
+                                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                                    contentPadding = PaddingValues(horizontal = 10.dp),
+                                    modifier = Modifier.height(38.dp).testTag("live_student_proctor_share_button")
+                                ) {
+                                    Text("Share My Screen", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }
@@ -1073,6 +1171,7 @@ fun LiveClassroomScreen(
             onToggleMuteStudentChat = onToggleMuteStudentChat,
             onToggleWhiteboardLocked = onToggleWhiteboardLocked,
             onToggleStudentScreenShare = onToggleStudentScreenShareAllowed,
+            onToggleScreenShareProctor = onToggleScreenShareProctor,
             onStartLessonTimer = onStartLessonTimer
         )
     }
@@ -1312,6 +1411,7 @@ fun ClassControlsDialog(
     onToggleMuteStudentChat: (Boolean) -> Unit,
     onToggleWhiteboardLocked: (Boolean) -> Unit,
     onToggleStudentScreenShare: (Boolean) -> Unit,
+    onToggleScreenShareProctor: (Boolean) -> Unit,
     onStartLessonTimer: (Int) -> Unit
 ) {
     AlertDialog(
@@ -1346,6 +1446,13 @@ fun ClassControlsDialog(
                     checked = classroom.screenShareAllowedForStudents,
                     testTag = "control_student_screenshare_switch",
                     onCheckedChange = onToggleStudentScreenShare
+                )
+                ControlToggleRow(
+                    title = "Screen-Share Proctor",
+                    subtitle = "Require student screen-share monitoring in quizzes & room",
+                    checked = classroom.screenShareProctorRequired,
+                    testTag = "control_screenshare_proctor_switch",
+                    onCheckedChange = onToggleScreenShareProctor
                 )
                 Text(
                     text = "Lesson Focus Timer",

@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -47,13 +48,29 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 
 class MainActivity : ComponentActivity() {
+    private var incomingDeepLink by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        incomingDeepLink = intent?.dataString
         setContent {
             BayaanAcademyTheme {
-                BayaanAcademyApp()
+                BayaanAcademyApp(
+                    pendingDeepLink = incomingDeepLink,
+                    onSetPendingDeepLink = { incomingDeepLink = it },
+                    onClearPendingDeepLink = { incomingDeepLink = null }
+                )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val data = intent.dataString
+        if (!data.isNullOrBlank()) {
+            incomingDeepLink = data
         }
     }
 }
@@ -67,7 +84,11 @@ internal fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
 }
 
 @Composable
-fun BayaanAcademyApp() {
+fun BayaanAcademyApp(
+    pendingDeepLink: String? = null,
+    onSetPendingDeepLink: (String) -> Unit = {},
+    onClearPendingDeepLink: () -> Unit = {}
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
@@ -120,6 +141,13 @@ fun BayaanAcademyApp() {
                 )
                 val profileState by demoVm.profileState.collectAsStateWithLifecycle()
                 val profile = (profileState as? UiState.Success)?.data
+                LaunchedEffect(pendingDeepLink, profile?.uid) {
+                    val link = pendingDeepLink
+                    if (!link.isNullOrBlank() && profile != null) {
+                        demoVm.joinFromCanvasOrInvite(link)
+                        onClearPendingDeepLink()
+                    }
+                }
                 if (profile != null) {
                     AcademyWorkspaceScreen(
                         viewModel = demoVm,
@@ -137,6 +165,11 @@ fun BayaanAcademyApp() {
 
         signedInUser == null -> {
             LandingAuthScreen(
+                pendingCanvasLink = pendingDeepLink,
+                onJoinCanvasWithDemoStudent = { linkOrCourse ->
+                    onSetPendingDeepLink(linkOrCourse)
+                    demoRole = UserRole.STUDENT
+                },
                 onGoogleAuthSuccess = {},
                 onDemoLogin = { role, customName, customEmail, institution, dailyProgress, linkedStudent ->
                     val targetUid = when (role) {
@@ -231,6 +264,13 @@ fun BayaanAcademyApp() {
                                 }
                             )
                         } else {
+                            LaunchedEffect(pendingDeepLink, profile.uid) {
+                                val link = pendingDeepLink
+                                if (!link.isNullOrBlank()) {
+                                    firebaseVm.joinFromCanvasOrInvite(link)
+                                    onClearPendingDeepLink()
+                                }
+                            }
                             AcademyWorkspaceScreen(
                                 viewModel = firebaseVm,
                                 profile = profile,

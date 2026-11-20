@@ -11,6 +11,7 @@ import com.example.data.model.ChannelType
 import com.example.data.model.ChatMessage
 import com.example.data.model.Classroom
 import com.example.data.model.ClassworkItem
+import com.example.data.model.ClassworkSubmission
 import com.example.data.model.ClassworkType
 import com.example.data.model.DailyProgressEntry
 import com.example.data.model.LinkRequestStatus
@@ -20,6 +21,7 @@ import com.example.data.model.ParentLinkRequest
 import com.example.data.model.ProctorSession
 import com.example.data.model.ProctorStatus
 import com.example.data.model.QuizQuestion
+import com.example.data.model.SubmissionStatus
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
 import com.google.firebase.Firebase
@@ -632,7 +634,10 @@ class FirebaseAcademyRepository(
         description: String,
         itemType: ClassworkType,
         resourceUrl: String,
-        dueDateLabel: String
+        dueDateLabel: String,
+        lessonContent: String,
+        maxPoints: Long,
+        externalSource: String
     ): Result<Unit> {
         val path = "classrooms/${classroom.id}/classwork"
         return try {
@@ -647,6 +652,9 @@ class FirebaseAcademyRepository(
                 "itemType" to itemType.name,
                 "resourceUrl" to resourceUrl.trim().take(500).ifBlank { null },
                 "dueDateLabel" to dueDateLabel.trim().take(60).ifBlank { null },
+                "lessonContent" to lessonContent.trim().take(3000).ifBlank { null },
+                "maxPoints" to maxPoints.coerceIn(1L, 1000L),
+                "externalSource" to externalSource.trim().take(60).ifBlank { null },
                 "authorId" to uid,
                 "authorName" to authorProfile.name.trim().take(80).ifBlank { "Teacher" },
                 "classOwnerId" to classroom.ownerId,
@@ -661,6 +669,116 @@ class FirebaseAcademyRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override fun observeSubmissions(classId: String, uid: String, isStaff: Boolean): Flow<List<ClassworkSubmission>> = flow {
+        requireUserId()
+        val path = "classrooms/$classId/submissions"
+        val col = db.collection("classrooms").document(classId).collection("submissions")
+        val query = if (isStaff) {
+            col.whereArrayContains("memberUids", uid)
+        } else {
+            col.whereEqualTo("studentUid", uid)
+        }
+        query.snapshots()
+            .map { snap ->
+                snap.toObjects(ClassworkSubmission::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedByDescending { it.updatedAt ?: Timestamp(0, 0) }
+            }
+            .logAndRethrow(uid, OperationType.LIST, path)
+            .collect { emit(it) }
+    }
+
+    override suspend fun submitClasswork(
+        classroom: Classroom,
+        studentProfile: UserProfile,
+        item: ClassworkItem,
+        responseText: String,
+        attachmentUrl: String,
+        completedOnly: Boolean
+    ): Result<Unit> {
+        val cleanText = responseText.trim().take(3000)
+        val cleanUrl = attachmentUrl.trim().take(500)
+        if (!completedOnly && cleanText.isEmpty() && cleanUrl.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Enter your written response or link before submitting."))
+        }
+        val uid = requireUserId()
+        val subId = sanitizeId("${item.id}_$uid")
+        val path = "classrooms/${classroom.id}/submissions/$subId"
+        return try {
+            val docRef = db.collection("classrooms").document(classroom.id)
+                .collection("submissions").document(subId)
+            val snap = docRef.get().await()
+            val status = if (completedOnly) SubmissionStatus.COMPLETED.name else SubmissionStatus.SUBMITTED.name
+            val resolvedText = if (completedOnly && cleanText.isEmpty()) "Lesson completed" else cleanText
+            if (snap.exists()) {
+                docRef.update(
+                    mapOf(
+                        "responseText" to resolvedText,
+                        "attachmentUrl" to cleanUrl,
+                        "status" to status,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                val allowedReaders = (listOf(uid, classroom.ownerId) + classroom.staffUids + classroom.approvedParentUids)
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .take(200)
+                docRef.set(
+                    mapOf(
+                        "classworkId" to item.id.take(128),
+                        "classworkTitle" to item.title.trim().take(120).ifBlank { "Classwork" },
+                        "studentUid" to uid,
+                        "studentName" to studentProfile.name.trim().take(80).ifBlank { "Student" },
+                        "studentEmail" to studentProfile.email.trim().lowercase().take(150).ifBlank { "student@bayaan.edu" },
+                        "responseText" to resolvedText,
+                        "attachmentUrl" to cleanUrl,
+                        "status" to status,
+                        "teacherFeedback" to "",
+                        "classOwnerId" to classroom.ownerId,
+                        "memberUids" to allowedReaders,
+                        "enrolledEmails" to emptyList<String>(),
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun gradeClassworkSubmission(
+        classroom: Classroom,
+        submissionId: String,
+        gradeScore: Long,
+        teacherFeedback: String
+    ): Result<Unit> {
+        val path = "classrooms/${classroom.id}/submissions/$submissionId"
+        return try {
+            requireUserId()
+            db.collection("classrooms").document(classroom.id)
+                .collection("submissions").document(submissionId)
+                .update(
+                    mapOf(
+                        "gradeScore" to gradeScore.coerceIn(0L, 1000L),
+                        "teacherFeedback" to teacherFeedback.trim().take(1000),
+                        "status" to SubmissionStatus.GRADED.name,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }
@@ -817,7 +935,9 @@ class FirebaseAcademyRepository(
         focusLossCount: Long,
         copyPasteCount: Long,
         recentEvents: List<String>,
-        submittedScore: Long?
+        submittedScore: Long?,
+        screenShareProctored: Boolean,
+        screenShareViolationCount: Long
     ): Result<Unit> {
         val uid = studentProfile.uid
         val path = "classrooms/${classroom.id}/proctor_sessions/$uid"
@@ -839,6 +959,8 @@ class FirebaseAcademyRepository(
                     "tabSwitchCount" to tabSwitchCount.coerceIn(0L, 1000L),
                     "focusLossCount" to focusLossCount.coerceIn(0L, 1000L),
                     "copyPasteCount" to copyPasteCount.coerceIn(0L, 1000L),
+                    "screenShareProctored" to screenShareProctored,
+                    "screenShareViolationCount" to screenShareViolationCount.coerceIn(0L, 1000L),
                     "recentEvents" to boundedEvents,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -857,6 +979,8 @@ class FirebaseAcademyRepository(
                     "tabSwitchCount" to tabSwitchCount.coerceIn(0L, 1000L),
                     "focusLossCount" to focusLossCount.coerceIn(0L, 1000L),
                     "copyPasteCount" to copyPasteCount.coerceIn(0L, 1000L),
+                    "screenShareProctored" to screenShareProctored,
+                    "screenShareViolationCount" to screenShareViolationCount.coerceIn(0L, 1000L),
                     "warningMessage" to "",
                     "testLocked" to false,
                     "recentEvents" to boundedEvents,
@@ -1325,6 +1449,108 @@ class FirebaseAcademyRepository(
 
     override suspend fun toggleStudentScreenShareAllowed(classId: String, allowed: Boolean): Result<Unit> =
         updateClassroomField(classId, "screenShareAllowedForStudents", allowed)
+
+    override suspend fun toggleScreenShareProctorRequired(classId: String, required: Boolean): Result<Unit> =
+        updateClassroomField(classId, "screenShareProctorRequired", required)
+
+    override suspend fun updateCanvasCourseLink(
+        classId: String,
+        title: String,
+        ownerId: String,
+        staffUids: List<String>,
+        instanceUrl: String,
+        courseId: String
+    ): Result<Unit> {
+        val path = "classrooms/$classId"
+        return try {
+            val uid = requireUserId()
+            val rawCourse = courseId.trim().take(64)
+            val cleanUrl = instanceUrl.trim().trimEnd('/').take(200)
+            val classRef = db.collection("classrooms").document(classId)
+            classRef.update(
+                mapOf(
+                    "canvasCourseId" to rawCourse,
+                    "canvasInstanceUrl" to cleanUrl,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            if (rawCourse.isNotBlank()) {
+                val safeCourseId = sanitizeId(rawCourse)
+                val mappingRef = db.collection("canvas_courses").document(safeCourseId)
+                val existing = mappingRef.get().await()
+                val staffList = (staffUids + uid).filter { it.isNotBlank() }.distinct().take(20)
+                if (existing.exists()) {
+                    mappingRef.update(
+                        mapOf(
+                            "classId" to classId,
+                            "title" to title.trim().take(80).ifBlank { "Bayaan Class" },
+                            "staffUids" to staffList,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                } else {
+                    mappingRef.set(
+                        mapOf(
+                            "classId" to classId,
+                            "title" to title.trim().take(80).ifBlank { "Bayaan Class" },
+                            "classOwnerId" to ownerId.ifBlank { uid },
+                            "staffUids" to staffList,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun joinClassroomFromCanvasOrCode(
+        profile: UserProfile,
+        classIdOrCode: String,
+        canvasCourseId: String
+    ): Result<String> {
+        val uid = requireUserId()
+        return try {
+            var resolvedClassId = classIdOrCode.trim().takeIf { it.isNotBlank() }?.let { sanitizeId(it) }.orEmpty()
+            val cleanCourse = canvasCourseId.trim()
+            if (resolvedClassId.isBlank() && cleanCourse.isNotBlank()) {
+                val safeCourseId = sanitizeId(cleanCourse)
+                val mapping = db.collection("canvas_courses").document(safeCourseId).get().await()
+                if (!mapping.exists()) {
+                    return Result.failure(
+                        IllegalArgumentException("No Bayaan classroom is linked to Canvas Course #$cleanCourse yet. Ask your teacher to link it in Classwork -> Canvas LMS.")
+                    )
+                }
+                resolvedClassId = mapping.getString("classId").orEmpty()
+            }
+            if (resolvedClassId.isBlank()) {
+                return Result.failure(IllegalArgumentException("Enter a valid Canvas Course URL, Course ID, or Class Code."))
+            }
+            if (!profile.parsedRole.isStaff) {
+                db.collection("classrooms").document(resolvedClassId).update(
+                    mapOf(
+                        "studentUids" to FieldValue.arrayUnion(uid),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(resolvedClassId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "classrooms/$classIdOrCode")
+            Result.failure(
+                IllegalStateException("Unable to join classroom. Ensure the class is linked to Canvas Instructure and not locked.")
+            )
+        }
+    }
 
     override suspend fun setSpotlightParticipant(classId: String, uid: String): Result<Unit> =
         updateClassroomField(classId, "spotlightUid", uid.trim().take(128))

@@ -7,6 +7,7 @@ import com.example.data.model.ChannelType
 import com.example.data.model.ChatMessage
 import com.example.data.model.Classroom
 import com.example.data.model.ClassworkItem
+import com.example.data.model.ClassworkSubmission
 import com.example.data.model.ClassworkType
 import com.example.data.model.DailyProgressEntry
 import com.example.data.model.LiveParticipant
@@ -75,7 +76,28 @@ interface AcademyRepository {
         description: String,
         itemType: ClassworkType,
         resourceUrl: String,
-        dueDateLabel: String
+        dueDateLabel: String,
+        lessonContent: String = "",
+        maxPoints: Long = 100L,
+        externalSource: String = ""
+    ): Result<Unit>
+
+    fun observeSubmissions(classId: String, uid: String, isStaff: Boolean): Flow<List<ClassworkSubmission>>
+
+    suspend fun submitClasswork(
+        classroom: Classroom,
+        studentProfile: UserProfile,
+        item: ClassworkItem,
+        responseText: String,
+        attachmentUrl: String,
+        completedOnly: Boolean
+    ): Result<Unit>
+
+    suspend fun gradeClassworkSubmission(
+        classroom: Classroom,
+        submissionId: String,
+        gradeScore: Long,
+        teacherFeedback: String
     ): Result<Unit>
 
     fun observeDailyProgress(classId: String, uid: String, email: String): Flow<List<DailyProgressEntry>>
@@ -109,7 +131,9 @@ interface AcademyRepository {
         focusLossCount: Long,
         copyPasteCount: Long,
         recentEvents: List<String>,
-        submittedScore: Long? = null
+        submittedScore: Long? = null,
+        screenShareProctored: Boolean = false,
+        screenShareViolationCount: Long = 0L
     ): Result<Unit>
 
     suspend fun sendProctorWarning(
@@ -189,6 +213,23 @@ interface AcademyRepository {
     suspend fun toggleWhiteboardLocked(classId: String, locked: Boolean): Result<Unit>
 
     suspend fun toggleStudentScreenShareAllowed(classId: String, allowed: Boolean): Result<Unit>
+
+    suspend fun toggleScreenShareProctorRequired(classId: String, required: Boolean): Result<Unit>
+
+    suspend fun updateCanvasCourseLink(
+        classId: String,
+        title: String,
+        ownerId: String,
+        staffUids: List<String>,
+        instanceUrl: String,
+        courseId: String
+    ): Result<Unit>
+
+    suspend fun joinClassroomFromCanvasOrCode(
+        profile: UserProfile,
+        classIdOrCode: String,
+        canvasCourseId: String
+    ): Result<String>
 
     suspend fun setSpotlightParticipant(classId: String, uid: String): Result<Unit>
 

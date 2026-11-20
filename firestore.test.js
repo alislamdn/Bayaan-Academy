@@ -724,4 +724,121 @@ test("Class Controls: Lock Class blocks new live joins, Share Screen & Spotlight
   );
 });
 
+test("Canvas Instructure join, Classwork submissions & grading, and Screen-Share Proctor Mode work", async () => {
+  await seedQuranClassroom();
+  const teacherDb = testEnv.authenticatedContext(TEACHER_UID, { email: "ustadh@bayaan.org", email_verified: true }).firestore();
+  const studentDb = testEnv.authenticatedContext(STUDENT_UID, { email: STUDENT_EMAIL, email_verified: true }).firestore();
+  const canvasJoinerDb = testEnv.authenticatedContext(OUTSIDER_UID, { email: "canvas.learner@school.edu", email_verified: true }).firestore();
+  const now = pastDate(10000);
+
+  // Teacher links Canvas course & enables Screen-Share Proctor Required
+  await assertSucceeds(
+    teacherDb.collection("classrooms").doc("quran_tajweed").update({
+      canvasCourseId: "10425",
+      canvasInstanceUrl: "https://school.instructure.com",
+      screenShareProctorRequired: true,
+      updatedAt: pastDate(),
+    })
+  );
+  await assertSucceeds(
+    teacherDb.collection("canvas_courses").doc("10425").set({
+      classId: "quran_tajweed",
+      title: "Quran & Tajweed",
+      classOwnerId: TEACHER_UID,
+      staffUids: [TEACHER_UID],
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Student joining from Canvas looks up canvas_courses/10425 (list blocked, get allowed) and joins class
+  await assertSucceeds(canvasJoinerDb.collection("canvas_courses").doc("10425").get());
+  await assertFails(canvasJoinerDb.collection("canvas_courses").get());
+  await assertSucceeds(
+    canvasJoinerDb.collection("classrooms").doc("quran_tajweed").update({
+      studentUids: [OUTSIDER_UID],
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Student submits assignment; cannot self-grade; another student cannot read; teacher grades
+  const subId = `cw1_${OUTSIDER_UID}`;
+  await assertSucceeds(
+    canvasJoinerDb.collection("classrooms").doc("quran_tajweed").collection("submissions").doc(subId).set({
+      classworkId: "cw1",
+      classworkTitle: "Surah Al-Mulk Assignment",
+      studentUid: OUTSIDER_UID,
+      studentName: "Canvas Learner",
+      studentEmail: "canvas.learner@school.edu",
+      responseText: "Completed recitation notes for verses 1-5.",
+      attachmentUrl: "https://school.instructure.com/courses/10425",
+      status: "SUBMITTED",
+      teacherFeedback: "",
+      classOwnerId: TEACHER_UID,
+      memberUids: [TEACHER_UID, OUTSIDER_UID],
+      enrolledEmails: [],
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Student cannot self-assign gradeScore
+  await assertFails(
+    canvasJoinerDb.collection("classrooms").doc("quran_tajweed").collection("submissions").doc(subId).update({
+      gradeScore: 100,
+      status: "GRADED",
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Other student cannot read private submission
+  await assertFails(
+    studentDb.collection("classrooms").doc("quran_tajweed").collection("submissions").doc(subId).get()
+  );
+
+  // Teacher grades submission
+  await assertSucceeds(
+    teacherDb.collection("classrooms").doc("quran_tajweed").collection("submissions").doc(subId).update({
+      gradeScore: 96,
+      teacherFeedback: "MashaAllah, strong Madd timing!",
+      status: "GRADED",
+      updatedAt: pastDate(),
+    })
+  );
+
+  // Screen-share proctor session telemetry
+  await assertSucceeds(
+    canvasJoinerDb.collection("classrooms").doc("quran_tajweed").collection("proctor_sessions").doc(OUTSIDER_UID).set({
+      studentUid: OUTSIDER_UID,
+      studentName: "Canvas Learner",
+      studentEmail: "canvas.learner@school.edu",
+      assessmentId: "quiz_1",
+      assessmentTitle: "Tajweed Exam",
+      status: "ACTIVE",
+      tabSwitchCount: 0,
+      focusLossCount: 0,
+      copyPasteCount: 0,
+      warningMessage: "",
+      testLocked: false,
+      recentEvents: ["14:00 • Proctor Screen Share active"],
+      screenShareProctored: true,
+      screenShareViolationCount: 0,
+      classOwnerId: TEACHER_UID,
+      staffUids: [TEACHER_UID],
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    canvasJoinerDb.collection("classrooms").doc("quran_tajweed").collection("proctor_sessions").doc(OUTSIDER_UID).update({
+      status: "FLAGGED",
+      screenShareProctored: false,
+      screenShareViolationCount: 1,
+      recentEvents: ["14:00 • Proctor Screen Share active", "14:05 • Proctor Screen Share stopped mid-exam"],
+      updatedAt: pastDate(),
+    })
+  );
+});
+
+
 

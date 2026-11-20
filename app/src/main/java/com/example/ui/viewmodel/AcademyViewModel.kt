@@ -3,6 +3,7 @@ package com.example.ui.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.canvas.CanvasLmsClient
 import com.example.data.model.AssessmentQuiz
 import com.example.data.model.AttendanceRecord
 import com.example.data.model.AttendanceStatus
@@ -10,6 +11,7 @@ import com.example.data.model.ChannelType
 import com.example.data.model.ChatMessage
 import com.example.data.model.Classroom
 import com.example.data.model.ClassworkItem
+import com.example.data.model.ClassworkSubmission
 import com.example.data.model.ClassworkType
 import com.example.data.model.DailyProgressEntry
 import com.example.data.model.LiveParticipant
@@ -138,6 +140,17 @@ class AcademyViewModel(
                 repository.observeClasswork(classroom.id, profile.uid, profile.email)
                     .map<List<ClassworkItem>, UiState<List<ClassworkItem>>> { UiState.Success(it) }
                     .unwrapErrors("classwork")
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+
+    val submissionsState: StateFlow<UiState<List<ClassworkSubmission>>> =
+        activeProfileAndClass.flatMapLatest { (profile, classroom) ->
+            if (profile == null || classroom == null) {
+                flowOf(UiState.Success(emptyList()))
+            } else {
+                repository.observeSubmissions(classroom.id, profile.uid, profile.parsedRole.isStaff)
+                    .map<List<ClassworkSubmission>, UiState<List<ClassworkSubmission>>> { UiState.Success(it) }
+                    .unwrapErrors("submissions")
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
 
@@ -347,14 +360,152 @@ class AcademyViewModel(
         description: String,
         itemType: ClassworkType,
         resourceUrl: String,
-        dueDateLabel: String
+        dueDateLabel: String,
+        lessonContent: String = "",
+        maxPoints: Long = 100L
     ) {
         val profile = (profileState.value as? UiState.Success)?.data ?: return
         val classroom = selectedClassroom.value ?: return
         viewModelScope.launch {
-            repository.addClasswork(classroom, profile, title, description, itemType, resourceUrl, dueDateLabel)
-                .onSuccess { _feedbackMessage.value = "Posted to Classwork." }
+            repository.addClasswork(
+                classroom = classroom,
+                authorProfile = profile,
+                title = title,
+                description = description,
+                itemType = itemType,
+                resourceUrl = resourceUrl,
+                dueDateLabel = dueDateLabel,
+                lessonContent = lessonContent,
+                maxPoints = maxPoints
+            ).onSuccess { _feedbackMessage.value = "Posted to Classwork." }
                 .onFailure { _feedbackMessage.value = it.localizedMessage ?: "Failed to post classwork." }
+        }
+    }
+
+    fun submitClasswork(item: ClassworkItem, responseText: String, attachmentUrl: String) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.submitClasswork(
+                classroom = classroom,
+                studentProfile = profile,
+                item = item,
+                responseText = responseText,
+                attachmentUrl = attachmentUrl,
+                completedOnly = false
+            ).onSuccess { _feedbackMessage.value = "Assignment submitted!" }
+                .onFailure { _feedbackMessage.value = it.localizedMessage ?: "Submission failed." }
+        }
+    }
+
+    fun completeLesson(item: ClassworkItem) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.submitClasswork(
+                classroom = classroom,
+                studentProfile = profile,
+                item = item,
+                responseText = "Lesson completed",
+                attachmentUrl = item.resourceUrl,
+                completedOnly = true
+            ).onSuccess { _feedbackMessage.value = "Marked '${item.title}' completed!" }
+                .onFailure { _feedbackMessage.value = it.localizedMessage ?: "Could not mark completed." }
+        }
+    }
+
+    fun gradeSubmission(submissionId: String, score: Long, feedback: String) {
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.gradeClassworkSubmission(classroom, submissionId, score, feedback)
+                .onSuccess { _feedbackMessage.value = "Grade saved ($score pts)." }
+                .onFailure { _feedbackMessage.value = it.localizedMessage ?: "Failed to save grade." }
+        }
+    }
+
+    fun linkCanvasCourse(instanceUrl: String, courseId: String) {
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            _isMutating.value = true
+            repository.updateCanvasCourseLink(
+                classId = classroom.id,
+                title = classroom.title,
+                ownerId = classroom.ownerId,
+                staffUids = classroom.staffUids,
+                instanceUrl = instanceUrl,
+                courseId = courseId
+            ).onSuccess {
+                _feedbackMessage.value = if (courseId.isBlank()) {
+                    "Canvas course link cleared."
+                } else {
+                    "Linked Canvas Instructure Course #$courseId!"
+                }
+            }.onFailure {
+                _feedbackMessage.value = it.localizedMessage ?: "Unable to link Canvas course."
+            }
+            _isMutating.value = false
+        }
+    }
+
+    fun importFromCanvasApi(instanceUrl: String, courseId: String, apiToken: String) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            _isMutating.value = true
+            repository.updateCanvasCourseLink(
+                classId = classroom.id,
+                title = classroom.title,
+                ownerId = classroom.ownerId,
+                staffUids = classroom.staffUids,
+                instanceUrl = instanceUrl,
+                courseId = courseId
+            )
+            val result = CanvasLmsClient.fetchCourseContent(instanceUrl, courseId, apiToken)
+            result.onSuccess { syncedItems ->
+                var importedCount = 0
+                syncedItems.forEach { synced ->
+                    val addRes = repository.addClasswork(
+                        classroom = classroom,
+                        authorProfile = profile,
+                        title = synced.title,
+                        description = synced.description,
+                        itemType = if (synced.isAssignment) ClassworkType.ASSIGNMENT else ClassworkType.STUDY_MATERIAL,
+                        resourceUrl = synced.resourceUrl,
+                        dueDateLabel = synced.dueDateLabel,
+                        lessonContent = synced.lessonContent,
+                        maxPoints = synced.maxPoints,
+                        externalSource = "CANVAS_INSTRUCTURE"
+                    )
+                    if (addRes.isSuccess) importedCount++
+                }
+                _feedbackMessage.value = "Imported $importedCount Canvas items into ${classroom.title}!"
+            }.onFailure { err ->
+                _feedbackMessage.value = err.localizedMessage ?: "Canvas import failed."
+            }
+            _isMutating.value = false
+        }
+    }
+
+    fun joinFromCanvasOrInvite(rawUrlOrCode: String) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val parsed = CanvasLmsClient.parseCanvasOrJoinLink(rawUrlOrCode)
+        if (parsed.classIdOrCode.isBlank() && parsed.canvasCourseId.isBlank()) {
+            _feedbackMessage.value = "Paste a Canvas Course URL, Course ID, or Bayaan join link."
+            return
+        }
+        viewModelScope.launch {
+            _isMutating.value = true
+            repository.joinClassroomFromCanvasOrCode(
+                profile = profile,
+                classIdOrCode = parsed.classIdOrCode,
+                canvasCourseId = parsed.canvasCourseId
+            ).onSuccess { joinedId ->
+                _selectedClassId.value = joinedId
+                _feedbackMessage.value = "Joined classroom from Canvas / Invite link!"
+            }.onFailure { err ->
+                _feedbackMessage.value = err.localizedMessage ?: "Could not join classroom."
+            }
+            _isMutating.value = false
         }
     }
 
@@ -388,7 +539,7 @@ class AcademyViewModel(
         val profile = (profileState.value as? UiState.Success)?.data ?: return
         val classroom = selectedClassroom.value ?: return
         _activeQuiz.value = quiz
-        if (quiz.proctorEnabled || classroom.proctorModeActive) {
+        if (quiz.proctorEnabled || classroom.proctorModeActive || classroom.screenShareProctorRequired) {
             viewModelScope.launch {
                 val event = "${nowTime()} • Entered proctored assessment: ${quiz.title}"
                 repository.upsertStudentProctorSession(
@@ -399,7 +550,9 @@ class AcademyViewModel(
                     tabSwitchCount = 0L,
                     focusLossCount = 0L,
                     copyPasteCount = 0L,
-                    recentEvents = listOf(event)
+                    recentEvents = listOf(event),
+                    screenShareProctored = false,
+                    screenShareViolationCount = 0L
                 )
             }
         }
@@ -413,7 +566,9 @@ class AcademyViewModel(
         eventLabel: String,
         isTabSwitch: Boolean = false,
         isFocusLoss: Boolean = false,
-        isCopyPaste: Boolean = false
+        isCopyPaste: Boolean = false,
+        isScreenShareViolation: Boolean = false,
+        screenShareProctored: Boolean? = null
     ) {
         val profile = (profileState.value as? UiState.Success)?.data ?: return
         val classroom = selectedClassroom.value ?: return
@@ -426,9 +581,12 @@ class AcademyViewModel(
         val nextTab = (currentSession?.tabSwitchCount ?: 0L) + if (isTabSwitch) 1L else 0L
         val nextFocus = (currentSession?.focusLossCount ?: 0L) + if (isFocusLoss) 1L else 0L
         val nextCopy = (currentSession?.copyPasteCount ?: 0L) + if (isCopyPaste) 1L else 0L
-        val totalViolations = nextTab + nextFocus + nextCopy
+        val nextScreenShareViolations = (currentSession?.screenShareViolationCount ?: 0L) +
+            if (isScreenShareViolation) 1L else 0L
+        val nextScreenProctored = screenShareProctored ?: (currentSession?.screenShareProctored ?: false)
+        val totalViolations = nextTab + nextFocus + nextCopy + nextScreenShareViolations
         val nextStatus = when {
-            totalViolations >= 3L || isCopyPaste -> ProctorStatus.FLAGGED
+            totalViolations >= 3L || isCopyPaste || isScreenShareViolation -> ProctorStatus.FLAGGED
             totalViolations >= 1L -> ProctorStatus.TAB_SWITCHED
             else -> ProctorStatus.ACTIVE
         }
@@ -444,7 +602,9 @@ class AcademyViewModel(
                 tabSwitchCount = nextTab,
                 focusLossCount = nextFocus,
                 copyPasteCount = nextCopy,
-                recentEvents = events
+                recentEvents = events,
+                screenShareProctored = nextScreenProctored,
+                screenShareViolationCount = nextScreenShareViolations
             )
         }
     }
@@ -467,7 +627,9 @@ class AcademyViewModel(
                 focusLossCount = currentSession?.focusLossCount ?: 0L,
                 copyPasteCount = currentSession?.copyPasteCount ?: 0L,
                 recentEvents = events,
-                submittedScore = scorePercent
+                submittedScore = scorePercent,
+                screenShareProctored = currentSession?.screenShareProctored ?: false,
+                screenShareViolationCount = currentSession?.screenShareViolationCount ?: 0L
             ).onSuccess {
                 _feedbackMessage.value = "Assessment submitted! Score: $scorePercent%"
                 _activeQuiz.value = null
@@ -673,6 +835,21 @@ class AcademyViewModel(
             repository.toggleStudentScreenShareAllowed(classroom.id, allowed)
                 .onSuccess {
                     _feedbackMessage.value = if (allowed) "Students allowed to share screen." else "Screen share restricted to staff."
+                }
+                .onFailure { _feedbackMessage.value = it.localizedMessage }
+        }
+    }
+
+    fun toggleScreenShareProctorRequired(required: Boolean) {
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.toggleScreenShareProctorRequired(classroom.id, required)
+                .onSuccess {
+                    _feedbackMessage.value = if (required) {
+                        "Screen-Share Proctor Mode ON — students are prompted to share screen during assessments & live room."
+                    } else {
+                        "Screen-Share Proctor requirement turned OFF."
+                    }
                 }
                 .onFailure { _feedbackMessage.value = it.localizedMessage }
         }

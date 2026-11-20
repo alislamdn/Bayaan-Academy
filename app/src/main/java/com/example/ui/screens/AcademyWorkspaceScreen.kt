@@ -99,6 +99,7 @@ fun AcademyWorkspaceScreen(
     val selectedTabIndex by viewModel.selectedTabIndex.collectAsStateWithLifecycle()
     val messagesState by viewModel.messagesState.collectAsStateWithLifecycle()
     val classworkState by viewModel.classworkState.collectAsStateWithLifecycle()
+    val submissionsState by viewModel.submissionsState.collectAsStateWithLifecycle()
     val progressState by viewModel.progressState.collectAsStateWithLifecycle()
     val assessmentsState by viewModel.assessmentsState.collectAsStateWithLifecycle()
     val proctorSessionsState by viewModel.proctorSessionsState.collectAsStateWithLifecycle()
@@ -154,6 +155,7 @@ fun AcademyWorkspaceScreen(
             onToggleClassLocked = viewModel::toggleClassLocked,
             onToggleWhiteboardLocked = viewModel::toggleWhiteboardLocked,
             onToggleStudentScreenShareAllowed = viewModel::toggleStudentScreenShareAllowed,
+            onToggleScreenShareProctor = viewModel::toggleScreenShareProctorRequired,
             onToggleMuteStudentChat = viewModel::toggleMuteChat,
             onSpotlightParticipant = viewModel::setSpotlightParticipant,
             onCallOnStudent = viewModel::callOnStudent,
@@ -175,6 +177,7 @@ fun AcademyWorkspaceScreen(
         ProctoredQuizSessionScreen(
             quiz = currentQuiz,
             classroomProctorActive = currentClass.proctorModeActive,
+            screenShareProctorRequired = currentClass.screenShareProctorRequired,
             liveSession = mySession,
             onRecordProctorEvent = viewModel::recordProctorEvent,
             onSubmitScore = viewModel::submitAssessment,
@@ -201,6 +204,10 @@ fun AcademyWorkspaceScreen(
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
                 onCreateClass = viewModel::createClassroom,
+                onJoinFromCanvasOrCode = { input ->
+                    viewModel.joinFromCanvasOrInvite(input)
+                    if (!isExpandedWidth) scope.launch { drawerState.close() }
+                },
                 onSwitchDemoRole = onSwitchDemoRole,
                 onSignOut = onSignOut
             )
@@ -481,6 +488,7 @@ fun AcademyWorkspaceScreen(
                             onSelectTab = viewModel::selectTab,
                             messagesState = messagesState,
                             classworkState = classworkState,
+                            submissionsState = submissionsState,
                             progressState = progressState,
                             assessmentsState = assessmentsState,
                             proctorSessionsState = proctorSessionsState,
@@ -502,6 +510,7 @@ fun AcademyWorkspaceScreen(
                 onToggleMuteStudentChat = viewModel::toggleMuteChat,
                 onToggleWhiteboardLocked = viewModel::toggleWhiteboardLocked,
                 onToggleStudentScreenShare = viewModel::toggleStudentScreenShareAllowed,
+                onToggleScreenShareProctor = viewModel::toggleScreenShareProctorRequired,
                 onStartLessonTimer = viewModel::startLessonTimer
             )
         }
@@ -540,6 +549,7 @@ private fun ClassroomTabsContent(
     onSelectTab: (Int) -> Unit,
     messagesState: UiState<List<com.example.data.model.ChatMessage>>,
     classworkState: UiState<List<com.example.data.model.ClassworkItem>>,
+    submissionsState: UiState<List<com.example.data.model.ClassworkSubmission>>,
     progressState: UiState<List<com.example.data.model.DailyProgressEntry>>,
     assessmentsState: UiState<List<com.example.data.model.AssessmentQuiz>>,
     proctorSessionsState: UiState<List<com.example.data.model.ProctorSession>>,
@@ -590,9 +600,16 @@ private fun ClassroomTabsContent(
             classroom = classroom,
             profile = profile,
             classworkState = classworkState,
+            submissionsState = submissionsState,
             progressState = progressState,
             onAddClasswork = viewModel::addClasswork,
-            onSaveDailyProgress = viewModel::saveDailyProgress
+            onSubmitClasswork = viewModel::submitClasswork,
+            onCompleteLesson = viewModel::completeLesson,
+            onGradeSubmission = viewModel::gradeSubmission,
+            onLinkCanvasCourse = viewModel::linkCanvasCourse,
+            onImportFromCanvasApi = viewModel::importFromCanvasApi,
+            onSaveDailyProgress = viewModel::saveDailyProgress,
+            onFeedback = viewModel::showFeedback
         )
         2 -> ProctorAssessmentsTab(
             classroom = classroom,
@@ -600,6 +617,7 @@ private fun ClassroomTabsContent(
             assessmentsState = assessmentsState,
             proctorSessionsState = proctorSessionsState,
             onToggleProctorMode = viewModel::toggleProctorMode,
+            onToggleScreenShareProctor = viewModel::toggleScreenShareProctorRequired,
             onCreateAssessment = viewModel::createAssessment,
             onStartAssessment = viewModel::startAssessment,
             onSendWarning = viewModel::sendProctorWarning,

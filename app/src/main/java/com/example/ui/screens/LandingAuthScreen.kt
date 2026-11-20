@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.FamilyRestroom
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -68,6 +69,8 @@ import com.example.ui.theme.Slate600
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LandingAuthScreen(
+    pendingCanvasLink: String? = null,
+    onJoinCanvasWithDemoStudent: (String) -> Unit = {},
     onGoogleAuthSuccess: () -> Unit,
     onDemoLogin: (role: UserRole, customName: String?, customEmail: String?, institution: String?, dailyProgress: Boolean, linkedStudent: String?) -> Unit
 ) {
@@ -78,6 +81,7 @@ fun LandingAuthScreen(
     var isLoadingGoogle by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
     var showRoleSignupWizard by remember { mutableStateOf(false) }
+    var canvasJoinInput by remember(pendingCanvasLink) { mutableStateOf(pendingCanvasLink.orEmpty()) }
 
     // Interactive Sign-Up Preview Form (supports Admin, Teacher, Student, Parent customization)
     var signupRole by remember { mutableStateOf(UserRole.ADMIN) }
@@ -178,6 +182,65 @@ fun LandingAuthScreen(
                                     .weight(1f)
                                     .testTag("demo_login_parent")
                             )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Join from Canvas Instructure Card
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(
+                        1.dp,
+                        if (!pendingCanvasLink.isNullOrBlank()) EmeraldPrimary else MaterialTheme.colorScheme.outlineVariant
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Link, contentDescription = null, tint = EmeraldPrimary)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Join from Canvas Instructure",
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (!pendingCanvasLink.isNullOrBlank()) {
+                                "Canvas link detected! Tap below to join as Demo Student or Sign in with Google to auto-enroll."
+                            } else {
+                                "Paste a Canvas Course URL (e.g., https://school.instructure.com/courses/10425), Course ID (10425), or Bayaan invite link."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (!pendingCanvasLink.isNullOrBlank()) EmeraldDeep else Slate600
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = canvasJoinInput,
+                            onValueChange = { canvasJoinInput = it },
+                            label = { Text("Canvas Course URL / ID / Join Link") },
+                            placeholder = { Text("10425 or https://school.instructure.com/courses/10425") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("canvas_landing_input")
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = {
+                                val target = canvasJoinInput.ifBlank { "10425" }
+                                onJoinCanvasWithDemoStudent(target)
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("canvas_landing_demo_join_button")
+                        ) {
+                            Text("Join Canvas Course (Demo Student)", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

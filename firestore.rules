@@ -132,7 +132,10 @@ service cloud.firestore {
              (!('screenShareMode' in data) || isStringBounded(data.screenShareMode, 0, 32)) &&
              (!('screenShareTitle' in data) || isStringBounded(data.screenShareTitle, 0, 120)) &&
              (!('screenShareBody' in data) || isStringBounded(data.screenShareBody, 0, 1000)) &&
-             (!('lessonTimerEndMs' in data) || (data.lessonTimerEndMs is int && data.lessonTimerEndMs >= 0));
+             (!('lessonTimerEndMs' in data) || (data.lessonTimerEndMs is int && data.lessonTimerEndMs >= 0)) &&
+             (!('canvasCourseId' in data) || isStringBounded(data.canvasCourseId, 0, 64)) &&
+             (!('canvasInstanceUrl' in data) || isStringBounded(data.canvasInstanceUrl, 0, 200)) &&
+             (!('screenShareProctorRequired' in data) || data.screenShareProctorRequired is bool);
     }
 
     function isValidMessage(data) {
@@ -192,8 +195,27 @@ service cloud.firestore {
              data.itemType in ['LESSON_LINK', 'ASSIGNMENT', 'STUDY_MATERIAL'] &&
              (!('resourceUrl' in data) || isStringBounded(data.resourceUrl, 0, 500)) &&
              (!('dueDateLabel' in data) || isStringBounded(data.dueDateLabel, 0, 60)) &&
+             (!('lessonContent' in data) || isStringBounded(data.lessonContent, 0, 3000)) &&
+             (!('maxPoints' in data) || (data.maxPoints is int && data.maxPoints >= 1 && data.maxPoints <= 1000)) &&
+             (!('externalSource' in data) || isStringBounded(data.externalSource, 0, 60)) &&
              isStringBounded(data.authorId, 1, 128) &&
              isStringBounded(data.authorName, 1, 80) &&
+             isStringBounded(data.classOwnerId, 1, 128) &&
+             isBoundedList(data.memberUids, 200) &&
+             isBoundedList(data.enrolledEmails, 100);
+    }
+
+    function isValidSubmission(data) {
+      return isStringBounded(data.classworkId, 1, 128) &&
+             isStringBounded(data.classworkTitle, 1, 120) &&
+             isStringBounded(data.studentUid, 1, 128) &&
+             isStringBounded(data.studentName, 1, 80) &&
+             isStringBounded(data.studentEmail, 3, 150) &&
+             isStringBounded(data.responseText, 0, 3000) &&
+             isStringBounded(data.attachmentUrl, 0, 500) &&
+             data.status in ['COMPLETED', 'SUBMITTED', 'GRADED'] &&
+             (!('gradeScore' in data) || (data.gradeScore is int && data.gradeScore >= 0 && data.gradeScore <= 1000)) &&
+             isStringBounded(data.teacherFeedback, 0, 1000) &&
              isStringBounded(data.classOwnerId, 1, 128) &&
              isBoundedList(data.memberUids, 200) &&
              isBoundedList(data.enrolledEmails, 100);
@@ -241,6 +263,8 @@ service cloud.firestore {
              data.testLocked is bool &&
              (!('submittedScore' in data) || (data.submittedScore is int && data.submittedScore >= 0 && data.submittedScore <= 100)) &&
              isBoundedList(data.recentEvents, 30) &&
+             (!('screenShareProctored' in data) || data.screenShareProctored is bool) &&
+             (!('screenShareViolationCount' in data) || (data.screenShareViolationCount is int && data.screenShareViolationCount >= 0 && data.screenShareViolationCount <= 1000)) &&
              isStringBounded(data.classOwnerId, 1, 128) &&
              isBoundedList(data.staffUids, 20);
     }
@@ -314,6 +338,7 @@ service cloud.firestore {
                          'spotlightUid', 'screenShareActive', 'screenSharePresenterUid',
                          'screenSharePresenterName', 'screenShareMode', 'screenShareTitle',
                          'screenShareBody', 'lessonTimerEndMs',
+                         'canvasCourseId', 'canvasInstanceUrl', 'screenShareProctorRequired',
                          'createdAt', 'updatedAt'
                        ]) &&
                        isValidClassroom(incoming()) &&
@@ -336,7 +361,8 @@ service cloud.firestore {
                              'classLocked', 'whiteboardLocked', 'screenShareAllowedForStudents',
                              'spotlightUid', 'screenShareActive', 'screenSharePresenterUid',
                              'screenSharePresenterName', 'screenShareMode', 'screenShareTitle',
-                             'screenShareBody', 'lessonTimerEndMs', 'updatedAt'
+                             'screenShareBody', 'lessonTimerEndMs',
+                             'canvasCourseId', 'canvasInstanceUrl', 'screenShareProctorRequired', 'updatedAt'
                            ])
                          ) ||
                          (
@@ -354,7 +380,16 @@ service cloud.firestore {
                          (
                            incoming().diff(existing()).affectedKeys().hasOnly(['studentUids', 'updatedAt']) &&
                            (request.auth.uid in incoming().studentUids) &&
-                           isEnrolledByEmail(existing())
+                           (
+                             isEnrolledByEmail(existing()) ||
+                             (
+                               ('canvasCourseId' in existing()) &&
+                               existing().canvasCourseId != '' &&
+                               (!('classLocked' in existing()) || existing().classLocked == false) &&
+                               incoming().studentUids.hasAll(existing().studentUids) &&
+                               incoming().studentUids.size() <= existing().studentUids.size() + 1
+                             )
+                           )
                          )
                        );
 
@@ -422,6 +457,7 @@ service cloud.firestore {
                          ]) &&
                          incoming().keys().hasOnly([
                            'title', 'description', 'itemType', 'resourceUrl', 'dueDateLabel',
+                           'lessonContent', 'maxPoints', 'externalSource',
                            'authorId', 'authorName', 'classOwnerId', 'memberUids', 'enrolledEmails',
                            'createdAt', 'updatedAt'
                          ]) &&
@@ -440,12 +476,76 @@ service cloud.firestore {
                          isClassStaff(parentClassData(classId)) &&
                          incoming().diff(existing()).affectedKeys().hasOnly([
                            'title', 'description', 'itemType', 'resourceUrl', 'dueDateLabel',
+                           'lessonContent', 'maxPoints', 'externalSource',
                            'memberUids', 'enrolledEmails', 'updatedAt'
                          ]);
 
         allow delete: if isSignedIn() &&
                          isValidId(classId) &&
                          isValidId(itemId) &&
+                         parentClassExists(classId) &&
+                         isClassStaff(parentClassData(classId));
+      }
+
+      // --- 2b2. CLASSWORK SUBMISSIONS & LEARNING COMPLETIONS ---
+      match /submissions/{submissionId} {
+        allow get: if isSignedIn() && isValidId(classId) && isValidId(submissionId) &&
+                      (existing().studentUid == request.auth.uid || existing().classOwnerId == request.auth.uid || (request.auth.uid in existing().memberUids) || isBootstrappedAdmin());
+        allow list: if isSignedIn() &&
+                       (existing().studentUid == request.auth.uid || existing().classOwnerId == request.auth.uid || (request.auth.uid in existing().memberUids) || isBootstrappedAdmin());
+
+        allow create: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(submissionId) &&
+                         incoming().studentUid == request.auth.uid &&
+                         incoming().status in ['SUBMITTED', 'COMPLETED'] &&
+                         !('gradeScore' in incoming()) &&
+                         incoming().teacherFeedback == '' &&
+                         incoming().keys().hasAll([
+                           'classworkId', 'classworkTitle', 'studentUid', 'studentName', 'studentEmail',
+                           'responseText', 'attachmentUrl', 'status', 'teacherFeedback',
+                           'classOwnerId', 'memberUids', 'enrolledEmails', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'classworkId', 'classworkTitle', 'studentUid', 'studentName', 'studentEmail',
+                           'responseText', 'attachmentUrl', 'status', 'teacherFeedback',
+                           'classOwnerId', 'memberUids', 'enrolledEmails', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidSubmission(incoming()) &&
+                         hasValidTimestampsOnCreate(incoming()) &&
+                         parentClassExists(classId) &&
+                         isClassMember(parentClassData(classId));
+
+        allow update: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(submissionId) &&
+                         isValidSubmission(incoming()) &&
+                         hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                         incoming().studentUid == existing().studentUid &&
+                         incoming().classworkId == existing().classworkId &&
+                         incoming().classOwnerId == existing().classOwnerId &&
+                         parentClassExists(classId) &&
+                         (
+                           (
+                             request.auth.uid == existing().studentUid &&
+                             incoming().status in ['SUBMITTED', 'COMPLETED'] &&
+                             !('gradeScore' in incoming()) &&
+                             incoming().teacherFeedback == existing().teacherFeedback &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'responseText', 'attachmentUrl', 'status', 'updatedAt'
+                             ])
+                           ) ||
+                           (
+                             isClassStaff(parentClassData(classId)) &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'gradeScore', 'teacherFeedback', 'status', 'memberUids', 'enrolledEmails', 'updatedAt'
+                             ])
+                           )
+                         );
+
+        allow delete: if isSignedIn() &&
+                         isValidId(classId) &&
+                         isValidId(submissionId) &&
                          parentClassExists(classId) &&
                          isClassStaff(parentClassData(classId));
       }
@@ -571,6 +671,7 @@ service cloud.firestore {
                            'studentUid', 'studentName', 'studentEmail', 'assessmentId', 'assessmentTitle',
                            'status', 'tabSwitchCount', 'focusLossCount', 'copyPasteCount',
                            'warningMessage', 'testLocked', 'submittedScore', 'recentEvents',
+                           'screenShareProctored', 'screenShareViolationCount',
                            'classOwnerId', 'staffUids', 'createdAt', 'updatedAt'
                          ]) &&
                          isValidProctorSession(incoming()) &&
@@ -594,6 +695,7 @@ service cloud.firestore {
                              incoming().diff(existing()).affectedKeys().hasOnly([
                                'assessmentId', 'assessmentTitle', 'status',
                                'tabSwitchCount', 'focusLossCount', 'copyPasteCount',
+                               'screenShareProctored', 'screenShareViolationCount',
                                'submittedScore', 'recentEvents', 'updatedAt'
                              ])
                            ) ||
@@ -869,6 +971,35 @@ service cloud.firestore {
                        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'staffUids', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(classId) && (existing().classOwnerId == request.auth.uid || isBootstrappedAdmin());
+    }
+
+    // --- 5. CANVAS INSTRUCTURE COURSE LOOKUP (NO PII, GET BY COURSE ID ONLY) ---
+    match /canvas_courses/{courseId} {
+      allow get: if isSignedIn() && isValidId(courseId);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(courseId) &&
+                       incoming().classOwnerId == request.auth.uid &&
+                       (request.auth.uid in incoming().staffUids) &&
+                       incoming().keys().hasAll(['classId', 'title', 'classOwnerId', 'staffUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['classId', 'title', 'classOwnerId', 'staffUids', 'createdAt', 'updatedAt']) &&
+                       isStringBounded(incoming().classId, 1, 128) &&
+                       isStringBounded(incoming().title, 2, 80) &&
+                       isBoundedList(incoming().staffUids, 20) &&
+                       hasValidTimestampsOnCreate(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(courseId) &&
+                       (existing().classOwnerId == request.auth.uid || request.auth.uid in existing().staffUids || isBootstrappedAdmin()) &&
+                       incoming().classOwnerId == existing().classOwnerId &&
+                       isStringBounded(incoming().classId, 1, 128) &&
+                       isStringBounded(incoming().title, 2, 80) &&
+                       isBoundedList(incoming().staffUids, 20) &&
+                       hasValidTimestampsOnUpdate(incoming(), existing()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['classId', 'title', 'staffUids', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(courseId) && (existing().classOwnerId == request.auth.uid || isBootstrappedAdmin());
     }
   }
 }
