@@ -162,6 +162,28 @@ fun RosterEnrollmentTab(
                             )
                         }
                         if (isStaff && classroom.enrolledEmails.isNotEmpty()) {
+                            IconButton(
+                                onClick = {
+                                    val summary = buildString {
+                                        appendLine("Bayaan Academy — ${classroom.title} ($todayLabel)")
+                                        if (classroom.canvasCourseId.isNotBlank()) {
+                                            appendLine("Canvas Course ID: ${classroom.canvasCourseId}")
+                                        }
+                                        appendLine("Enrolled Students: ${classroom.enrolledEmails.size}")
+                                        appendLine("Present: $presentCount | Late: $lateCount")
+                                        classroom.enrolledEmails.forEach { email ->
+                                            val st = todayRecords.firstOrNull {
+                                                it.studentEmail.equals(email, ignoreCase = true)
+                                            }?.parsedStatus?.label ?: "Unmarked"
+                                            appendLine(" - $email: $st")
+                                        }
+                                    }
+                                    clipboard.setText(AnnotatedString(summary))
+                                },
+                                modifier = Modifier.size(48.dp).testTag("copy_attendance_report_button")
+                            ) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy Attendance Report", tint = EmeraldPrimary)
+                            }
                             OutlinedButton(
                                 onClick = onMarkAllPresent,
                                 shape = RoundedCornerShape(10.dp),

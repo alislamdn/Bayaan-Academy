@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -106,6 +107,7 @@ fun ClassworkProgressTab(
 ) {
     val isStaff = profile.parsedRole.isStaff
     var subTab by remember { mutableIntStateOf(0) }
+    var filterType by remember { mutableStateOf<ClassworkType?>(null) }
     var showAddClassworkDialog by remember { mutableStateOf(false) }
     var showCanvasSyncDialog by remember { mutableStateOf(false) }
     var readingLessonItem by remember { mutableStateOf<ClassworkItem?>(null) }
@@ -211,17 +213,49 @@ fun ClassworkProgressTab(
                                 }
                             }
 
-                            if (items.isEmpty()) {
+                            if (items.isNotEmpty()) {
+                                item {
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        item {
+                                            FilterChip(
+                                                selected = filterType == null,
+                                                onClick = { filterType = null },
+                                                label = { Text("All (${items.size})") },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = EmeraldContainer,
+                                                    selectedLabelColor = EmeraldDeep
+                                                )
+                                            )
+                                        }
+                                        items(ClassworkType.entries) { cType ->
+                                            val count = items.count { it.parsedType == cType }
+                                            FilterChip(
+                                                selected = filterType == cType,
+                                                onClick = { filterType = if (filterType == cType) null else cType },
+                                                label = { Text("${cType.label} ($count)") },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = EmeraldContainer,
+                                                    selectedLabelColor = EmeraldDeep
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            val visibleItems = if (filterType == null) items else items.filter { it.parsedType == filterType }
+
+                            if (visibleItems.isEmpty()) {
                                 item {
                                     Text(
-                                        text = "No classwork posted yet.",
+                                        text = if (items.isEmpty()) "No classwork posted yet." else "No ${filterType?.label?.lowercase()} posted yet.",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = Slate600,
                                         modifier = Modifier.padding(16.dp)
                                     )
                                 }
                             } else {
-                                items(items, key = { it.id }) { item ->
+                                items(visibleItems, key = { it.id }) { item ->
                                     val itemSubmissions = submissions.filter { it.classworkId == item.id }
                                     val mySubmission = itemSubmissions.firstOrNull { it.studentUid == profile.uid }
                                     ClassworkCard(

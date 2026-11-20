@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,11 +31,15 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -100,6 +105,9 @@ fun LiveMessagingTab(
     val isStaff = profile.parsedRole.isStaff
     val isStudentMuted = classroom.muteStudentChat && profile.parsedRole == UserRole.STUDENT
     var draft by remember(classroom.id) { mutableStateOf("") }
+    var searchQuery by remember(classroom.id) { mutableStateOf("") }
+    var showSearchBar by remember(classroom.id) { mutableStateOf(false) }
+    var pinnedOnly by remember(classroom.id) { mutableStateOf(false) }
 
     val voiceRecorder = remember(context) { VoiceNoteRecorder(context) }
     val voicePlayer = remember { VoiceNotePlayer() }
@@ -238,6 +246,74 @@ fun LiveMessagingTab(
             }
         }
 
+        // Chat Search & Pinned Filter Bar
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+        ) {
+            FilterChip(
+                selected = pinnedOnly,
+                onClick = { pinnedOnly = !pinnedOnly },
+                leadingIcon = {
+                    Icon(
+                        Icons.Rounded.PushPin,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                },
+                label = { Text("Pinned Only") },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = EmeraldContainer,
+                    selectedLabelColor = EmeraldDeep
+                ),
+                modifier = Modifier.testTag("chat_pinned_filter_chip")
+            )
+            FilterChip(
+                selected = showSearchBar,
+                onClick = {
+                    showSearchBar = !showSearchBar
+                    if (!showSearchBar) searchQuery = ""
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Rounded.Search,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                },
+                label = { Text("Search") },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = EmeraldContainer,
+                    selectedLabelColor = EmeraldDeep
+                ),
+                modifier = Modifier.testTag("chat_search_toggle_chip")
+            )
+        }
+
+        if (showSearchBar) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("Search messages or sender...") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .testTag("chat_search_input")
+            )
+        }
+
         // Messages Feed
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (messagesState) {
@@ -252,10 +328,18 @@ fun LiveMessagingTab(
                     )
                 }
                 is UiState.Success -> {
-                    val messages = messagesState.data
+                    val q = searchQuery.trim()
+                    val messages = messagesState.data.filter { msg ->
+                        (!pinnedOnly || msg.pinned) &&
+                            (q.isEmpty() || msg.text.contains(q, ignoreCase = true) || msg.senderName.contains(q, ignoreCase = true))
+                    }
                     if (messages.isEmpty()) {
                         Text(
-                            text = "No messages yet. Start the class conversation!",
+                            text = if (pinnedOnly || q.isNotEmpty()) {
+                                "No matching messages found."
+                            } else {
+                                "No messages yet. Start the class conversation!"
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = Slate600,
                             modifier = Modifier.align(Alignment.Center).padding(24.dp)
@@ -380,63 +464,83 @@ fun LiveMessagingTab(
                     }
                 }
             } else {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    IconButton(
-                        onClick = {
-                            if (PermissionUtils.hasAudio(context)) {
-                                if (voiceRecorder.startRecording()) {
-                                    isRecording = true
-                                    recordingSeconds = 0L
-                                } else {
-                                    onFeedback("Microphone unavailable on this device.")
-                                }
-                            } else {
-                                audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                            }
-                        },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("record_voice_note_button")
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(
-                            Icons.Rounded.Mic,
-                            contentDescription = "Record Voice Recitation Note",
-                            tint = EmeraldPrimary
+                        val quickReplies = listOf(
+                            "Assalamu alaikum!",
+                            "JazakAllahu khayran",
+                            "Ready to recite",
+                            "Question on lesson"
                         )
+                        items(quickReplies) { snippet ->
+                            AssistChip(
+                                onClick = { draft = if (draft.isBlank()) snippet else "$draft $snippet" },
+                                label = { Text(snippet, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
                     }
-                    OutlinedTextField(
-                        value = draft,
-                        onValueChange = { draft = it },
-                        placeholder = { Text("Message ${classroom.title}...") },
-                        maxLines = 3,
-                        shape = RoundedCornerShape(14.dp),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .weight(1f)
-                            .testTag("chat_message_input")
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    FilledIconButton(
-                        onClick = {
-                            if (draft.isNotBlank()) {
-                                onSendMessage(draft)
-                                draft = ""
-                            }
-                        },
-                        enabled = draft.isNotBlank(),
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = EmeraldPrimary,
-                            contentColor = PureWhite
-                        ),
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("send_message_button")
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send message")
+                        IconButton(
+                            onClick = {
+                                if (PermissionUtils.hasAudio(context)) {
+                                    if (voiceRecorder.startRecording()) {
+                                        isRecording = true
+                                        recordingSeconds = 0L
+                                    } else {
+                                        onFeedback("Microphone unavailable on this device.")
+                                    }
+                                } else {
+                                    audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("record_voice_note_button")
+                        ) {
+                            Icon(
+                                Icons.Rounded.Mic,
+                                contentDescription = "Record Voice Recitation Note",
+                                tint = EmeraldPrimary
+                            )
+                        }
+                        OutlinedTextField(
+                            value = draft,
+                            onValueChange = { draft = it },
+                            placeholder = { Text("Message ${classroom.title}...") },
+                            maxLines = 3,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("chat_message_input")
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        FilledIconButton(
+                            onClick = {
+                                if (draft.isNotBlank()) {
+                                    onSendMessage(draft)
+                                    draft = ""
+                                }
+                            },
+                            enabled = draft.isNotBlank(),
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = EmeraldPrimary,
+                                contentColor = PureWhite
+                            ),
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("send_message_button")
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send message")
+                        }
                     }
                 }
             }

@@ -1,0 +1,3979 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bayaan Academy — Online Classroom, Messaging & Proctored Assessment Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+    .dark ::-webkit-scrollbar-thumb { background: #334155; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased selection:bg-emerald-200 selection:text-emerald-950">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo, useRef, useCallback } = React;
+
+    // =========================================================================
+    // CONSTANTS, STORAGE & CROSS-TAB REALTIME SYNC
+    // =========================================================================
+    const STORAGE_KEY = 'bayaan_academy_portal_v2';
+    const CHANNEL_NAME = 'bayaan_academy_sync_v2';
+
+    const ROLES = {
+      ADMIN: 'ADMIN',
+      TEACHER: 'TEACHER',
+      STUDENT: 'STUDENT',
+      PARENT: 'PARENT',
+    };
+
+    const DEMO_UIDS = {
+      ADMIN: 'demo_admin_uid',
+      TEACHER: 'demo_teacher_uid',
+      STUDENT: 'demo_student_uid',
+      PARENT: 'demo_parent_uid',
+    };
+
+    const roleBadgeClasses = (role) => {
+      switch (role) {
+        case 'ADMIN': return 'bg-emerald-900 text-white border-emerald-950';
+        case 'TEACHER': return 'bg-emerald-100 text-emerald-800 border-emerald-300';
+        case 'STUDENT': return 'bg-sky-100 text-sky-800 border-sky-300';
+        case 'PARENT': return 'bg-amber-100 text-amber-800 border-amber-300';
+        default: return 'bg-slate-100 text-slate-700 border-slate-300';
+      }
+    };
+
+    const isStaffRole = (role) => role === 'ADMIN' || role === 'TEACHER';
+
+    const fmtTime = (ts) => {
+      try {
+        return new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      } catch {
+        return 'Now';
+      }
+    };
+
+    const fmtToday = () => {
+      return new Date().toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
+    };
+
+    const uidGen = (prefix = 'id') => `${prefix}_${Math.random().toString(36).slice(2, 9)}_${Date.now().toString(36)}`;
+
+    const parseCanvasOrJoinInput = (raw) => {
+      const val = (raw || '').trim();
+      if (!val) return { classIdOrCode: '', canvasCourseId: '', canvasUrl: '' };
+      if (/^\d{3,10}$/.test(val)) {
+        return { classIdOrCode: '', canvasCourseId: val, canvasUrl: '' };
+      }
+      const courseMatch = val.match(/\/courses\/(\d+)/i);
+      if (courseMatch) {
+        let origin = '';
+        try { origin = new URL(val).origin; } catch {}
+        return { classIdOrCode: '', canvasCourseId: courseMatch[1], canvasUrl: origin };
+      }
+      try {
+        const normalized = val.startsWith('bayaanacademy://') ? val.replace('bayaanacademy://', 'https://bayaan.local/') : val;
+        const u = new URL(normalized, window.location.href);
+        const classId = u.searchParams.get('classId') || u.searchParams.get('join') || '';
+        const courseId = u.searchParams.get('courseId') || '';
+        const canvasUrl = u.searchParams.get('canvasUrl') || '';
+        if (classId || courseId) {
+          return { classIdOrCode: classId, canvasCourseId: courseId, canvasUrl };
+        }
+      } catch {}
+      return { classIdOrCode: val, canvasCourseId: '', canvasUrl: '' };
+    };
+
+    const createInitialStore = () => {
+      const now = Date.now();
+      const tAgo = (m) => now - m * 60000;
+      const demoStudentEmail = 'amina@bayaan.edu';
+      return {
+        users: [
+          {
+            uid: DEMO_UIDS.ADMIN,
+            name: 'Dr. Yusuf Rahman',
+            email: 'admin@bayaan.edu',
+            role: 'ADMIN',
+            institutionName: 'Bayaan Academy • Al-Noor Masjid',
+            dailyProgressEnabled: true,
+          },
+          {
+            uid: DEMO_UIDS.TEACHER,
+            name: 'Ustadha Maryam Aziz',
+            email: 'maryam@bayaan.edu',
+            role: 'TEACHER',
+            institutionName: 'Bayaan Academy',
+            dailyProgressEnabled: true,
+          },
+          {
+            uid: DEMO_UIDS.STUDENT,
+            name: 'Amina Hassan',
+            email: demoStudentEmail,
+            role: 'STUDENT',
+            dailyProgressEnabled: true,
+          },
+          {
+            uid: DEMO_UIDS.PARENT,
+            name: 'Brother Tariq Hassan',
+            email: 'tariq.parent@bayaan.edu',
+            role: 'PARENT',
+            linkedStudentEmail: demoStudentEmail,
+            dailyProgressEnabled: true,
+          },
+        ],
+        classrooms: [
+          {
+            id: 'quran_tajweed',
+            title: 'Quran & Tajweed',
+            description: 'Makharij, Noon Sakinah rules, and daily Hifz fluency.',
+            channelType: 'CLASS',
+            ownerId: DEMO_UIDS.TEACHER,
+            staffUids: [DEMO_UIDS.ADMIN, DEMO_UIDS.TEACHER],
+            studentUids: [DEMO_UIDS.STUDENT],
+            enrolledEmails: [demoStudentEmail, 'zayd@bayaan.edu', 'bilal.new@bayaan.edu'],
+            approvedParentUids: [DEMO_UIDS.PARENT],
+            muteStudentChat: false,
+            proctorModeActive: true,
+            screenShareProctorRequired: true,
+            dailyProgressEnabled: true,
+            pinnedAnnouncementId: 'msg_qt_1',
+            pinnedAnnouncementText: 'Assalamu alaikum! Surah Al-Mulk verses 1–10 Tajweed assessment is live with Proctor Mode ON.',
+            liveSessionActive: true,
+            liveHostName: 'Ustadha Maryam Aziz',
+            classLocked: false,
+            whiteboardLocked: false,
+            screenShareAllowedForStudents: true,
+            spotlightUid: '',
+            screenShareActive: false,
+            screenSharePresenterUid: '',
+            screenSharePresenterName: '',
+            screenShareTitle: '',
+            screenShareBody: '',
+            lessonTimerEndMs: 0,
+            canvasCourseId: '10425',
+            canvasInstanceUrl: 'https://bayaan.instructure.com',
+          },
+          {
+            id: 'islamic_studies',
+            title: 'Islamic Studies',
+            description: 'Seerah, character (Adab), and foundational Fiqh.',
+            channelType: 'CLASS',
+            ownerId: DEMO_UIDS.TEACHER,
+            staffUids: [DEMO_UIDS.ADMIN, DEMO_UIDS.TEACHER],
+            studentUids: [DEMO_UIDS.STUDENT],
+            enrolledEmails: [demoStudentEmail, 'zayd@bayaan.edu'],
+            approvedParentUids: [DEMO_UIDS.PARENT],
+            muteStudentChat: false,
+            proctorModeActive: false,
+            screenShareProctorRequired: false,
+            dailyProgressEnabled: true,
+            pinnedAnnouncementId: 'msg_is_1',
+            pinnedAnnouncementText: 'Read Chapter 4 on the Makkan period before Thursday’s live discussion.',
+            liveSessionActive: false,
+            liveHostName: '',
+            classLocked: false,
+            whiteboardLocked: false,
+            screenShareAllowedForStudents: false,
+            spotlightUid: '',
+            screenShareActive: false,
+            screenSharePresenterUid: '',
+            screenSharePresenterName: '',
+            screenShareTitle: '',
+            screenShareBody: '',
+            lessonTimerEndMs: 0,
+            canvasCourseId: '',
+            canvasInstanceUrl: '',
+          },
+          {
+            id: 'arabic_level_1',
+            title: 'Arabic Level 1',
+            description: 'Alphabet mastery, harakat, and core conversational roots.',
+            channelType: 'CLASS',
+            ownerId: DEMO_UIDS.TEACHER,
+            staffUids: [DEMO_UIDS.ADMIN, DEMO_UIDS.TEACHER],
+            studentUids: [DEMO_UIDS.STUDENT],
+            enrolledEmails: [demoStudentEmail, 'zayd@bayaan.edu'],
+            approvedParentUids: [DEMO_UIDS.PARENT],
+            muteStudentChat: false,
+            proctorModeActive: false,
+            screenShareProctorRequired: false,
+            dailyProgressEnabled: true,
+            pinnedAnnouncementId: '',
+            pinnedAnnouncementText: '',
+            liveSessionActive: false,
+            liveHostName: '',
+            classLocked: false,
+            whiteboardLocked: false,
+            screenShareAllowedForStudents: false,
+            spotlightUid: '',
+            screenShareActive: false,
+            screenSharePresenterUid: '',
+            screenSharePresenterName: '',
+            screenShareTitle: '',
+            screenShareBody: '',
+            lessonTimerEndMs: 0,
+            canvasCourseId: '',
+            canvasInstanceUrl: '',
+          },
+          {
+            id: 'teacher_announcements',
+            title: 'Teacher Announcements',
+            description: 'Official school notices from Bayaan Academy faculty & leadership.',
+            channelType: 'ANNOUNCEMENTS',
+            ownerId: DEMO_UIDS.ADMIN,
+            staffUids: [DEMO_UIDS.ADMIN, DEMO_UIDS.TEACHER],
+            studentUids: [DEMO_UIDS.STUDENT],
+            enrolledEmails: [demoStudentEmail],
+            approvedParentUids: [DEMO_UIDS.PARENT],
+            muteStudentChat: true,
+            proctorModeActive: false,
+            screenShareProctorRequired: false,
+            dailyProgressEnabled: false,
+            pinnedAnnouncementId: 'msg_ta_1',
+            pinnedAnnouncementText: 'Term 2 Parent-Teacher Conferences open next Monday.',
+            liveSessionActive: false,
+            liveHostName: '',
+            classLocked: false,
+            whiteboardLocked: false,
+            screenShareAllowedForStudents: false,
+            spotlightUid: '',
+            screenShareActive: false,
+            screenSharePresenterUid: '',
+            screenSharePresenterName: '',
+            screenShareTitle: '',
+            screenShareBody: '',
+            lessonTimerEndMs: 0,
+            canvasCourseId: '',
+            canvasInstanceUrl: '',
+          },
+          {
+            id: 'general_school_chat',
+            title: 'General School Chat',
+            description: 'Community lounge for students, parents, and teachers.',
+            channelType: 'GENERAL_CHAT',
+            ownerId: DEMO_UIDS.ADMIN,
+            staffUids: [DEMO_UIDS.ADMIN, DEMO_UIDS.TEACHER],
+            studentUids: [DEMO_UIDS.STUDENT],
+            enrolledEmails: [demoStudentEmail],
+            approvedParentUids: [DEMO_UIDS.PARENT],
+            muteStudentChat: false,
+            proctorModeActive: false,
+            screenShareProctorRequired: false,
+            dailyProgressEnabled: false,
+            pinnedAnnouncementId: '',
+            pinnedAnnouncementText: '',
+            liveSessionActive: false,
+            liveHostName: '',
+            classLocked: false,
+            whiteboardLocked: false,
+            screenShareAllowedForStudents: false,
+            spotlightUid: '',
+            screenShareActive: false,
+            screenSharePresenterUid: '',
+            screenSharePresenterName: '',
+            screenShareTitle: '',
+            screenShareBody: '',
+            lessonTimerEndMs: 0,
+            canvasCourseId: '',
+            canvasInstanceUrl: '',
+          },
+        ],
+        messages: {
+          quran_tajweed: [
+            { id: 'msg_qt_1', senderId: DEMO_UIDS.TEACHER, senderName: 'Ustadha Maryam Aziz', senderRole: 'TEACHER', text: 'Assalamu alaikum! Surah Al-Mulk verses 1–10 Tajweed assessment is live with Proctor Mode ON.', pinned: true, createdAt: tAgo(28) },
+            { id: 'msg_qt_2', senderId: DEMO_UIDS.STUDENT, senderName: 'Amina Hassan', senderRole: 'STUDENT', text: 'Wa alaikum assalam Ustadha! Ready for the Madd Munfasil review.', pinned: false, createdAt: tAgo(16) },
+            { id: 'msg_qt_3', senderId: DEMO_UIDS.PARENT, senderName: 'Brother Tariq Hassan', senderRole: 'PARENT', text: 'JazakAllahu khayran for posting the Daily Progress Sheet!', pinned: false, createdAt: tAgo(8) },
+          ],
+          islamic_studies: [
+            { id: 'msg_is_1', senderId: DEMO_UIDS.TEACHER, senderName: 'Ustadha Maryam Aziz', senderRole: 'TEACHER', text: 'Read Chapter 4 on the Makkan period before Thursday’s live discussion.', pinned: true, createdAt: tAgo(40) },
+          ],
+          arabic_level_1: [
+            { id: 'msg_ar_1', senderId: DEMO_UIDS.TEACHER, senderName: 'Ustadha Maryam Aziz', senderRole: 'TEACHER', text: 'Practice writing the Sun & Moon letters worksheet before Friday.', pinned: false, createdAt: tAgo(55) },
+          ],
+          teacher_announcements: [
+            { id: 'msg_ta_1', senderId: DEMO_UIDS.ADMIN, senderName: 'Dr. Yusuf Rahman', senderRole: 'ADMIN', text: 'Term 2 Parent-Teacher Conferences open next Monday. Parents can review Daily Progress Sheets in each class.', pinned: true, createdAt: tAgo(180) },
+          ],
+          general_school_chat: [
+            { id: 'msg_gs_1', senderId: DEMO_UIDS.ADMIN, senderName: 'Dr. Yusuf Rahman', senderRole: 'ADMIN', text: 'Welcome to Bayaan Academy! Remember to keep respectful Adab in every channel.', pinned: false, createdAt: tAgo(120) },
+          ],
+        },
+        classwork: {
+          quran_tajweed: [
+            {
+              id: 'cw_qt_1',
+              title: 'Noon Sakinah & Tanween Interactive Guide',
+              description: 'Master Idhar, Idgham, Iqlab, and Ikhfa with clear recitation examples.',
+              itemType: 'LESSON',
+              resourceUrl: 'https://quran.com/67',
+              dueDateLabel: 'Module 1',
+              lessonContent: '1. Idhar (Clear Pronunciation): Occurs before throat letters (ء هـ ع ح غ خ).\n2. Idgham (Merging): Occurs before ي ر م ل و ن (Yarmaloon).\n3. Iqlab (Conversion): Noon Sakinah changes to Meem before ب.\n4. Ikhfa (Concealment): Light nasalization (Ghunnah) for 2 counts before the remaining 15 letters.',
+              maxPoints: 50,
+              externalSource: 'CANVAS_INSTRUCTURE',
+              authorName: 'Ustadha Maryam Aziz',
+            },
+            {
+              id: 'cw_qt_2',
+              title: 'Surah Al-Mulk Verses 1–5 Recitation & Reflection',
+              description: 'List 3 Tajweed rules observed in verses 1–5 and submit your written notes.',
+              itemType: 'ASSIGNMENT',
+              resourceUrl: '',
+              dueDateLabel: 'Due Friday',
+              lessonContent: 'Recite verses 1–5 aloud slowly, mark each Qalqalah and Madd letter, and summarize your practice below.',
+              maxPoints: 100,
+              externalSource: 'CANVAS_INSTRUCTURE',
+              authorName: 'Ustadha Maryam Aziz',
+            },
+          ],
+          islamic_studies: [
+            {
+              id: 'cw_is_1',
+              title: 'Makkan Period Timeline & Reflections',
+              description: 'Review key lessons from Dar al-Arqam and patience in early Islam.',
+              itemType: 'LESSON',
+              resourceUrl: '',
+              dueDateLabel: 'Week 4',
+              lessonContent: 'Focus on sincerity, truthfulness (Al-Sadiq Al-Amin), and community support during the early Makkan years.',
+              maxPoints: 50,
+              externalSource: '',
+              authorName: 'Ustadha Maryam Aziz',
+            },
+          ],
+          arabic_level_1: [
+            {
+              id: 'cw_ar_1',
+              title: 'Al-Huruf Al-Shamsiyyah Worksheet',
+              description: 'Sort 12 everyday Arabic nouns into Sun and Moon letters.',
+              itemType: 'ASSIGNMENT',
+              resourceUrl: '',
+              dueDateLabel: 'Due Monday',
+              lessonContent: '',
+              maxPoints: 100,
+              externalSource: '',
+              authorName: 'Ustadha Maryam Aziz',
+            },
+          ],
+        },
+        submissions: {
+          quran_tajweed: [
+            {
+              id: 'sub_amina_1',
+              classworkId: 'cw_qt_1',
+              classworkTitle: 'Noon Sakinah & Tanween Interactive Guide',
+              studentUid: DEMO_UIDS.STUDENT,
+              studentName: 'Amina Hassan',
+              studentEmail: demoStudentEmail,
+              responseText: 'Lesson completed',
+              attachmentUrl: '',
+              status: 'COMPLETED',
+              gradeScore: 50,
+              teacherFeedback: 'Great review!',
+              updatedAt: tAgo(35),
+            },
+          ],
+        },
+        dailyProgress: {
+          quran_tajweed: [
+            {
+              id: 'dp_amina',
+              studentEmail: demoStudentEmail,
+              studentName: 'Amina Hassan',
+              dateLabel: fmtToday(),
+              memorizationCompleted: true,
+              tajweedPracticed: true,
+              homeworkSubmitted: true,
+              adabParticipation: true,
+              teacherNotes: 'Strong Madd Munfasil control and focused class recitation.',
+            },
+            {
+              id: 'dp_zayd',
+              studentEmail: 'zayd@bayaan.edu',
+              studentName: 'Zayd Al-Mansoor',
+              dateLabel: fmtToday(),
+              memorizationCompleted: true,
+              tajweedPracticed: false,
+              homeworkSubmitted: true,
+              adabParticipation: true,
+              teacherNotes: 'Needs extra practice on Ikhfa nasal duration.',
+            },
+          ],
+        },
+        assessments: {
+          quran_tajweed: [
+            {
+              id: 'quiz_qt_1',
+              title: 'Noon Sakinah & Tajweed Live Check',
+              description: 'Proctored quiz monitoring tab switches, focus loss, copy/paste, and screen share.',
+              proctorEnabled: true,
+              durationMinutes: 10,
+              questions: [
+                { prompt: 'Which letter triggers Iqlab (changing Noon Sakinah to Meem)?', options: ['ب (Baa)', 'ر (Raa)', 'خ (Khaa)'], correctIndex: 0 },
+                { prompt: 'How many counts is a normal Ghunnah held during Ikhfa?', options: ['1 count', '2 counts', '6 counts'], correctIndex: 1 },
+                { prompt: 'Which group of letters belongs to Idhar (throat letters)?', options: ['ي ر م ل و ن', 'ء هـ ع ح غ خ', 'ق ط ب ج د'], correctIndex: 1 },
+              ],
+            },
+          ],
+          islamic_studies: [
+            {
+              id: 'quiz_is_1',
+              title: 'Seerah Quick Check',
+              description: '3-question review on early Makkan period.',
+              proctorEnabled: false,
+              durationMinutes: 8,
+              questions: [
+                { prompt: 'Where did early Muslims gather privately to learn the Quran in Makkah?', options: ['Dar al-Arqam', 'Masjid Quba', 'Mount Uhud'], correctIndex: 0 },
+                { prompt: 'What title was Prophet Muhammad (pbuh) known by in Makkah for honesty?', options: ['Al-Amin', 'Al-Faruq', 'Dhun-Nurayn'], correctIndex: 0 },
+              ],
+            },
+          ],
+        },
+        proctorSessions: {
+          quran_tajweed: [
+            {
+              id: 'ps_zayd',
+              studentUid: 'demo_zayd_uid',
+              studentName: 'Zayd Al-Mansoor',
+              studentEmail: 'zayd@bayaan.edu',
+              assessmentId: 'quiz_qt_1',
+              assessmentTitle: 'Noon Sakinah & Tajweed Live Check',
+              status: 'TAB_SWITCHED',
+              tabSwitchCount: 1,
+              focusLossCount: 1,
+              copyPasteCount: 0,
+              screenShareProctored: true,
+              screenShareViolationCount: 0,
+              warningMessage: '',
+              testLocked: false,
+              submittedScore: null,
+              recentEvents: [`${fmtTime(tAgo(4))} • Proctor Screen Share started`, `${fmtTime(tAgo(2))} • Tab switch detected`],
+            },
+          ],
+        },
+        parentRequests: [
+          {
+            id: 'req_sample_1',
+            parentUid: 'demo_parent_pending',
+            parentName: 'Sister Fatima Ali',
+            parentEmail: 'fatima.parent@bayaan.edu',
+            studentIdentifier: 'zayd@bayaan.edu',
+            classId: 'quran_tajweed',
+            classTitle: 'Quran & Tajweed',
+            status: 'PENDING',
+          },
+        ],
+        attendance: {
+          quran_tajweed: [
+            { studentEmail: demoStudentEmail, studentName: 'Amina Hassan', dateLabel: fmtToday(), status: 'PRESENT' },
+            { studentEmail: 'zayd@bayaan.edu', studentName: 'Zayd Al-Mansoor', dateLabel: fmtToday(), status: 'LATE' },
+          ],
+        },
+        polls: {
+          quran_tajweed: [
+            {
+              id: 'poll_qt_1',
+              question: 'Should we review Surah Al-Mulk verses 6–10 together next?',
+              options: ['Yes, let’s recite together', 'Review Tajweed rules first', 'Ready for quiz'],
+              optionCounts: [5, 2, 1],
+              votedUids: [DEMO_UIDS.TEACHER],
+              active: true,
+            },
+          ],
+        },
+      };
+    };
+
+    const loadStore = () => {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.classrooms) && Array.isArray(parsed.users)) {
+            return parsed;
+          }
+        }
+      } catch {}
+      const initial = createInitialStore();
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(initial)); } catch {}
+      return initial;
+    };
+
+    // =========================================================================
+    // MAIN APP COMPONENT
+    // =========================================================================
+    function App() {
+      const [store, setStore] = useState(loadStore);
+      const [currentUserUid, setCurrentUserUid] = useState(() => {
+        try { return localStorage.getItem('bayaan_active_uid') || ''; } catch { return ''; }
+      });
+      const [selectedClassId, setSelectedClassId] = useState('quran_tajweed');
+      const [activeTab, setActiveTab] = useState(0); // 0: Chat, 1: Classwork, 2: Proctor, 3: Roster
+      const [classworkSubTab, setClassworkSubTab] = useState(0); // 0: Learning & Work, 1: Daily Progress
+      const [darkMode, setDarkMode] = useState(() => {
+        try { return localStorage.getItem('bayaan_dark') === '1'; } catch { return false; }
+      });
+      const [toast, setToast] = useState(null);
+      const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+      // Auth / Landing UI state
+      const [signupRole, setSignupRole] = useState('STUDENT');
+      const [authName, setAuthName] = useState('');
+      const [authEmail, setAuthEmail] = useState('');
+      const [authPassword, setAuthPassword] = useState('');
+      const [authInstitution, setAuthInstitution] = useState('Bayaan Masjid & Academy');
+      const [authDailyProgress, setAuthDailyProgress] = useState(true);
+      const [authStudentIdentifier, setAuthStudentIdentifier] = useState('amina@bayaan.edu');
+      const [authClassCode, setAuthClassCode] = useState('quran_tajweed');
+      const [canvasJoinInput, setCanvasJoinInput] = useState(() => {
+        const q = window.location.search;
+        if (q && (q.includes('courseId=') || q.includes('join=') || q.includes('classId='))) {
+          return window.location.href;
+        }
+        return '';
+      });
+
+      // Active overlays
+      const [activeQuiz, setActiveQuiz] = useState(null);
+      const [inLiveRoom, setInLiveRoom] = useState(false);
+      const [showCreateClassModal, setShowCreateClassModal] = useState(false);
+      const [showJoinCanvasModal, setShowJoinCanvasModal] = useState(false);
+      const [showClassControlsModal, setShowClassControlsModal] = useState(false);
+
+      const channelRef = useRef(null);
+
+      // Sync across browser tabs & persist to localStorage
+      const updateStore = useCallback((updater) => {
+        setStore((prev) => {
+          const next = typeof updater === 'function' ? updater(prev) : updater;
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+            if (channelRef.current) {
+              channelRef.current.postMessage({ type: 'SYNC', payload: next });
+            }
+          } catch {}
+          return next;
+        });
+      }, []);
+
+      useEffect(() => {
+        try {
+          const bc = new BroadcastChannel(CHANNEL_NAME);
+          channelRef.current = bc;
+          bc.onmessage = (evt) => {
+            if (evt.data?.type === 'SYNC' && evt.data.payload) {
+              setStore(evt.data.payload);
+            }
+          };
+          return () => bc.close();
+        } catch {}
+      }, []);
+
+      useEffect(() => {
+        if (darkMode) document.documentElement.classList.add('dark');
+        else document.documentElement.classList.remove('dark');
+        try { localStorage.setItem('bayaan_dark', darkMode ? '1' : '0'); } catch {}
+      }, [darkMode]);
+
+      useEffect(() => {
+        try {
+          if (currentUserUid) localStorage.setItem('bayaan_active_uid', currentUserUid);
+          else localStorage.removeItem('bayaan_active_uid');
+        } catch {}
+      }, [currentUserUid]);
+
+      const notify = useCallback((msg) => {
+        setToast(msg);
+      }, []);
+
+      useEffect(() => {
+        if (!toast) return;
+        const id = setTimeout(() => setToast(null), 3800);
+        return () => clearTimeout(id);
+      }, [toast]);
+
+      const currentUser = useMemo(
+        () => store.users.find((u) => u.uid === currentUserUid) || null,
+        [store.users, currentUserUid]
+      );
+
+      // Automatic role & email-synced visible classrooms!
+      const visibleClassrooms = useMemo(() => {
+        if (!currentUser) return [];
+        const emailLower = (currentUser.email || '').trim().toLowerCase();
+        return store.classrooms.filter((c) => {
+          if (currentUser.role === 'ADMIN') return true;
+          if (currentUser.role === 'TEACHER') {
+            return c.ownerId === currentUser.uid || (c.staffUids || []).includes(currentUser.uid);
+          }
+          if (currentUser.role === 'STUDENT') {
+            return (
+              c.channelType === 'GENERAL_CHAT' ||
+              c.channelType === 'ANNOUNCEMENTS' ||
+              (c.studentUids || []).includes(currentUser.uid) ||
+              (c.enrolledEmails || []).map((e) => e.toLowerCase()).includes(emailLower)
+            );
+          }
+          if (currentUser.role === 'PARENT') {
+            return (
+              c.channelType === 'GENERAL_CHAT' ||
+              c.channelType === 'ANNOUNCEMENTS' ||
+              (c.approvedParentUids || []).includes(currentUser.uid)
+            );
+          }
+          return false;
+        });
+      }, [store.classrooms, currentUser]);
+
+      useEffect(() => {
+        if (visibleClassrooms.length > 0 && !visibleClassrooms.some((c) => c.id === selectedClassId)) {
+          setSelectedClassId(visibleClassrooms[0].id);
+        }
+      }, [visibleClassrooms, selectedClassId]);
+
+      const activeClassroom = useMemo(
+        () => visibleClassrooms.find((c) => c.id === selectedClassId) || null,
+        [visibleClassrooms, selectedClassId]
+      );
+
+      // Auto-sync Student UID onto classrooms where their email was pre-enrolled
+      useEffect(() => {
+        if (!currentUser || currentUser.role !== 'STUDENT') return;
+        const emailLower = (currentUser.email || '').trim().toLowerCase();
+        if (!emailLower) return;
+        const needsClaim = store.classrooms.some(
+          (c) => (c.enrolledEmails || []).includes(emailLower) && !(c.studentUids || []).includes(currentUser.uid)
+        );
+        if (needsClaim) {
+          updateStore((prev) => ({
+            ...prev,
+            classrooms: prev.classrooms.map((c) =>
+              (c.enrolledEmails || []).includes(emailLower) && !(c.studentUids || []).includes(currentUser.uid)
+                ? { ...c, studentUids: [...(c.studentUids || []), currentUser.uid] }
+                : c
+            ),
+          }));
+        }
+      }, [currentUser, store.classrooms, updateStore]);
+
+      // -----------------------------------------------------------------------
+      // AUTH & CANVAS JOIN ACTIONS
+      // -----------------------------------------------------------------------
+      const handleDemoLogin = (role) => {
+        setCurrentUserUid(DEMO_UIDS[role]);
+        setActiveQuiz(null);
+        setInLiveRoom(false);
+        notify(`Signed in as Demo ${role.charAt(0) + role.slice(1).toLowerCase()}`);
+      };
+
+      const handleCustomSignupOrSignin = (e) => {
+        e.preventDefault();
+        const emailClean = authEmail.trim().toLowerCase();
+        if (!emailClean || !emailClean.includes('@')) {
+          notify('Please enter a valid email address.');
+          return;
+        }
+        const existing = store.users.find((u) => u.email.toLowerCase() === emailClean);
+        if (existing) {
+          setCurrentUserUid(existing.uid);
+          notify(`Welcome back, ${existing.name}! Email-synced classes loaded.`);
+          return;
+        }
+        const nameClean = authName.trim() || emailClean.split('@')[0];
+        const newUid = uidGen('user');
+        const newUser = {
+          uid: newUid,
+          name: nameClean,
+          email: emailClean,
+          role: signupRole,
+          institutionName: signupRole === 'ADMIN' ? authInstitution.trim() : 'Bayaan Academy',
+          dailyProgressEnabled: signupRole === 'ADMIN' ? authDailyProgress : true,
+          linkedStudentEmail: signupRole === 'PARENT' ? authStudentIdentifier.trim().toLowerCase() : '',
+        };
+        updateStore((prev) => {
+          let nextRequests = prev.parentRequests;
+          if (signupRole === 'PARENT' && authStudentIdentifier.trim()) {
+            const targetClass =
+              prev.classrooms.find((c) => c.id === authClassCode.trim()) ||
+              prev.classrooms.find((c) => c.channelType === 'CLASS');
+            if (targetClass) {
+              nextRequests = [
+                {
+                  id: uidGen('preq'),
+                  parentUid: newUid,
+                  parentName: nameClean,
+                  parentEmail: emailClean,
+                  studentIdentifier: authStudentIdentifier.trim(),
+                  classId: targetClass.id,
+                  classTitle: targetClass.title,
+                  status: 'PENDING',
+                },
+                ...prev.parentRequests,
+              ];
+            }
+          }
+          // If Teacher or Admin signs up, grant staff access on demo classes or let them create new ones
+          let nextClassrooms = prev.classrooms;
+          if (signupRole === 'TEACHER') {
+            nextClassrooms = prev.classrooms.map((c) =>
+              c.channelType !== 'CLASS' ? { ...c, staffUids: [...c.staffUids, newUid] } : c
+            );
+          }
+          return {
+            ...prev,
+            users: [...prev.users, newUser],
+            parentRequests: nextRequests,
+            classrooms: nextClassrooms,
+          };
+        });
+        setCurrentUserUid(newUid);
+        if (signupRole === 'STUDENT') {
+          notify(`Signed in! Checking enrolled classes for ${emailClean}...`);
+        } else if (signupRole === 'PARENT') {
+          notify(`Account created & Parent link request sent for approval!`);
+        } else {
+          notify(`Welcome, ${nameClean} (${signupRole})!`);
+        }
+      };
+
+      const joinClassroomFromCanvasOrInvite = (rawInput, explicitUser = null) => {
+        const user = explicitUser || currentUser;
+        if (!user) return;
+        const parsed = parseCanvasOrJoinInput(rawInput);
+        if (!parsed.classIdOrCode && !parsed.canvasCourseId) {
+          notify('Paste a Canvas Course URL, Course ID (e.g., 10425), or Class Code.');
+          return;
+        }
+        const matched = store.classrooms.find((c) => {
+          if (parsed.canvasCourseId && c.canvasCourseId === parsed.canvasCourseId) return true;
+          if (parsed.classIdOrCode && c.id.toLowerCase() === parsed.classIdOrCode.toLowerCase()) return true;
+          return false;
+        });
+        if (!matched) {
+          notify('No class matched that Canvas Course ID or invite code.');
+          return;
+        }
+        const emailLower = user.email.toLowerCase();
+        updateStore((prev) => ({
+          ...prev,
+          classrooms: prev.classrooms.map((c) =>
+            c.id === matched.id
+              ? {
+                  ...c,
+                  studentUids: c.studentUids.includes(user.uid) ? c.studentUids : [...c.studentUids, user.uid],
+                  enrolledEmails: c.enrolledEmails.includes(emailLower) ? c.enrolledEmails : [...c.enrolledEmails, emailLower],
+                }
+              : c
+          ),
+        }));
+        setSelectedClassId(matched.id);
+        notify(`Joined "${matched.title}" from Canvas Instructure!`);
+      };
+
+      const handleLandingCanvasDemoJoin = () => {
+        const input = canvasJoinInput.trim() || '10425';
+        const studentUser = store.users.find((u) => u.uid === DEMO_UIDS.STUDENT);
+        setCurrentUserUid(DEMO_UIDS.STUDENT);
+        setTimeout(() => joinClassroomFromCanvasOrInvite(input, studentUser), 30);
+      };
+
+      // -----------------------------------------------------------------------
+      // CLASSROOM MUTATIONS
+      // -----------------------------------------------------------------------
+      const updateClassroom = (classId, patchFn) => {
+        updateStore((prev) => ({
+          ...prev,
+          classrooms: prev.classrooms.map((c) => (c.id === classId ? patchFn(c) : c)),
+        }));
+      };
+
+      const handleCreateClass = (title, description, channelType) => {
+        if (!currentUser || !isStaffRole(currentUser.role)) return;
+        const newId = title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') + '_' + Math.random().toString(36).slice(2, 5);
+        const newClass = {
+          id: newId,
+          title: title.trim(),
+          description: description.trim(),
+          channelType,
+          ownerId: currentUser.uid,
+          staffUids: [currentUser.uid, DEMO_UIDS.ADMIN],
+          studentUids: [],
+          enrolledEmails: [],
+          approvedParentUids: [],
+          muteStudentChat: channelType === 'ANNOUNCEMENTS',
+          proctorModeActive: false,
+          screenShareProctorRequired: false,
+          dailyProgressEnabled: currentUser.dailyProgressEnabled !== false,
+          pinnedAnnouncementId: '',
+          pinnedAnnouncementText: '',
+          liveSessionActive: false,
+          liveHostName: '',
+          classLocked: false,
+          whiteboardLocked: false,
+          screenShareAllowedForStudents: false,
+          spotlightUid: '',
+          screenShareActive: false,
+          screenSharePresenterUid: '',
+          screenSharePresenterName: '',
+          screenShareTitle: '',
+          screenShareBody: '',
+          lessonTimerEndMs: 0,
+          canvasCourseId: '',
+          canvasInstanceUrl: '',
+        };
+        updateStore((prev) => ({
+          ...prev,
+          classrooms: [...prev.classrooms, newClass],
+          messages: {
+            ...prev.messages,
+            [newId]: [
+              {
+                id: uidGen('msg'),
+                senderId: currentUser.uid,
+                senderName: currentUser.name,
+                senderRole: currentUser.role,
+                text: `Welcome to ${title.trim()}!`,
+                pinned: false,
+                createdAt: Date.now(),
+              },
+            ],
+          },
+        }));
+        setSelectedClassId(newId);
+        setShowCreateClassModal(false);
+        notify(`Created "${title.trim()}".`);
+      };
+
+      const handleResetDemo = () => {
+        const fresh = createInitialStore();
+        updateStore(fresh);
+        setActiveQuiz(null);
+        setInLiveRoom(false);
+        notify('Demo Academy data reset to defaults.');
+      };
+
+      // -----------------------------------------------------------------------
+      // RENDER LANDING OR WORKSPACE
+      // -----------------------------------------------------------------------
+      if (!currentUser) {
+        return (
+          <LandingScreen
+            darkMode={darkMode}
+            setDarkMode={setDarkMode}
+            onDemoLogin={handleDemoLogin}
+            signupRole={signupRole}
+            setSignupRole={setSignupRole}
+            authName={authName}
+            setAuthName={setAuthName}
+            authEmail={authEmail}
+            setAuthEmail={setAuthEmail}
+            authPassword={authPassword}
+            setAuthPassword={setAuthPassword}
+            authInstitution={authInstitution}
+            setAuthInstitution={setAuthInstitution}
+            authDailyProgress={authDailyProgress}
+            setAuthDailyProgress={setAuthDailyProgress}
+            authStudentIdentifier={authStudentIdentifier}
+            setAuthStudentIdentifier={setAuthStudentIdentifier}
+            authClassCode={authClassCode}
+            setAuthClassCode={setAuthClassCode}
+            onSubmitAuth={handleCustomSignupOrSignin}
+            canvasJoinInput={canvasJoinInput}
+            setCanvasJoinInput={setCanvasJoinInput}
+            onCanvasDemoJoin={handleLandingCanvasDemoJoin}
+            classrooms={store.classrooms}
+            toast={toast}
+          />
+        );
+      }
+
+      if (activeQuiz && activeClassroom) {
+        const mySession = (store.proctorSessions[activeClassroom.id] || []).find(
+          (s) => s.studentUid === currentUser.uid
+        );
+        return (
+          <ProctoredQuizRunner
+            quiz={activeQuiz}
+            classroom={activeClassroom}
+            user={currentUser}
+            liveSession={mySession}
+            onUpdateSession={(sessionObj) => {
+              updateStore((prev) => {
+                const list = prev.proctorSessions[activeClassroom.id] || [];
+                const idx = list.findIndex((x) => x.studentUid === currentUser.uid);
+                const nextList = idx >= 0
+                  ? list.map((x, i) => (i === idx ? sessionObj : x))
+                  : [...list, sessionObj];
+                return {
+                  ...prev,
+                  proctorSessions: { ...prev.proctorSessions, [activeClassroom.id]: nextList },
+                };
+              });
+            }}
+            onComplete={(score) => {
+              setActiveQuiz(null);
+              notify(`Assessment submitted! Score: ${score}%`);
+            }}
+            onExit={() => setActiveQuiz(null)}
+          />
+        );
+      }
+
+      if (inLiveRoom && activeClassroom) {
+        return (
+          <LiveClassroomRoom
+            classroom={activeClassroom}
+            user={currentUser}
+            polls={store.polls[activeClassroom.id] || []}
+            onUpdateClassroom={(fn) => updateClassroom(activeClassroom.id, fn)}
+            onUpdatePolls={(nextPolls) =>
+              updateStore((prev) => ({
+                ...prev,
+                polls: { ...prev.polls, [activeClassroom.id]: nextPolls },
+              }))
+            }
+            onLeave={() => setInLiveRoom(false)}
+            onEndForAll={() => {
+              updateClassroom(activeClassroom.id, (c) => ({
+                ...c,
+                liveSessionActive: false,
+                liveHostName: '',
+                screenShareActive: false,
+                screenSharePresenterUid: '',
+                screenSharePresenterName: '',
+              }));
+              setInLiveRoom(false);
+              notify('Ended live classroom session for all.');
+            }}
+            notify={notify}
+          />
+        );
+      }
+
+      const isStaff = isStaffRole(currentUser.role);
+      const classItems = visibleClassrooms.filter((c) => c.channelType === 'CLASS');
+      const channelItems = visibleClassrooms.filter((c) => c.channelType !== 'CLASS');
+
+      return (
+        <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+          {/* Toast Notification */}
+          {toast && (
+            <div className="fixed bottom-5 right-5 z-50 bg-emerald-900 text-white px-4 py-3 rounded-xl shadow-xl border border-emerald-700 text-sm font-medium flex items-center gap-2 max-w-sm">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+              <span>{toast}</span>
+            </div>
+          )}
+
+          {/* Mobile Sidebar Backdrop */}
+          {mobileSidebarOpen && (
+            <div
+              className="fixed inset-0 bg-slate-950/50 z-30 lg:hidden"
+              onClick={() => setMobileSidebarOpen(false)}
+            />
+          )}
+
+          {/* LEFT SIDEBAR: Classes & Channels */}
+          <aside className={`fixed lg:static inset-y-0 left-0 z-40 w-72 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col transition-transform duration-200 ${mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
+            <div className="p-4 border-b border-slate-200 dark:border-slate-800 bg-gradient-to-br from-emerald-700 to-emerald-900 text-white">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center font-extrabold text-lg">ب</div>
+                  <div>
+                    <h1 className="font-bold text-base leading-tight">Bayaan Academy</h1>
+                    <p className="text-xs text-emerald-100 truncate max-w-[160px]">{currentUser.institutionName || 'Online School Portal'}</p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setDarkMode((d) => !d)}
+                  title="Toggle Theme"
+                  className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold"
+                >
+                  {darkMode ? '☀️' : '🌙'}
+                </button>
+              </div>
+              <div className="mt-3 pt-3 border-t border-white/15 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold truncate">{currentUser.name}</p>
+                  <p className="text-[11px] text-emerald-200 truncate">{currentUser.email}</p>
+                </div>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-white/20 text-white shrink-0">
+                  {currentUser.role}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 space-y-5">
+              {/* Quick Demo Switcher */}
+              <div className="bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Quick Role Switch</p>
+                <div className="grid grid-cols-4 gap-1">
+                  {['ADMIN', 'TEACHER', 'STUDENT', 'PARENT'].map((r) => (
+                    <button
+                      key={r}
+                      onClick={() => handleDemoLogin(r)}
+                      className={`py-1 rounded-lg text-[10px] font-bold transition ${
+                        currentUser.role === r
+                          ? 'bg-emerald-600 text-white shadow-sm'
+                          : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                      }`}
+                    >
+                      {r.slice(0, 5)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Classes List */}
+              <div>
+                <div className="flex items-center justify-between px-2 mb-1.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Classes</span>
+                  {isStaff && (
+                    <button
+                      onClick={() => setShowCreateClassModal(true)}
+                      className="text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline flex items-center gap-1"
+                    >
+                      + Create Class
+                    </button>
+                  )}
+                </div>
+                <div className="space-y-1">
+                  {classItems.map((c) => (
+                    <button
+                      key={c.id}
+                      onClick={() => { setSelectedClassId(c.id); setMobileSidebarOpen(false); }}
+                      className={`w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 transition ${
+                        selectedClassId === c.id
+                          ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 font-semibold'
+                          : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate text-sm">{c.title}</span>
+                          {c.canvasCourseId && (
+                            <span title={`Canvas #${c.canvasCourseId}`} className="text-[10px] px-1.5 py-0.2 rounded bg-sky-100 text-sky-800 font-semibold">LMS</span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500">
+                          {c.proctorModeActive && <span className="text-emerald-600 font-medium">• Proctor</span>}
+                          {c.liveSessionActive && <span className="text-rose-600 font-bold">• LIVE</span>}
+                          {c.classLocked && <span className="text-amber-600 font-medium">• Locked</span>}
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                  {classItems.length === 0 && (
+                    <p className="text-xs text-slate-500 px-3 py-2">No classes matched to {currentUser.email} yet.</p>
+                  )}
+                </div>
+              </div>
+
+              {/* School Channels */}
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-2 mb-1.5">School Channels</p>
+                <div className="space-y-1">
+                  {channelItems.map((c) => (
+                    <button
+                      key={c.id}
+                      onClick={() => { setSelectedClassId(c.id); setMobileSidebarOpen(false); }}
+                      className={`w-full text-left px-3 py-2 rounded-xl flex items-center gap-2 text-sm transition ${
+                        selectedClassId === c.id
+                          ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 font-semibold'
+                          : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      <span>{c.channelType === 'ANNOUNCEMENTS' ? '📢' : '💬'}</span>
+                      <span className="truncate">{c.title}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="p-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+              <button
+                onClick={() => setShowJoinCanvasModal(true)}
+                className="w-full py-2 px-3 rounded-xl border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-xs font-semibold flex items-center justify-center gap-1.5"
+              >
+                🔗 Join via Canvas / Code
+              </button>
+              <div className="flex gap-2">
+                <button
+                  onClick={handleResetDemo}
+                  className="flex-1 py-2 px-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium"
+                >
+                  Reset Data
+                </button>
+                <button
+                  onClick={() => { setCurrentUserUid(''); setActiveQuiz(null); setInLiveRoom(false); }}
+                  className="flex-1 py-2 px-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-rose-50 hover:text-rose-700 text-xs font-semibold"
+                >
+                  Sign Out
+                </button>
+              </div>
+            </div>
+          </aside>
+
+          {/* MAIN WORKSPACE */}
+          <main className="flex-1 flex flex-col min-w-0">
+            {/* Top Workspace Header */}
+            <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center justify-between gap-3 sticky top-0 z-20">
+              <div className="flex items-center gap-3 min-w-0">
+                <button
+                  onClick={() => setMobileSidebarOpen(true)}
+                  className="lg:hidden p-2 rounded-lg border border-slate-200 dark:border-slate-700"
+                  aria-label="Open menu"
+                >
+                  ☰
+                </button>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="font-bold text-lg truncate">{activeClassroom ? activeClassroom.title : 'Bayaan Academy'}</h2>
+                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${roleBadgeClasses(currentUser.role)}`}>
+                      {currentUser.role}
+                    </span>
+                    {activeClassroom?.proctorModeActive && (
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                        🛡️ Proctor ON
+                      </span>
+                    )}
+                    {activeClassroom?.screenShareProctorRequired && (
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-800 border border-sky-300">
+                        🖥️ Screen-Share Proctor
+                      </span>
+                    )}
+                  </div>
+                  {activeClassroom?.description && (
+                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{activeClassroom.description}</p>
+                  )}
+                </div>
+              </div>
+
+              {activeClassroom && (
+                <div className="flex items-center gap-2 shrink-0">
+                  {isStaff && (
+                    <button
+                      onClick={() => setShowClassControlsModal(true)}
+                      className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold flex items-center gap-1.5"
+                    >
+                      {activeClassroom.classLocked ? '🔒 Locked' : '⚙️ Controls'}
+                    </button>
+                  )}
+                  <button
+                    onClick={() => {
+                      if (activeClassroom.classLocked && !isStaff) {
+                        notify('Class is locked by the teacher.');
+                        return;
+                      }
+                      if (isStaff && !activeClassroom.liveSessionActive) {
+                        updateClassroom(activeClassroom.id, (c) => ({
+                          ...c,
+                          liveSessionActive: true,
+                          liveHostName: currentUser.name,
+                        }));
+                      }
+                      setInLiveRoom(true);
+                    }}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold shadow-sm flex items-center gap-1.5 transition ${
+                      activeClassroom.classLocked && !isStaff
+                        ? 'bg-amber-100 text-amber-800'
+                        : activeClassroom.liveSessionActive
+                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                        : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-900'
+                    }`}
+                  >
+                    <span>{activeClassroom.classLocked && !isStaff ? '🔒 Locked' : activeClassroom.liveSessionActive ? '🎥 Join Live Room' : '🎥 Start Live Room'}</span>
+                  </button>
+                </div>
+              )}
+            </header>
+
+            {activeClassroom ? (
+              <div className="flex-1 flex flex-col max-w-6xl w-full mx-auto px-3 sm:px-6 py-4">
+                {/* 4 Workspace Tabs */}
+                <div className="grid grid-cols-4 gap-1.5 bg-slate-200/70 dark:bg-slate-800 p-1 rounded-2xl mb-4">
+                  {[
+                    { idx: 0, label: 'Live Chat', icon: '💬' },
+                    { idx: 1, label: 'Classwork', icon: '📚' },
+                    { idx: 2, label: 'Proctor', icon: '🛡️' },
+                    { idx: 3, label: 'Roster', icon: '👥' },
+                  ].map((t) => (
+                    <button
+                      key={t.idx}
+                      onClick={() => setActiveTab(t.idx)}
+                      className={`py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition ${
+                        activeTab === t.idx
+                          ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-sm'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                      }`}
+                    >
+                      <span>{t.icon}</span>
+                      <span className="truncate">{t.label}</span>
+                    </button>
+                  ))}
+                </div>
+
+                {activeTab === 0 && (
+                  <LiveMessagingTab
+                    classroom={activeClassroom}
+                    user={currentUser}
+                    messages={store.messages[activeClassroom.id] || []}
+                    polls={store.polls[activeClassroom.id] || []}
+                    onUpdateClassroom={(fn) => updateClassroom(activeClassroom.id, fn)}
+                    onUpdateMessages={(nextMsgs) =>
+                      updateStore((prev) => ({
+                        ...prev,
+                        messages: { ...prev.messages, [activeClassroom.id]: nextMsgs },
+                      }))
+                    }
+                    onUpdatePolls={(nextPolls) =>
+                      updateStore((prev) => ({
+                        ...prev,
+                        polls: { ...prev.polls, [activeClassroom.id]: nextPolls },
+                      }))
+                    }
+                    notify={notify}
+                  />
+                )}
+
+                {activeTab === 1 && (
+                  <ClassworkProgressTab
+                    classroom={activeClassroom}
+                    user={currentUser}
+                    subTab={classworkSubTab}
+                    setSubTab={setClassworkSubTab}
+                    items={store.classwork[activeClassroom.id] || []}
+                    submissions={store.submissions[activeClassroom.id] || []}
+                    progressEntries={store.dailyProgress[activeClassroom.id] || []}
+                    onUpdateClassroom={(fn) => updateClassroom(activeClassroom.id, fn)}
+                    onUpdateItems={(nextItems) =>
+                      updateStore((prev) => ({
+                        ...prev,
+                        classwork: { ...prev.classwork, [activeClassroom.id]: nextItems },
+                      }))
+                    }
+                    onUpdateSubmissions={(nextSubs) =>
+                      updateStore((prev) => ({
+                        ...prev,
+                        submissions: { ...prev.submissions, [activeClassroom.id]: nextSubs },
+                      }))
+                    }
+                    onUpdateProgress={(nextProg) =>
+                      updateStore((prev) => ({
+                        ...prev,
+                        dailyProgress: { ...prev.dailyProgress, [activeClassroom.id]: nextProg },
+                      }))
+                    }
+                    notify={notify}
+                  />
+                )}
+
+                {activeTab === 2 && (
+                  <ProctorAssessmentsTab
+                    classroom={activeClassroom}
+                    user={currentUser}
+                    quizzes={store.assessments[activeClassroom.id] || []}
+                    sessions={store.proctorSessions[activeClassroom.id] || []}
+                    onUpdateClassroom={(fn) => updateClassroom(activeClassroom.id, fn)}
+                    onUpdateQuizzes={(nextQuizzes) =>
+                      updateStore((prev) => ({
+                        ...prev,
+                        assessments: { ...prev.assessments, [activeClassroom.id]: nextQuizzes },
+                      }))
+                    }
+                    onUpdateSessions={(nextSessions) =>
+                      updateStore((prev) => ({
+                        ...prev,
+                        proctorSessions: { ...prev.proctorSessions, [activeClassroom.id]: nextSessions },
+                      }))
+                    }
+                    onStartQuiz={(quiz) => {
+                      const list = store.proctorSessions[activeClassroom.id] || [];
+                      if (quiz.proctorEnabled || activeClassroom.proctorModeActive || activeClassroom.screenShareProctorRequired) {
+                        const existing = list.find((s) => s.studentUid === currentUser.uid);
+                        if (!existing) {
+                          const freshSession = {
+                            id: uidGen('ps'),
+                            studentUid: currentUser.uid,
+                            studentName: currentUser.name,
+                            studentEmail: currentUser.email,
+                            assessmentId: quiz.id,
+                            assessmentTitle: quiz.title,
+                            status: 'ACTIVE',
+                            tabSwitchCount: 0,
+                            focusLossCount: 0,
+                            copyPasteCount: 0,
+                            screenShareProctored: false,
+                            screenShareViolationCount: 0,
+                            warningMessage: '',
+                            testLocked: false,
+                            submittedScore: null,
+                            recentEvents: [`${fmtTime(Date.now())} • Entered proctored assessment: ${quiz.title}`],
+                          };
+                          updateStore((prev) => ({
+                            ...prev,
+                            proctorSessions: {
+                              ...prev.proctorSessions,
+                              [activeClassroom.id]: [...(prev.proctorSessions[activeClassroom.id] || []), freshSession],
+                            },
+                          }));
+                        }
+                      }
+                      setActiveQuiz(quiz);
+                    }}
+                    notify={notify}
+                  />
+                )}
+
+                {activeTab === 3 && (
+                  <RosterEnrollmentTab
+                    classroom={activeClassroom}
+                    user={currentUser}
+                    attendance={store.attendance[activeClassroom.id] || []}
+                    parentRequests={store.parentRequests}
+                    onUpdateClassroom={(fn) => updateClassroom(activeClassroom.id, fn)}
+                    onUpdateAttendance={(nextAtt) =>
+                      updateStore((prev) => ({
+                        ...prev,
+                        attendance: { ...prev.attendance, [activeClassroom.id]: nextAtt },
+                      }))
+                    }
+                    onUpdateParentRequests={(nextReqs, approveClassAndParentUid = null) =>
+                      updateStore((prev) => ({
+                        ...prev,
+                        parentRequests: nextReqs,
+                        classrooms: approveClassAndParentUid
+                          ? prev.classrooms.map((c) =>
+                              c.id === approveClassAndParentUid.classId && !c.approvedParentUids.includes(approveClassAndParentUid.parentUid)
+                                ? { ...c, approvedParentUids: [...c.approvedParentUids, approveClassAndParentUid.parentUid] }
+                                : c
+                            )
+                          : prev.classrooms,
+                      }))
+                    }
+                    notify={notify}
+                  />
+                )}
+              </div>
+            ) : (
+              <div className="flex-1 flex items-center justify-center p-8 text-center">
+                <div className="max-w-md bg-white dark:bg-slate-900 p-8 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                  <div className="text-4xl mb-3">🏫</div>
+                  <h3 className="text-lg font-bold mb-2">Waiting for Class Enrollment</h3>
+                  <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">
+                    Classes enrolled for <strong>{currentUser.email}</strong> appear automatically. Or paste a Canvas Instructure course link to join right away.
+                  </p>
+                  <button
+                    onClick={() => setShowJoinCanvasModal(true)}
+                    className="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold"
+                  >
+                    Join via Canvas / Code
+                  </button>
+                </div>
+              </div>
+            )}
+          </main>
+
+          {/* Create Class Modal (Admin / Teacher) */}
+          {showCreateClassModal && (
+            <CreateClassModal
+              onClose={() => setShowCreateClassModal(false)}
+              onCreate={handleCreateClass}
+            />
+          )}
+
+          {/* Join Canvas / Code Modal */}
+          {showJoinCanvasModal && (
+            <JoinCanvasModal
+              onClose={() => setShowJoinCanvasModal(false)}
+              onJoin={(val) => {
+                joinClassroomFromCanvasOrInvite(val);
+                setShowJoinCanvasModal(false);
+              }}
+            />
+          )}
+
+          {/* Class Controls Modal */}
+          {showClassControlsModal && activeClassroom && (
+            <ClassControlsModal
+              classroom={activeClassroom}
+              onClose={() => setShowClassControlsModal(false)}
+              onUpdateClassroom={(fn) => updateClassroom(activeClassroom.id, fn)}
+              notify={notify}
+            />
+          )}
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // LANDING AUTH SCREEN
+    // =========================================================================
+    function LandingScreen({
+      darkMode, setDarkMode, onDemoLogin,
+      signupRole, setSignupRole,
+      authName, setAuthName,
+      authEmail, setAuthEmail,
+      authPassword, setAuthPassword,
+      authInstitution, setAuthInstitution,
+      authDailyProgress, setAuthDailyProgress,
+      authStudentIdentifier, setAuthStudentIdentifier,
+      authClassCode, setAuthClassCode,
+      onSubmitAuth,
+      canvasJoinInput, setCanvasJoinInput,
+      onCanvasDemoJoin,
+      classrooms, toast,
+    }) {
+      return (
+        <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 py-8 px-4">
+          {toast && (
+            <div className="fixed bottom-5 right-5 z-50 bg-emerald-900 text-white px-4 py-3 rounded-xl shadow-xl text-sm font-medium">
+              {toast}
+            </div>
+          )}
+
+          <div className="max-w-4xl mx-auto space-y-6">
+            {/* Hero Header */}
+            <div className="rounded-3xl bg-gradient-to-br from-emerald-600 via-emerald-700 to-emerald-900 text-white p-6 sm:p-8 shadow-lg relative overflow-hidden">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-bold mb-3">
+                    <span>🌿 Bayaan Academy</span>
+                    <span>•</span>
+                    <span>Static Web Edition (Zero-Build)</span>
+                  </div>
+                  <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight">Online School Classroom & Proctored Portal</h1>
+                  <p className="mt-2 text-emerald-100 text-sm sm:text-base max-w-2xl">
+                    Live classrooms, instant student email sync, Daily Progress Sheets, Canvas Instructure join links, and real-time screen-share proctoring.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setDarkMode((d) => !d)}
+                  className="p-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-sm font-bold shrink-0"
+                  title="Toggle Dark Mode"
+                >
+                  {darkMode ? '☀️' : '🌙'}
+                </button>
+              </div>
+            </div>
+
+            {/* 1-Click Demo Logins */}
+            <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
+              <h2 className="text-lg font-bold mb-1">1-Click Demo Login</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
+                Test every view immediately with pre-populated Quran & Tajweed, Islamic Studies, and Arabic Level 1 classrooms.
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {[
+                  { role: 'ADMIN', label: 'Demo: Admin', sub: 'Dr. Yusuf', icon: '🛡️' },
+                  { role: 'TEACHER', label: 'Demo: Teacher', sub: 'Ustadha Maryam', icon: '🎓' },
+                  { role: 'STUDENT', label: 'Demo: Student', sub: 'Amina Hassan', icon: '📖' },
+                  { role: 'PARENT', label: 'Demo: Parent', sub: 'Brother Tariq', icon: '👪' },
+                ].map((b) => (
+                  <button
+                    key={b.role}
+                    onClick={() => onDemoLogin(b.role)}
+                    className="p-3.5 rounded-2xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/30 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 text-left transition group"
+                  >
+                    <div className="text-xl mb-1">{b.icon}</div>
+                    <div className="font-bold text-sm text-emerald-950 dark:text-emerald-200 group-hover:text-emerald-700">{b.label}</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">{b.sub}</div>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <div className="grid md:grid-cols-2 gap-6">
+              {/* Role Sign-Up / Email Auto-Sync Sign-In */}
+              <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
+                <h2 className="text-lg font-bold mb-1">Sign Up or Student Email Sign-In</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
+                  Try signing in as pre-enrolled student <span className="mono font-semibold text-emerald-700 dark:text-emerald-400">bilal.new@bayaan.edu</span> or <span className="mono font-semibold text-emerald-700 dark:text-emerald-400">zayd@bayaan.edu</span> to test instant auto-class matching!
+                </p>
+
+                <div className="grid grid-cols-4 gap-1.5 mb-4">
+                  {['STUDENT', 'ADMIN', 'TEACHER', 'PARENT'].map((r) => (
+                    <button
+                      type="button"
+                      key={r}
+                      onClick={() => setSignupRole(r)}
+                      className={`py-2 rounded-xl text-xs font-bold border transition ${
+                        signupRole === r
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {r}
+                    </button>
+                  ))}
+                </div>
+
+                <form onSubmit={onSubmitAuth} className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Full Name</label>
+                    <input
+                      type="text"
+                      value={authName}
+                      onChange={(e) => setAuthName(e.target.value)}
+                      placeholder="e.g., Bilal Ahmad"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Email Address</label>
+                    <input
+                      type="email"
+                      required
+                      value={authEmail}
+                      onChange={(e) => setAuthEmail(e.target.value)}
+                      placeholder="bilal.new@bayaan.edu"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Password</label>
+                    <input
+                      type="password"
+                      value={authPassword}
+                      onChange={(e) => setAuthPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+                    />
+                  </div>
+
+                  {signupRole === 'ADMIN' && (
+                    <div className="space-y-3 p-3 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900">
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Institution / Masjid Name</label>
+                        <input
+                          type="text"
+                          value={authInstitution}
+                          onChange={(e) => setAuthInstitution(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+                        />
+                      </div>
+                      <label className="flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer">
+                        <span>Enable Daily Progress Sheet</span>
+                        <input
+                          type="checkbox"
+                          checked={authDailyProgress}
+                          onChange={(e) => setAuthDailyProgress(e.target.checked)}
+                          className="w-4 h-4 accent-emerald-600"
+                        />
+                      </label>
+                    </div>
+                  )}
+
+                  {signupRole === 'PARENT' && (
+                    <div className="space-y-2.5 p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900">
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Student Email or Username</label>
+                        <input
+                          type="text"
+                          value={authStudentIdentifier}
+                          onChange={(e) => setAuthStudentIdentifier(e.target.value)}
+                          placeholder="amina@bayaan.edu"
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Class to Link</label>
+                        <select
+                          value={authClassCode}
+                          onChange={(e) => setAuthClassCode(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+                        >
+                          {classrooms.filter((c) => c.channelType === 'CLASS').map((c) => (
+                            <option key={c.id} value={c.id}>{c.title}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <p className="text-[11px] text-amber-800 dark:text-amber-300">
+                        Creates a Pending link request for Teacher or Admin approval in Roster.
+                      </p>
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm transition"
+                  >
+                    Continue as {signupRole}
+                  </button>
+                </form>
+              </section>
+
+              {/* Join from Canvas Instructure Card */}
+              <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm flex flex-col justify-between">
+                <div>
+                  <h2 className="text-lg font-bold mb-1">🔗 Join from Canvas Instructure</h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
+                    Paste a Canvas Course URL (<span className="mono">https://school.instructure.com/courses/10425</span>), Course ID (<span className="mono">10425</span>), or Bayaan join link.
+                  </p>
+                  <label className="block text-xs font-semibold mb-1">Canvas URL / Course ID / Invite Link</label>
+                  <input
+                    type="text"
+                    value={canvasJoinInput}
+                    onChange={(e) => setCanvasJoinInput(e.target.value)}
+                    placeholder="10425 or https://bayaan.instructure.com/courses/10425"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm mb-3"
+                  />
+                  <button
+                    onClick={onCanvasDemoJoin}
+                    className="w-full py-2.5 px-4 rounded-xl border-2 border-emerald-600 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-bold text-sm transition"
+                  >
+                    Join Canvas Course (Demo Student)
+                  </button>
+                </div>
+
+                <div className="mt-6 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs space-y-1.5">
+                  <p className="font-bold text-slate-700 dark:text-slate-200">Static Hosting Ready (Cloudflare & GitHub Pages)</p>
+                  <p className="text-slate-500 dark:text-slate-400">
+                    All classrooms, email enrollment sync, assignments, daily progress sheets, and proctor telemetry persist locally in your browser and sync live across open tabs.
+                  </p>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // TAB 1: LIVE MESSAGING
+    // =========================================================================
+    function LiveMessagingTab({ classroom, user, messages, polls, onUpdateClassroom, onUpdateMessages, onUpdatePolls, notify }) {
+      const isStaff = isStaffRole(user.role);
+      const isStudentMuted = classroom.muteStudentChat && user.role === 'STUDENT';
+      const [draft, setDraft] = useState('');
+      const [searchQuery, setSearchQuery] = useState('');
+      const [pinnedOnly, setPinnedOnly] = useState(false);
+      const [recording, setRecording] = useState(false);
+      const [recSeconds, setRecSeconds] = useState(0);
+      const mediaRecorderRef = useRef(null);
+      const audioChunksRef = useRef([]);
+
+      useEffect(() => {
+        if (!recording) return;
+        const id = setInterval(() => setRecSeconds((s) => s + 1), 1000);
+        return () => clearInterval(id);
+      }, [recording]);
+
+      const activePoll = polls.find((p) => p.active);
+
+      const visibleMessages = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        return messages.filter((m) => {
+          if (pinnedOnly && !m.pinned) return false;
+          if (q && !m.text.toLowerCase().includes(q) && !m.senderName.toLowerCase().includes(q)) return false;
+          return true;
+        });
+      }, [messages, searchQuery, pinnedOnly]);
+
+      const sendText = (e) => {
+        e.preventDefault();
+        if (!draft.trim() || isStudentMuted) return;
+        const msg = {
+          id: uidGen('msg'),
+          senderId: user.uid,
+          senderName: user.name,
+          senderRole: user.role,
+          text: draft.trim(),
+          pinned: false,
+          createdAt: Date.now(),
+        };
+        onUpdateMessages([...messages, msg]);
+        setDraft('');
+      };
+
+      const startVoiceNote = async () => {
+        setRecSeconds(0);
+        audioChunksRef.current = [];
+        try {
+          if (navigator.mediaDevices?.getUserMedia) {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const mr = new MediaRecorder(stream);
+            mr.ondataavailable = (ev) => { if (ev.data.size > 0) audioChunksRef.current.push(ev.data); };
+            mr.onstop = () => {
+              stream.getTracks().forEach((t) => t.stop());
+              const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+              const audioUrl = URL.createObjectURL(blob);
+              onUpdateMessages([
+                ...messages,
+                {
+                  id: uidGen('vmsg'),
+                  senderId: user.uid,
+                  senderName: user.name,
+                  senderRole: user.role,
+                  text: `🎙️ Voice Recitation Note (${Math.max(1, recSeconds)}s)`,
+                  audioUrl,
+                  pinned: false,
+                  createdAt: Date.now(),
+                },
+              ]);
+            };
+            mr.start();
+            mediaRecorderRef.current = mr;
+            setRecording(true);
+            return;
+          }
+        } catch {}
+        // Fallback timed note if browser mic permission is unavailable
+        mediaRecorderRef.current = null;
+        setRecording(true);
+      };
+
+      const stopAndSendVoiceNote = () => {
+        setRecording(false);
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+          mediaRecorderRef.current.stop();
+        } else {
+          onUpdateMessages([
+            ...messages,
+            {
+              id: uidGen('vmsg'),
+              senderId: user.uid,
+              senderName: user.name,
+              senderRole: user.role,
+              text: `🎙️ Voice Recitation Note (${Math.max(1, recSeconds)}s)`,
+              pinned: false,
+              createdAt: Date.now(),
+            },
+          ]);
+        }
+      };
+
+      const togglePin = (msg) => {
+        if (!isStaff) return;
+        const nextPinned = !msg.pinned;
+        const updatedMsgs = messages.map((m) => (m.id === msg.id ? { ...m, pinned: nextPinned } : m));
+        onUpdateMessages(updatedMsgs);
+        onUpdateClassroom((c) => ({
+          ...c,
+          pinnedAnnouncementId: nextPinned ? msg.id : (c.pinnedAnnouncementId === msg.id ? '' : c.pinnedAnnouncementId),
+          pinnedAnnouncementText: nextPinned ? msg.text : (c.pinnedAnnouncementId === msg.id ? '' : c.pinnedAnnouncementText),
+        }));
+        notify(nextPinned ? 'Announcement pinned to top.' : 'Unpinned message.');
+      };
+
+      return (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col h-[70vh] min-h-[480px]">
+          {/* Staff Mute Switch */}
+          {isStaff && (
+            <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50 dark:bg-slate-800/40 rounded-t-2xl">
+              <div>
+                <p className="text-xs font-bold">Mute Student Chat During Live Lesson</p>
+                <p className="text-[11px] text-slate-500">
+                  {classroom.muteStudentChat ? 'Students are muted in chat.' : 'All enrolled members can post messages.'}
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={classroom.muteStudentChat}
+                  onChange={(e) => onUpdateClassroom((c) => ({ ...c, muteStudentChat: e.target.checked }))}
+                  className="w-4 h-4 accent-emerald-600"
+                />
+                <span className="text-xs font-bold">{classroom.muteStudentChat ? 'MUTED' : 'OPEN'}</span>
+              </label>
+            </div>
+          )}
+
+          {/* Pinned Announcement */}
+          {classroom.pinnedAnnouncementText && (
+            <div className="mx-4 mt-3 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 flex items-start gap-2.5">
+              <span className="text-emerald-700 dark:text-emerald-400">📌</span>
+              <div className="text-xs flex-1">
+                <p className="font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300 text-[10px]">Pinned Announcement</p>
+                <p className="text-slate-800 dark:text-slate-200 mt-0.5">{classroom.pinnedAnnouncementText}</p>
+              </div>
+            </div>
+          )}
+
+          {/* Inline Active Quick Poll */}
+          {activePoll && (
+            <div className="mx-4 mt-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">📊 Live Quick Poll</span>
+                {isStaff && (
+                  <button
+                    onClick={() => onUpdatePolls(polls.map((p) => (p.id === activePoll.id ? { ...p, active: false } : p)))}
+                    className="text-[11px] font-semibold text-rose-600 hover:underline"
+                  >
+                    Close Poll
+                  </button>
+                )}
+              </div>
+              <p className="text-xs font-bold mb-2">{activePoll.question}</p>
+              <div className="space-y-1.5">
+                {activePoll.options.map((opt, idx) => {
+                  const total = Math.max(1, activePoll.optionCounts.reduce((a, b) => a + b, 0));
+                  const count = activePoll.optionCounts[idx] || 0;
+                  const pct = Math.round((count / total) * 100);
+                  const voted = activePoll.votedUids.includes(user.uid);
+                  return (
+                    <button
+                      key={idx}
+                      disabled={voted}
+                      onClick={() => {
+                        onUpdatePolls(
+                          polls.map((p) =>
+                            p.id === activePoll.id
+                              ? {
+                                  ...p,
+                                  votedUids: [...p.votedUids, user.uid],
+                                  optionCounts: p.optionCounts.map((c, i) => (i === idx ? c + 1 : c)),
+                                }
+                              : p
+                          )
+                        );
+                      }}
+                      className="w-full text-left px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs relative overflow-hidden"
+                    >
+                      <div className="flex justify-between relative z-10">
+                        <span className="font-medium">{opt}</span>
+                        {(voted || isStaff) && <span className="font-bold text-emerald-700 dark:text-emerald-400">{count} ({pct}%)</span>}
+                      </div>
+                      {(voted || isStaff) && (
+                        <div className="mt-1 h-1 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                          <div className="h-full bg-emerald-500" style={{ width: `${pct}%` }} />
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Chat Search & Pinned Filter */}
+          <div className="px-4 pt-3 pb-2 flex flex-wrap items-center gap-2 border-b border-slate-100 dark:border-slate-800">
+            <button
+              onClick={() => setPinnedOnly((v) => !v)}
+              className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition ${
+                pinnedOnly
+                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                  : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+              }`}
+            >
+              📌 Pinned Only
+            </button>
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search messages or sender..."
+              className="flex-1 min-w-[160px] px-3 py-1 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+            />
+          </div>
+
+          {/* Messages Feed */}
+          <div className="flex-1 overflow-y-auto p-4 space-y-3">
+            {visibleMessages.length === 0 && (
+              <p className="text-center text-sm text-slate-500 py-10">No matching messages yet.</p>
+            )}
+            {visibleMessages.map((msg) => (
+              <div
+                key={msg.id}
+                className={`p-3.5 rounded-2xl border ${
+                  msg.pinned
+                    ? 'bg-emerald-50/50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800'
+                    : 'bg-slate-50/70 dark:bg-slate-800/50 border-slate-200 dark:border-slate-800'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-bold text-sm">{msg.senderName}</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${roleBadgeClasses(msg.senderRole)}`}>
+                      {msg.senderRole}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] text-slate-500">{fmtTime(msg.createdAt)}</span>
+                    {isStaff && (
+                      <button
+                        onClick={() => togglePin(msg)}
+                        title={msg.pinned ? 'Unpin' : 'Pin announcement'}
+                        className={`text-xs px-1.5 py-0.5 rounded ${msg.pinned ? 'bg-emerald-200 text-emerald-900' : 'text-slate-400 hover:text-emerald-700'}`}
+                      >
+                        📌
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <p className="text-sm text-slate-800 dark:text-slate-200 whitespace-pre-wrap">{msg.text}</p>
+                {msg.audioUrl && (
+                  <audio controls src={msg.audioUrl} className="mt-2 w-full max-w-xs h-8" />
+                )}
+              </div>
+            ))}
+          </div>
+
+          {/* Composer Bar */}
+          <div className="p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 rounded-b-2xl">
+            {isStudentMuted ? (
+              <div className="text-center text-xs font-semibold text-rose-600 py-2">
+                🔇 Student chat is muted by the teacher during this live lesson.
+              </div>
+            ) : recording ? (
+              <div className="flex items-center justify-between gap-3 bg-rose-50 dark:bg-rose-950/40 px-4 py-2 rounded-xl border border-rose-200">
+                <span className="text-xs font-bold text-rose-700 dark:text-rose-300 animate-pulse">
+                  ● Recording Voice Recitation ({recSeconds}s)...
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => {
+                      setRecording(false);
+                      if (mediaRecorderRef.current?.state !== 'inactive') {
+                        mediaRecorderRef.current.onstop = null;
+                        mediaRecorderRef.current.stop();
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={stopAndSendVoiceNote}
+                    className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white"
+                  >
+                    Send Note
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <div className="flex gap-1.5 overflow-x-auto pb-2">
+                  {['Assalamu alaikum!', 'JazakAllahu khayran', 'Ready to recite', 'Question on lesson'].map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() => setDraft((d) => (d ? `${d} ${chip}` : chip))}
+                      className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:border-emerald-400 shrink-0"
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+                <form onSubmit={sendText} className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={startVoiceNote}
+                    title="Record Voice Recitation Note"
+                    className="p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-emerald-50 text-emerald-700"
+                  >
+                    🎙️
+                  </button>
+                  <input
+                    type="text"
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    placeholder={`Message ${classroom.title}...`}
+                    className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!draft.trim()}
+                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-bold text-sm"
+                  >
+                    Send
+                  </button>
+                </form>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // TAB 2: CLASSWORK, CANVAS SYNC, SUBMISSIONS, GRADING & DAILY PROGRESS
+    // =========================================================================
+    function ClassworkProgressTab({
+      classroom, user, subTab, setSubTab, items, submissions, progressEntries,
+      onUpdateClassroom, onUpdateItems, onUpdateSubmissions, onUpdateProgress, notify,
+    }) {
+      const isStaff = isStaffRole(user.role);
+      const [typeFilter, setTypeFilter] = useState('ALL');
+      const [showAddModal, setShowAddModal] = useState(false);
+      const [showCanvasModal, setShowCanvasModal] = useState(false);
+      const [readingItem, setReadingItem] = useState(null);
+      const [submittingItem, setSubmittingItem] = useState(null);
+      const [gradingItem, setGradingItem] = useState(null);
+      const [editingProgress, setEditingProgress] = useState(null);
+
+      const myDoneIds = new Set(submissions.filter((s) => s.studentUid === user.uid).map((s) => s.classworkId));
+      const completedCount = items.filter((i) => myDoneIds.has(i.id)).length;
+      const pendingGradeCount = submissions.filter((s) => s.status === 'SUBMITTED').length;
+
+      const filteredItems = typeFilter === 'ALL' ? items : items.filter((i) => i.itemType === typeFilter);
+
+      return (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex gap-2">
+              <button
+                onClick={() => setSubTab(0)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition ${
+                  subTab === 0
+                    ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                }`}
+              >
+                📖 Learning & Assignments
+              </button>
+              <button
+                onClick={() => setSubTab(1)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition ${
+                  subTab === 1
+                    ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                }`}
+              >
+                ✅ Daily Progress Sheet
+              </button>
+            </div>
+
+            {subTab === 0 && isStaff && (
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setShowCanvasModal(true)}
+                  className="px-3.5 py-2 rounded-xl border border-emerald-300 text-emerald-700 dark:text-emerald-300 bg-white dark:bg-slate-900 text-xs font-bold hover:bg-emerald-50"
+                >
+                  🔄 Canvas LMS
+                </button>
+                <button
+                  onClick={() => setShowAddModal(true)}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm"
+                >
+                  + Post Work
+                </button>
+              </div>
+            )}
+          </div>
+
+          {subTab === 0 ? (
+            <div className="space-y-4">
+              {/* Overview Progress Banner */}
+              <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-50 to-sky-50 dark:from-emerald-950/40 dark:to-sky-950/30 border border-emerald-200 dark:border-emerald-900">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-emerald-950 dark:text-emerald-200">
+                      {isStaff ? 'Classwork & Grading Overview' : 'Your Learning Progress'}
+                    </h3>
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
+                      {isStaff
+                        ? `${items.length} posted • ${pendingGradeCount} submissions awaiting grade`
+                        : `${completedCount} of ${items.length} lessons & assignments completed`}
+                    </p>
+                  </div>
+                  {classroom.canvasCourseId && (
+                    <span className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-900 border border-sky-200 text-sky-800 dark:text-sky-300 text-[11px] font-bold">
+                      Canvas Course #{classroom.canvasCourseId}
+                    </span>
+                  )}
+                </div>
+                {!isStaff && items.length > 0 && (
+                  <div className="h-2 bg-white/80 dark:bg-slate-800 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-600 transition-all"
+                      style={{ width: `${Math.round((completedCount / items.length) * 100)}%` }}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Filter Chips */}
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { id: 'ALL', label: `All (${items.length})` },
+                  { id: 'LESSON', label: `Lessons (${items.filter((i) => i.itemType === 'LESSON').length})` },
+                  { id: 'ASSIGNMENT', label: `Assignments (${items.filter((i) => i.itemType === 'ASSIGNMENT').length})` },
+                  { id: 'STUDY_MATERIAL', label: `Materials (${items.filter((i) => i.itemType === 'STUDY_MATERIAL').length})` },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    onClick={() => setTypeFilter(f.id)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border ${
+                      typeFilter === f.id
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Classwork Cards */}
+              <div className="space-y-3">
+                {filteredItems.map((item) => {
+                  const itemSubs = submissions.filter((s) => s.classworkId === item.id);
+                  const mySub = itemSubs.find((s) => s.studentUid === user.uid);
+                  const gradedCount = itemSubs.filter((s) => s.status === 'GRADED').length;
+
+                  return (
+                    <div key={item.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                              {item.itemType}
+                            </span>
+                            {item.externalSource === 'CANVAS_INSTRUCTURE' && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800">
+                                Canvas
+                              </span>
+                            )}
+                            {item.dueDateLabel && (
+                              <span className="text-xs text-slate-500 font-medium">• {item.dueDateLabel}</span>
+                            )}
+                            <span className="text-xs text-slate-500">• {item.maxPoints || 100} pts</span>
+                          </div>
+                          <h4 className="font-bold text-base mt-1">{item.title}</h4>
+                        </div>
+                        {mySub && (
+                          <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                            mySub.status === 'GRADED'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : mySub.status === 'COMPLETED'
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : 'bg-sky-100 text-sky-800'
+                          }`}>
+                            {mySub.status === 'GRADED' ? `Graded: ${mySub.gradeScore}/${item.maxPoints || 100}` : mySub.status}
+                          </span>
+                        )}
+                      </div>
+
+                      {item.description && (
+                        <p className="text-sm text-slate-600 dark:text-slate-300 mt-1.5">{item.description}</p>
+                      )}
+
+                      {mySub?.teacherFeedback && (
+                        <div className="mt-2.5 p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 text-xs text-emerald-900 dark:text-emerald-200">
+                          <strong>Teacher Feedback:</strong> {mySub.teacherFeedback}
+                        </div>
+                      )}
+
+                      <div className="mt-3.5 flex flex-wrap gap-2">
+                        {(item.lessonContent || item.itemType !== 'ASSIGNMENT') && (
+                          <button
+                            onClick={() => setReadingItem(item)}
+                            className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold"
+                          >
+                            📖 Open Lesson
+                          </button>
+                        )}
+                        {item.resourceUrl && (
+                          <a
+                            href={item.resourceUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold inline-flex items-center"
+                          >
+                            ↗ Open Link
+                          </a>
+                        )}
+                        {user.role === 'STUDENT' && item.itemType === 'ASSIGNMENT' && (
+                          <button
+                            onClick={() => setSubmittingItem(item)}
+                            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                          >
+                            {mySub ? '✏️ Update Submission' : '📤 Submit Assignment'}
+                          </button>
+                        )}
+                        {isStaff && (
+                          <button
+                            onClick={() => setGradingItem(item)}
+                            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                          >
+                            📝 Submissions ({itemSubs.length} • {gradedCount} graded)
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+                {filteredItems.length === 0 && (
+                  <p className="text-sm text-slate-500 text-center py-8 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
+                    No items in this category yet.
+                  </p>
+                )}
+              </div>
+            </div>
+          ) : (
+            /* Daily Progress Sheet Sub-tab */
+            <div className="space-y-3">
+              {!classroom.dailyProgressEnabled ? (
+                <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center text-sm text-slate-500">
+                  Daily Progress Sheet is disabled for this class.
+                </div>
+              ) : (
+                <>
+                  {isStaff && (
+                    <div className="flex justify-end">
+                      <button
+                        onClick={() =>
+                          setEditingProgress({
+                            id: uidGen('dp'),
+                            studentEmail: classroom.enrolledEmails[0] || '',
+                            studentName: '',
+                            dateLabel: fmtToday(),
+                            memorizationCompleted: false,
+                            tajweedPracticed: false,
+                            homeworkSubmitted: false,
+                            adabParticipation: true,
+                            teacherNotes: '',
+                          })
+                        }
+                        className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                      >
+                        + Add Student Check-off
+                      </button>
+                    </div>
+                  )}
+                  {progressEntries.map((entry) => (
+                    <div key={entry.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+                      <div className="flex items-center justify-between gap-2 mb-2.5">
+                        <div>
+                          <h4 className="font-bold text-sm">{entry.studentName || entry.studentEmail}</h4>
+                          <p className="text-xs text-slate-500">{entry.studentEmail} • {entry.dateLabel}</p>
+                        </div>
+                        {isStaff && (
+                          <button
+                            onClick={() => setEditingProgress(entry)}
+                            className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50"
+                          >
+                            Edit
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                        {[
+                          ['Memorization', entry.memorizationCompleted],
+                          ['Tajweed', entry.tajweedPracticed],
+                          ['Homework', entry.homeworkSubmitted],
+                          ['Adab', entry.adabParticipation],
+                        ].map(([lbl, ok]) => (
+                          <div
+                            key={lbl}
+                            className={`px-3 py-2 rounded-xl border font-semibold flex items-center gap-1.5 ${
+                              ok
+                                ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                : 'bg-slate-50 border-slate-200 text-slate-500 dark:bg-slate-800/50 dark:border-slate-700'
+                            }`}
+                          >
+                            <span>{ok ? '✅' : '⬜'}</span>
+                            <span>{lbl}</span>
+                          </div>
+                        ))}
+                      </div>
+                      {entry.teacherNotes && (
+                        <p className="mt-2.5 text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-xl">
+                          <strong>Notes:</strong> {entry.teacherNotes}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                  {progressEntries.length === 0 && (
+                    <p className="text-sm text-slate-500 text-center py-8 bg-white dark:bg-slate-900 rounded-2xl border">
+                      No Daily Progress entries recorded yet.
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Lesson Reader Modal */}
+          {readingItem && (
+            <ModalShell title={readingItem.title} onClose={() => setReadingItem(null)}>
+              <div className="space-y-3">
+                <p className="text-xs font-bold uppercase text-emerald-700">{readingItem.itemType} • {readingItem.dueDateLabel || 'Self-Paced'}</p>
+                {readingItem.description && <p className="text-sm text-slate-600 dark:text-slate-300">{readingItem.description}</p>}
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm whitespace-pre-wrap leading-relaxed">
+                  {readingItem.lessonContent || 'Open the linked resource or review the objectives above, then mark completed.'}
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button onClick={() => setReadingItem(null)} className="px-4 py-2 rounded-xl border text-xs font-semibold">Close</button>
+                  {user.role === 'STUDENT' && (
+                    <button
+                      onClick={() => {
+                        const existingIdx = submissions.findIndex((s) => s.classworkId === readingItem.id && s.studentUid === user.uid);
+                        const nextSub = {
+                          id: existingIdx >= 0 ? submissions[existingIdx].id : uidGen('sub'),
+                          classworkId: readingItem.id,
+                          classworkTitle: readingItem.title,
+                          studentUid: user.uid,
+                          studentName: user.name,
+                          studentEmail: user.email,
+                          responseText: 'Lesson completed',
+                          attachmentUrl: readingItem.resourceUrl || '',
+                          status: 'COMPLETED',
+                          gradeScore: readingItem.maxPoints || 50,
+                          teacherFeedback: '',
+                          updatedAt: Date.now(),
+                        };
+                        const nextList = existingIdx >= 0
+                          ? submissions.map((s, i) => (i === existingIdx ? nextSub : s))
+                          : [...submissions, nextSub];
+                        onUpdateSubmissions(nextList);
+                        setReadingItem(null);
+                        notify(`Marked "${readingItem.title}" completed!`);
+                      }}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                    >
+                      ✓ Mark Completed
+                    </button>
+                  )}
+                </div>
+              </div>
+            </ModalShell>
+          )}
+
+          {/* Student Submission Modal */}
+          {submittingItem && (
+            <SubmitAssignmentModal
+              item={submittingItem}
+              existing={submissions.find((s) => s.classworkId === submittingItem.id && s.studentUid === user.uid)}
+              onClose={() => setSubmittingItem(null)}
+              onSubmit={(responseText, attachmentUrl) => {
+                const existingIdx = submissions.findIndex((s) => s.classworkId === submittingItem.id && s.studentUid === user.uid);
+                const nextSub = {
+                  id: existingIdx >= 0 ? submissions[existingIdx].id : uidGen('sub'),
+                  classworkId: submittingItem.id,
+                  classworkTitle: submittingItem.title,
+                  studentUid: user.uid,
+                  studentName: user.name,
+                  studentEmail: user.email,
+                  responseText,
+                  attachmentUrl,
+                  status: 'SUBMITTED',
+                  gradeScore: null,
+                  teacherFeedback: '',
+                  updatedAt: Date.now(),
+                };
+                const nextList = existingIdx >= 0
+                  ? submissions.map((s, i) => (i === existingIdx ? nextSub : s))
+                  : [...submissions, nextSub];
+                onUpdateSubmissions(nextList);
+                setSubmittingItem(null);
+                notify('Assignment submitted!');
+              }}
+            />
+          )}
+
+          {/* Teacher Grading Modal */}
+          {gradingItem && (
+            <TeacherGradingModal
+              item={gradingItem}
+              submissions={submissions.filter((s) => s.classworkId === gradingItem.id)}
+              onClose={() => setGradingItem(null)}
+              onSaveGrade={(subId, score, feedback) => {
+                onUpdateSubmissions(
+                  submissions.map((s) =>
+                    s.id === subId
+                      ? { ...s, status: 'GRADED', gradeScore: Number(score), teacherFeedback: feedback, updatedAt: Date.now() }
+                      : s
+                  )
+                );
+                notify(`Saved grade (${score} pts).`);
+              }}
+            />
+          )}
+
+          {/* Post Classwork Modal */}
+          {showAddModal && (
+            <AddClassworkModal
+              onClose={() => setShowAddModal(false)}
+              onAdd={(newItem) => {
+                onUpdateItems([newItem, ...items]);
+                setShowAddModal(false);
+                notify(`Posted "${newItem.title}".`);
+              }}
+              authorName={user.name}
+            />
+          )}
+
+          {/* Canvas LMS Sync Modal */}
+          {showCanvasModal && (
+            <CanvasSyncModal
+              classroom={classroom}
+              onClose={() => setShowCanvasModal(false)}
+              onLink={(instanceUrl, courseId) => {
+                onUpdateClassroom((c) => ({ ...c, canvasInstanceUrl: instanceUrl, canvasCourseId: courseId }));
+                notify(`Linked Canvas Course #${courseId}`);
+              }}
+              onImport={async (instanceUrl, courseId, token) => {
+                let imported = [];
+                try {
+                  const base = instanceUrl.replace(/\/+$/, '');
+                  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+                  const res = await fetch(`${base}/api/v1/courses/${encodeURIComponent(courseId)}/assignments?per_page=15`, { headers });
+                  if (res.ok) {
+                    const data = await res.json();
+                    imported = (data || []).map((a) => ({
+                      id: uidGen('cw_canvas'),
+                      title: a.name || 'Canvas Assignment',
+                      description: (a.description || '').replace(/<[^>]+>/g, '').slice(0, 200) || 'Imported from Canvas Instructure.',
+                      itemType: 'ASSIGNMENT',
+                      resourceUrl: a.html_url || '',
+                      dueDateLabel: a.due_at ? a.due_at.slice(0, 10) : 'Canvas Due Date',
+                      lessonContent: (a.description || '').replace(/<[^>]+>/g, ''),
+                      maxPoints: Math.round(a.points_possible || 100),
+                      externalSource: 'CANVAS_INSTRUCTURE',
+                      authorName: user.name,
+                    }));
+                  }
+                } catch {}
+                if (imported.length === 0) {
+                  // Graceful Canvas sample fallback when public Canvas instance CORS blocks browser fetch
+                  imported = [
+                    {
+                      id: uidGen('cw_canvas'),
+                      title: `Canvas Module #${courseId}: Tajweed Application`,
+                      description: 'Synced directly for Canvas Instructure learners.',
+                      itemType: 'ASSIGNMENT',
+                      resourceUrl: `${instanceUrl.replace(/\/+$/, '')}/courses/${courseId}`,
+                      dueDateLabel: 'Canvas Synced',
+                      lessonContent: 'Complete the Canvas reading and submit your reflection inside Bayaan Academy.',
+                      maxPoints: 100,
+                      externalSource: 'CANVAS_INSTRUCTURE',
+                      authorName: user.name,
+                    },
+                  ];
+                }
+                onUpdateClassroom((c) => ({ ...c, canvasInstanceUrl: instanceUrl, canvasCourseId: courseId }));
+                onUpdateItems([...imported, ...items]);
+                setShowCanvasModal(false);
+                notify(`Imported ${imported.length} Canvas item(s) into ${classroom.title}!`);
+              }}
+              notify={notify}
+            />
+          )}
+
+          {/* Daily Progress Edit Modal */}
+          {editingProgress && (
+            <DailyProgressModal
+              entry={editingProgress}
+              onClose={() => setEditingProgress(null)}
+              onSave={(saved) => {
+                const exists = progressEntries.some((p) => p.id === saved.id);
+                onUpdateProgress(exists ? progressEntries.map((p) => (p.id === saved.id ? saved : p)) : [saved, ...progressEntries]);
+                setEditingProgress(null);
+                notify(`Saved Daily Progress for ${saved.studentName || saved.studentEmail}.`);
+              }}
+            />
+          )}
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // TAB 3: PROCTOR MODE, SCREEN-SHARE PROCTOR & ASSESSMENTS
+    // =========================================================================
+    function ProctorAssessmentsTab({
+      classroom, user, quizzes, sessions,
+      onUpdateClassroom, onUpdateQuizzes, onUpdateSessions, onStartQuiz, notify,
+    }) {
+      const isStaff = isStaffRole(user.role);
+      const [showQuizModal, setShowQuizModal] = useState(false);
+      const [warnTarget, setWarnTarget] = useState(null);
+      const [warnText, setWarnText] = useState('Please keep your exam tab focused and screen share active.');
+
+      return (
+        <div className="space-y-4">
+          {/* Proctor Mode & Screen-Share Proctor Toggles */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold flex items-center gap-2">
+                  <span>🛡️</span>
+                  <span>{classroom.proctorModeActive ? 'Proctor Mode ON' : 'Proctor Mode OFF'}</span>
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Tracks browser tab-switching, window focus loss, and copy-paste attempts with live alerts.
+                </p>
+              </div>
+              {isStaff && (
+                <input
+                  type="checkbox"
+                  checked={classroom.proctorModeActive}
+                  onChange={(e) => onUpdateClassroom((c) => ({ ...c, proctorModeActive: e.target.checked }))}
+                  className="w-5 h-5 accent-emerald-600 cursor-pointer"
+                />
+              )}
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+              <div>
+                <h4 className="text-sm font-bold flex items-center gap-2">
+                  <span>🖥️</span>
+                  <span>Screen-Share Proctor Mode</span>
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Prompts students to share their screen via browser Screen Capture during proctored exams; stopping early logs a violation.
+                </p>
+              </div>
+              {isStaff ? (
+                <input
+                  type="checkbox"
+                  checked={classroom.screenShareProctorRequired}
+                  onChange={(e) => onUpdateClassroom((c) => ({ ...c, screenShareProctorRequired: e.target.checked }))}
+                  className="w-5 h-5 accent-emerald-600 cursor-pointer"
+                />
+              ) : (
+                <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${classroom.screenShareProctorRequired ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>
+                  {classroom.screenShareProctorRequired ? 'REQUIRED' : 'OPTIONAL'}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Live Proctor Dashboard (Staff) */}
+          {isStaff && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-bold">Live Proctor Dashboard</h3>
+                <button
+                  onClick={() => setShowQuizModal(true)}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                >
+                  + Create Quiz
+                </button>
+              </div>
+
+              {sessions.length === 0 ? (
+                <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-500">
+                  No active student proctoring sessions yet. When a student starts a proctored quiz, live focus, copy-paste, and screen-share telemetry appears here.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {sessions.map((s) => {
+                    const statusColor =
+                      s.testLocked || s.status === 'FLAGGED'
+                        ? 'bg-rose-100 text-rose-800 border-rose-300'
+                        : s.status === 'TAB_SWITCHED'
+                        ? 'bg-amber-100 text-amber-800 border-amber-300'
+                        : s.status === 'SUBMITTED'
+                        ? 'bg-sky-100 text-sky-800 border-sky-300'
+                        : 'bg-emerald-100 text-emerald-800 border-emerald-300';
+
+                    return (
+                      <div key={s.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <h4 className="font-bold text-sm">{s.studentName}</h4>
+                            <p className="text-xs text-slate-500">{s.studentEmail} • {s.assessmentTitle}</p>
+                          </div>
+                          <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${statusColor}`}>
+                            {s.testLocked ? 'LOCKED' : s.status}
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                          {[
+                            ['Tab Switch', s.tabSwitchCount],
+                            ['Focus Loss', s.focusLossCount],
+                            ['Copy/Paste', s.copyPasteCount],
+                            ['Screen Violations', s.screenShareViolationCount || 0],
+                          ].map(([lbl, cnt]) => (
+                            <div key={lbl} className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                              <div className={`text-base font-extrabold ${cnt > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>{cnt}</div>
+                              <div className="text-[11px] text-slate-500">{lbl}</div>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className={`px-3 py-1.5 rounded-xl text-xs font-semibold ${
+                          s.screenShareProctored
+                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                            : (s.screenShareViolationCount || 0) > 0
+                            ? 'bg-rose-50 text-rose-800 border border-rose-200'
+                            : 'bg-amber-50 text-amber-800 border border-amber-200'
+                        }`}>
+                          🖥️ {s.screenShareProctored
+                            ? 'Screen Share: Active'
+                            : (s.screenShareViolationCount || 0) > 0
+                            ? `Screen Share: Stopped (${s.screenShareViolationCount} violation)`
+                            : 'Screen Share: Not Active Yet'}
+                        </div>
+
+                        {s.submittedScore !== null && s.submittedScore !== undefined && (
+                          <p className="text-xs font-bold text-emerald-700">Submitted Score: {s.submittedScore}%</p>
+                        )}
+
+                        {s.recentEvents?.length > 0 && (
+                          <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 mono text-[11px] space-y-0.5 max-h-28 overflow-y-auto">
+                            {s.recentEvents.slice(-4).map((ev, i) => <div key={i}>{ev}</div>)}
+                          </div>
+                        )}
+
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => setWarnTarget(s)}
+                            className="flex-1 py-2 rounded-xl border border-amber-300 text-amber-800 dark:text-amber-300 hover:bg-amber-50 text-xs font-bold"
+                          >
+                            ⚠️ Send Warning
+                          </button>
+                          <button
+                            onClick={() => {
+                              onUpdateSessions(
+                                sessions.map((x) => (x.id === s.id ? { ...x, testLocked: !x.testLocked } : x))
+                              );
+                              notify(s.testLocked ? 'Unlocked student test.' : 'Locked student test.');
+                            }}
+                            className={`flex-1 py-2 rounded-xl text-white text-xs font-bold ${
+                              s.testLocked ? 'bg-emerald-600' : 'bg-rose-600'
+                            }`}
+                          >
+                            {s.testLocked ? '🔓 Unlock Test' : '🔒 Lock Test'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Assessments List */}
+          <div className="space-y-3">
+            <h3 className="text-base font-bold">Assessments & Quizzes</h3>
+            {quizzes.map((q) => (
+              <div key={q.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h4 className="font-bold text-sm">{q.title}</h4>
+                    {q.proctorEnabled && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">PROCTORED</span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">{q.description}</p>
+                  <p className="text-[11px] text-slate-400 mt-1">{q.questions.length} Questions • {q.durationMinutes} min</p>
+                </div>
+                {user.role === 'STUDENT' && (
+                  <button
+                    onClick={() => onStartQuiz(q)}
+                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0"
+                  >
+                    ▶ Start Assessment
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {showQuizModal && (
+            <CreateQuizModal
+              onClose={() => setShowQuizModal(false)}
+              onCreate={(quiz) => {
+                onUpdateQuizzes([quiz, ...quizzes]);
+                setShowQuizModal(false);
+                notify(`Published "${quiz.title}".`);
+              }}
+            />
+          )}
+
+          {warnTarget && (
+            <ModalShell title={`Send Warning to ${warnTarget.studentName}`} onClose={() => setWarnTarget(null)}>
+              <div className="space-y-3">
+                <textarea
+                  rows={3}
+                  value={warnText}
+                  onChange={(e) => setWarnText(e.target.value)}
+                  className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+                />
+                <div className="flex justify-end gap-2">
+                  <button onClick={() => setWarnTarget(null)} className="px-4 py-2 rounded-xl border text-xs font-semibold">Cancel</button>
+                  <button
+                    onClick={() => {
+                      onUpdateSessions(
+                        sessions.map((s) =>
+                          s.id === warnTarget.id
+                            ? {
+                                ...s,
+                                warningMessage: warnText,
+                                recentEvents: [...(s.recentEvents || []), `${fmtTime(Date.now())} • Teacher warning sent`],
+                              }
+                            : s
+                        )
+                      );
+                      setWarnTarget(null);
+                      notify('Warning sent to student.');
+                    }}
+                    className="px-4 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold"
+                  >
+                    Send Warning
+                  </button>
+                </div>
+              </div>
+            </ModalShell>
+          )}
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // PROCTORED QUIZ RUNNER (TAB SWITCH, BLUR, COPY-PASTE, SCREEN SHARE GUARD)
+    // =========================================================================
+    function ProctoredQuizRunner({ quiz, classroom, user, liveSession, onUpdateSession, onComplete, onExit }) {
+      const proctoring = quiz.proctorEnabled || classroom.proctorModeActive || classroom.screenShareProctorRequired;
+      const showScreenGuard = classroom.screenShareProctorRequired || quiz.proctorEnabled;
+      const [answers, setAnswers] = useState({});
+      const [reflection, setReflection] = useState('');
+      const [screenActive, setScreenActive] = useState(false);
+      const videoRef = useRef(null);
+      const streamRef = useRef(null);
+      const sessionRef = useRef(liveSession);
+      const exitingCleanRef = useRef(false);
+
+      useEffect(() => {
+        sessionRef.current = liveSession;
+      }, [liveSession]);
+
+      const logEvent = useCallback((label, flags = {}) => {
+        const cur = sessionRef.current || {
+          id: uidGen('ps'),
+          studentUid: user.uid,
+          studentName: user.name,
+          studentEmail: user.email,
+          assessmentId: quiz.id,
+          assessmentTitle: quiz.title,
+          status: 'ACTIVE',
+          tabSwitchCount: 0,
+          focusLossCount: 0,
+          copyPasteCount: 0,
+          screenShareProctored: false,
+          screenShareViolationCount: 0,
+          warningMessage: '',
+          testLocked: false,
+          submittedScore: null,
+          recentEvents: [],
+        };
+        if (cur.testLocked) return;
+        const tabSwitchCount = cur.tabSwitchCount + (flags.tab ? 1 : 0);
+        const focusLossCount = cur.focusLossCount + (flags.focus ? 1 : 0);
+        const copyPasteCount = cur.copyPasteCount + (flags.paste ? 1 : 0);
+        const screenShareViolationCount = (cur.screenShareViolationCount || 0) + (flags.screenViolation ? 1 : 0);
+        const screenShareProctored = flags.screenState !== undefined ? flags.screenState : cur.screenShareProctored;
+        const total = tabSwitchCount + focusLossCount + copyPasteCount + screenShareViolationCount;
+        const status =
+          total >= 3 || flags.paste || flags.screenViolation
+            ? 'FLAGGED'
+            : total >= 1
+            ? 'TAB_SWITCHED'
+            : 'ACTIVE';
+        const updated = {
+          ...cur,
+          status,
+          tabSwitchCount,
+          focusLossCount,
+          copyPasteCount,
+          screenShareProctored,
+          screenShareViolationCount,
+          recentEvents: [...(cur.recentEvents || []), `${fmtTime(Date.now())} • ${label}`].slice(-25),
+        };
+        sessionRef.current = updated;
+        onUpdateSession(updated);
+      }, [onUpdateSession, quiz.id, quiz.title, user.email, user.name, user.uid]);
+
+      // Track browser tab-switching & window focus loss
+      useEffect(() => {
+        if (!proctoring) return;
+        const onVis = () => {
+          if (document.visibilityState === 'hidden' && !exitingCleanRef.current) {
+            logEvent('Browser tab switch / minimized', { tab: true });
+          }
+        };
+        const onBlur = () => {
+          if (!exitingCleanRef.current) {
+            logEvent('Window focus lost', { focus: true });
+          }
+        };
+        document.addEventListener('visibilitychange', onVis);
+        window.addEventListener('blur', onBlur);
+        return () => {
+          document.removeEventListener('visibilitychange', onVis);
+          window.removeEventListener('blur', onBlur);
+        };
+      }, [proctoring, logEvent]);
+
+      const stopScreenTracks = () => {
+        if (streamRef.current) {
+          streamRef.current.getTracks().forEach((t) => t.stop());
+          streamRef.current = null;
+        }
+        setScreenActive(false);
+      };
+
+      useEffect(() => () => stopScreenTracks(), []);
+
+      const startProctorScreenShare = async () => {
+        try {
+          const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+          streamRef.current = stream;
+          setScreenActive(true);
+          if (videoRef.current) videoRef.current.srcObject = stream;
+          logEvent('Proctor Screen Share started', { screenState: true });
+          stream.getVideoTracks()[0].onended = () => {
+            setScreenActive(false);
+            if (!exitingCleanRef.current) {
+              logEvent('Proctor Screen Share stopped mid-assessment', { screenViolation: true, screenState: false });
+            }
+          };
+        } catch {
+          logEvent('Declined Proctor Screen Share prompt', { screenViolation: true, screenState: false });
+        }
+      };
+
+      const isLocked = liveSession?.testLocked;
+
+      const handleSubmit = () => {
+        exitingCleanRef.current = true;
+        stopScreenTracks();
+        const total = Math.max(1, quiz.questions.length);
+        const correct = quiz.questions.filter((q, i) => answers[i] === q.correctIndex).length;
+        const score = Math.round((correct * 100) / total);
+        if (sessionRef.current || proctoring) {
+          const cur = sessionRef.current || {};
+          onUpdateSession({
+            ...cur,
+            id: cur.id || uidGen('ps'),
+            studentUid: user.uid,
+            studentName: user.name,
+            studentEmail: user.email,
+            assessmentId: quiz.id,
+            assessmentTitle: quiz.title,
+            status: 'SUBMITTED',
+            submittedScore: score,
+            recentEvents: [...(cur.recentEvents || []), `${fmtTime(Date.now())} • Submitted (${score}%)`],
+          });
+        }
+        onComplete(score);
+      };
+
+      const handleCleanExit = () => {
+        exitingCleanRef.current = true;
+        stopScreenTracks();
+        onExit();
+      };
+
+      return (
+        <div className="min-h-screen bg-slate-50 dark:bg-slate-950 p-4 sm:p-8">
+          <div className="max-w-3xl mx-auto space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-xl font-extrabold">{quiz.title}</h2>
+                <p className="text-xs text-emerald-700 dark:text-emerald-400 font-semibold">
+                  {proctoring ? '🛡️ Proctor Guard Active • Tab switches, focus & copy-paste monitored' : 'Practice Mode'}
+                </p>
+              </div>
+              <button onClick={handleCleanExit} className="px-3.5 py-2 rounded-xl border text-xs font-bold">Exit</button>
+            </div>
+
+            {showScreenGuard && (
+              <div className={`p-4 rounded-2xl border ${screenActive ? 'bg-emerald-50 border-emerald-300 dark:bg-emerald-950/40' : 'bg-amber-50 border-amber-300 dark:bg-amber-950/40'}`}>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h4 className="font-bold text-sm">{screenActive ? '🖥️ Proctor Screen Share Active' : '🖥️ Screen-Share Proctor Guard'}</h4>
+                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                      {screenActive ? 'Keep screen share active until submission. Stopping early flags a violation.' : 'Share your browser screen/window during this proctored exam.'}
+                    </p>
+                  </div>
+                  {!screenActive ? (
+                    <button
+                      onClick={startProctorScreenShare}
+                      disabled={isLocked}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                    >
+                      Start Proctor Screen Share
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => {
+                        stopScreenTracks();
+                        logEvent('Student manually stopped Proctor Screen Share', { screenViolation: true, screenState: false });
+                      }}
+                      className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold"
+                    >
+                      Stop Share
+                    </button>
+                  )}
+                </div>
+                <video ref={videoRef} autoPlay muted playsInline className={`mt-3 w-full max-h-40 rounded-xl bg-black ${screenActive ? 'block' : 'hidden'}`} />
+              </div>
+            )}
+
+            {liveSession?.warningMessage && (
+              <div className="p-3.5 rounded-xl bg-amber-100 border border-amber-400 text-amber-950 text-sm font-semibold">
+                ⚠️ Teacher Warning: {liveSession.warningMessage}
+              </div>
+            )}
+
+            {isLocked ? (
+              <div className="p-10 rounded-3xl bg-rose-50 border-2 border-rose-300 text-center space-y-3">
+                <div className="text-4xl">🔒</div>
+                <h3 className="text-xl font-extrabold text-rose-800">Assessment Locked by Teacher</h3>
+                <p className="text-sm text-rose-700">{liveSession.warningMessage || 'Please speak with your teacher to unlock your session.'}</p>
+                <button onClick={handleCleanExit} className="px-5 py-2.5 rounded-xl bg-rose-700 text-white text-sm font-bold">
+                  Return to Classroom
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {quiz.questions.map((q, qi) => (
+                  <div key={qi} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
+                    <p className="font-bold text-sm mb-3">Q{qi + 1}. {q.prompt}</p>
+                    <div className="space-y-2">
+                      {q.options.map((opt, oi) => (
+                        <label key={oi} className="flex items-center gap-2.5 text-sm cursor-pointer">
+                          <input
+                            type="radio"
+                            name={`q_${qi}`}
+                            checked={answers[qi] === oi}
+                            onChange={() => setAnswers((a) => ({ ...a, [qi]: oi }))}
+                            className="accent-emerald-600"
+                          />
+                          <span>{opt}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
+                  <label className="block text-xs font-bold mb-2">Short Reflection (Copy/Paste monitored in Proctor Mode)</label>
+                  <textarea
+                    rows={3}
+                    value={reflection}
+                    onChange={(e) => setReflection(e.target.value)}
+                    onPaste={(e) => {
+                      if (proctoring) {
+                        e.preventDefault();
+                        logEvent('Paste attempt blocked in exam reflection field', { paste: true });
+                      }
+                    }}
+                    onCopy={(e) => {
+                      if (proctoring) logEvent('Copy attempt detected during exam', { paste: true });
+                    }}
+                    placeholder="Type your reflection here..."
+                    className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+                  />
+                </div>
+
+                <button
+                  onClick={handleSubmit}
+                  className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-md"
+                >
+                  Submit Assessment
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // TAB 4: ROSTER, ATTENDANCE & PARENT LINK APPROVALS
+    // =========================================================================
+    function RosterEnrollmentTab({
+      classroom, user, attendance, parentRequests,
+      onUpdateClassroom, onUpdateAttendance, onUpdateParentRequests, notify,
+    }) {
+      const isStaff = isStaffRole(user.role);
+      const [emailInput, setEmailInput] = useState('');
+      const [parentStudentInput, setParentStudentInput] = useState(user.linkedStudentEmail || '');
+      const today = fmtToday();
+      const todayRecords = attendance.filter((a) => a.dateLabel === today);
+
+      const copyAttendanceReport = () => {
+        const lines = [
+          `Bayaan Academy — ${classroom.title} (${today})`,
+          classroom.canvasCourseId ? `Canvas Course ID: ${classroom.canvasCourseId}` : null,
+          `Enrolled Students: ${classroom.enrolledEmails.length}`,
+          ...classroom.enrolledEmails.map((em) => {
+            const st = todayRecords.find((r) => r.studentEmail.toLowerCase() === em.toLowerCase())?.status || 'UNMARKED';
+            return ` - ${em}: ${st}`;
+          }),
+        ].filter(Boolean).join('\n');
+        navigator.clipboard?.writeText(lines);
+        notify('Copied attendance & roster summary to clipboard!');
+      };
+
+      const markAttendance = (email, status) => {
+        const lower = email.toLowerCase();
+        const others = attendance.filter((a) => !(a.dateLabel === today && a.studentEmail.toLowerCase() === lower));
+        onUpdateAttendance([
+          ...others,
+          { studentEmail: lower, studentName: lower.split('@')[0], dateLabel: today, status },
+        ]);
+      };
+
+      return (
+        <div className="space-y-4">
+          {/* Class Code & Invite Link */}
+          <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-bold uppercase text-emerald-700 dark:text-emerald-400">Class Join Code & Web Link</p>
+              <p className="mono text-sm font-bold">{classroom.id}</p>
+            </div>
+            <button
+              onClick={() => {
+                const url = `${window.location.origin}${window.location.pathname}?join=${encodeURIComponent(classroom.id)}`;
+                navigator.clipboard?.writeText(url);
+                notify('Copied shareable class join URL!');
+              }}
+              className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-emerald-300 text-emerald-800 dark:text-emerald-300 text-xs font-bold"
+            >
+              📋 Copy Join URL
+            </button>
+          </div>
+
+          {/* Attendance Card */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-bold text-base">📅 Today’s Attendance ({today})</h3>
+                <p className="text-xs text-slate-500">
+                  {todayRecords.filter((r) => r.status === 'PRESENT').length} Present • {todayRecords.filter((r) => r.status === 'LATE').length} Late of {classroom.enrolledEmails.length} enrolled
+                </p>
+              </div>
+              {isStaff && classroom.enrolledEmails.length > 0 && (
+                <div className="flex gap-2">
+                  <button
+                    onClick={copyAttendanceReport}
+                    className="px-3 py-1.5 rounded-xl border text-xs font-semibold hover:bg-slate-50"
+                  >
+                    📋 Report
+                  </button>
+                  <button
+                    onClick={() => {
+                      const others = attendance.filter((a) => a.dateLabel !== today);
+                      const allPresent = classroom.enrolledEmails.map((em) => ({
+                        studentEmail: em,
+                        studentName: em.split('@')[0],
+                        dateLabel: today,
+                        status: 'PRESENT',
+                      }));
+                      onUpdateAttendance([...others, ...allPresent]);
+                      notify('Marked all enrolled students Present!');
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                  >
+                    All Present
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {user.role === 'STUDENT' && (
+              <div>
+                {todayRecords.find((r) => r.studentEmail.toLowerCase() === user.email.toLowerCase()) ? (
+                  <div className="p-3 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-bold">
+                    ✅ Checked In Today ({todayRecords.find((r) => r.studentEmail.toLowerCase() === user.email.toLowerCase()).status})
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => {
+                      markAttendance(user.email, 'PRESENT');
+                      notify('Checked in Present!');
+                    }}
+                    className="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                  >
+                    ✓ Check In Present
+                  </button>
+                )}
+              </div>
+            )}
+
+            {isStaff && (
+              <div className="space-y-2">
+                {classroom.enrolledEmails.map((em) => {
+                  const rec = todayRecords.find((r) => r.studentEmail.toLowerCase() === em.toLowerCase());
+                  return (
+                    <div key={em} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold">{em}</span>
+                      <div className="flex gap-1.5">
+                        {['PRESENT', 'LATE', 'ABSENT'].map((st) => (
+                          <button
+                            key={st}
+                            onClick={() => markAttendance(em, st)}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                              rec?.status === st
+                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                            }`}
+                          >
+                            {st}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Enroll Student by Email (Staff) */}
+          {isStaff && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const clean = emailInput.trim().toLowerCase();
+                if (!clean.includes('@')) return;
+                if (!classroom.enrolledEmails.includes(clean)) {
+                  onUpdateClassroom((c) => ({ ...c, enrolledEmails: [...c.enrolledEmails, clean] }));
+                }
+                setEmailInput('');
+                notify(`Enrolled ${clean}. Class syncs automatically when they sign in!`);
+              }}
+              className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3"
+            >
+              <h3 className="font-bold text-base">➕ Enroll Student by Email</h3>
+              <p className="text-xs text-slate-500">
+                Add student emails even before they create an account. When they sign in with that email, this class appears automatically.
+              </p>
+              <div className="flex gap-2">
+                <input
+                  type="email"
+                  required
+                  value={emailInput}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  placeholder="newstudent@gmail.com"
+                  className="flex-1 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+                />
+                <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">
+                  Enroll
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Enrolled Class Roster */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-2.5">
+            <h3 className="font-bold text-base">Enrolled Class Roster ({classroom.enrolledEmails.length})</h3>
+            {classroom.enrolledEmails.map((em) => (
+              <div key={em} className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                <span className="text-sm font-medium">{em}</span>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">SYNCED</span>
+              </div>
+            ))}
+          </div>
+
+          {/* Parent Link Request Form (Parents) */}
+          {user.role === 'PARENT' && (
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3">
+              <h3 className="font-bold text-base">👪 Request Link to Student</h3>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={parentStudentInput}
+                  onChange={(e) => setParentStudentInput(e.target.value)}
+                  placeholder="Student email or username"
+                  className="flex-1 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+                />
+                <button
+                  onClick={() => {
+                    if (!parentStudentInput.trim()) return;
+                    onUpdateParentRequests([
+                      {
+                        id: uidGen('preq'),
+                        parentUid: user.uid,
+                        parentName: user.name,
+                        parentEmail: user.email,
+                        studentIdentifier: parentStudentInput.trim(),
+                        classId: classroom.id,
+                        classTitle: classroom.title,
+                        status: 'PENDING',
+                      },
+                      ...parentRequests,
+                    ]);
+                    notify('Parent link request submitted!');
+                  }}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                >
+                  Request Link
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Pending Parent Link Requests (Staff & Parents) */}
+          {(isStaff || user.role === 'PARENT') && (
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3">
+              <h3 className="font-bold text-base">Parent-to-Student Link Requests</h3>
+              {parentRequests
+                .filter((r) => isStaff || r.parentUid === user.uid)
+                .map((req) => (
+                  <div key={req.id} className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="font-bold text-sm">{req.parentName} <span className="text-xs font-normal text-slate-500">({req.parentEmail})</span></p>
+                      <p className="text-xs text-slate-600 dark:text-slate-400">Student: {req.studentIdentifier} • Class: {req.classTitle}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        req.status === 'APPROVED' ? 'bg-emerald-100 text-emerald-800'
+                        : req.status === 'REJECTED' ? 'bg-rose-100 text-rose-800'
+                        : 'bg-amber-100 text-amber-800'
+                      }`}>
+                        {req.status}
+                      </span>
+                      {isStaff && req.status === 'PENDING' && (
+                        <>
+                          <button
+                            onClick={() => {
+                              onUpdateParentRequests(parentRequests.map((x) => (x.id === req.id ? { ...x, status: 'REJECTED' } : x)));
+                              notify('Rejected parent link request.');
+                            }}
+                            className="px-2.5 py-1 rounded-lg border text-xs font-semibold text-rose-600"
+                          >
+                            Reject
+                          </button>
+                          <button
+                            onClick={() => {
+                              onUpdateParentRequests(
+                                parentRequests.map((x) => (x.id === req.id ? { ...x, status: 'APPROVED' } : x)),
+                                { classId: req.classId, parentUid: req.parentUid }
+                              );
+                              notify(`Approved ${req.parentName}!`);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold"
+                          >
+                            Approve
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // LIVE VIDEO, VOICE, SCREEN SHARE, WHITEBOARD & POLLS ROOM
+    // =========================================================================
+    function LiveClassroomRoom({ classroom, user, polls, onUpdateClassroom, onUpdatePolls, onLeave, onEndForAll, notify }) {
+      const isStaff = isStaffRole(user.role);
+      const [cameraOn, setCameraOn] = useState(false);
+      const [micOn, setMicOn] = useState(false);
+      const [micLevel, setMicLevel] = useState(0);
+      const [handRaised, setHandRaised] = useState(false);
+      const [showWhiteboard, setShowWhiteboard] = useState(false);
+      const [showControls, setShowControls] = useState(false);
+      const [showShareDialog, setShowShareDialog] = useState(false);
+      const [screenCapturing, setScreenCapturing] = useState(false);
+      const [slideTitle, setSlideTitle] = useState(`${classroom.title} — Live Slide`);
+      const [slideBody, setSlideBody] = useState('Surah Al-Mulk (Verses 1–5)\n• Practice Madd Munfasil (4–5 counts)\n• Observe Qalqalah on ending consonants');
+
+      const camVideoRef = useRef(null);
+      const camStreamRef = useRef(null);
+      const screenVideoRef = useRef(null);
+      const screenStreamRef = useRef(null);
+      const canvasRef = useRef(null);
+      const drawingRef = useRef(false);
+      const [brushColor, setBrushColor] = useState('#34d399');
+
+      // Real Camera Feed
+      const toggleCamera = async () => {
+        if (cameraOn) {
+          camStreamRef.current?.getTracks().forEach((t) => t.stop());
+          camStreamRef.current = null;
+          setCameraOn(false);
+          return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+          camStreamRef.current = stream;
+          setCameraOn(true);
+          setTimeout(() => { if (camVideoRef.current) camVideoRef.current.srcObject = stream; }, 50);
+        } catch {
+          notify('Camera permission denied or no camera available.');
+        }
+      };
+
+      // Real Mic + Live Audio Level Meter
+      useEffect(() => {
+        if (!micOn) { setMicLevel(0); return; }
+        let stream, ctx, raf;
+        (async () => {
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const src = ctx.createMediaStreamSource(stream);
+            const analyser = ctx.createAnalyser();
+            analyser.fftSize = 256;
+            src.connect(analyser);
+            const buf = new Uint8Array(analyser.frequencyBinCount);
+            const tick = () => {
+              analyser.getByteFrequencyData(buf);
+              const avg = buf.reduce((a, b) => a + b, 0) / buf.length;
+              setMicLevel(Math.min(1, avg / 70));
+              raf = requestAnimationFrame(tick);
+            };
+            tick();
+          } catch {
+            notify('Microphone permission denied or unavailable.');
+            setMicOn(false);
+          }
+        })();
+        return () => {
+          if (raf) cancelAnimationFrame(raf);
+          stream?.getTracks().forEach((t) => t.stop());
+          ctx?.close().catch(() => {});
+        };
+      }, [micOn, notify]);
+
+      useEffect(() => () => {
+        camStreamRef.current?.getTracks().forEach((t) => t.stop());
+        screenStreamRef.current?.getTracks().forEach((t) => t.stop());
+      }, []);
+
+      const startDeviceScreenShare = async () => {
+        try {
+          const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+          screenStreamRef.current = stream;
+          setScreenCapturing(true);
+          setShowShareDialog(false);
+          onUpdateClassroom((c) => ({
+            ...c,
+            screenShareActive: true,
+            screenSharePresenterUid: user.uid,
+            screenSharePresenterName: user.name,
+            screenShareTitle: `${user.name}'s Live Screen`,
+            screenShareBody: 'Live browser screen broadcast active.',
+          }));
+          setTimeout(() => { if (screenVideoRef.current) screenVideoRef.current.srcObject = stream; }, 50);
+          stream.getVideoTracks()[0].onended = () => stopScreenShare();
+        } catch {
+          notify('Screen share cancelled.');
+        }
+      };
+
+      const stopScreenShare = () => {
+        screenStreamRef.current?.getTracks().forEach((t) => t.stop());
+        screenStreamRef.current = null;
+        setScreenCapturing(false);
+        onUpdateClassroom((c) => ({
+          ...c,
+          screenShareActive: false,
+          screenSharePresenterUid: '',
+          screenSharePresenterName: '',
+        }));
+      };
+
+      // Whiteboard drawing handlers
+      const canDraw = isStaff || !classroom.whiteboardLocked;
+      const getPos = (e) => {
+        const rect = canvasRef.current.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return { x: clientX - rect.left, y: clientY - rect.top };
+      };
+      const startDraw = (e) => {
+        if (!canDraw) return;
+        drawingRef.current = true;
+        const ctx = canvasRef.current.getContext('2d');
+        const { x, y } = getPos(e);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.strokeStyle = brushColor;
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+      };
+      const moveDraw = (e) => {
+        if (!drawingRef.current || !canDraw) return;
+        const ctx = canvasRef.current.getContext('2d');
+        const { x, y } = getPos(e);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+      };
+      const endDraw = () => { drawingRef.current = false; };
+
+      const activePoll = polls.find((p) => p.active);
+
+      return (
+        <div className="min-h-screen bg-slate-950 text-white flex flex-col">
+          {/* Live Room Header */}
+          <div className="bg-slate-900 border-b border-slate-800 px-4 py-3 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="px-2 py-0.5 rounded-full bg-rose-600 text-[10px] font-extrabold tracking-wider">LIVE</span>
+              <h2 className="font-bold text-base truncate">{classroom.title}</h2>
+              {classroom.classLocked && <span className="text-amber-400 text-xs font-bold">🔒 Locked</span>}
+            </div>
+            <div className="flex items-center gap-2">
+              {isStaff && (
+                <button
+                  onClick={() => setShowControls(true)}
+                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold"
+                >
+                  ⚙️ Controls
+                </button>
+              )}
+              <button onClick={onLeave} className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold">
+                Minimize
+              </button>
+            </div>
+          </div>
+
+          <div className="flex-1 max-w-5xl w-full mx-auto p-4 space-y-4 overflow-y-auto">
+            {/* Screen-Share Proctor Banner */}
+            {classroom.screenShareProctorRequired && (
+              <div className="p-3.5 rounded-2xl bg-emerald-950/70 border border-emerald-700 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold text-emerald-300">🖥️ Screen-Share Proctor Mode Active</p>
+                  <p className="text-[11px] text-slate-300">
+                    {classroom.screenShareActive
+                      ? `Live Presenter: ${classroom.screenSharePresenterName}`
+                      : 'Students can share their screen directly for live supervision.'}
+                  </p>
+                </div>
+                {!isStaff && !screenCapturing && (
+                  <button onClick={startDeviceScreenShare} className="px-3 py-1.5 rounded-xl bg-emerald-600 text-xs font-bold">
+                    Share My Screen
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Shared Screen Stage */}
+            {classroom.screenShareActive && (
+              <div className="p-4 rounded-2xl bg-slate-900 border border-emerald-500/60 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-bold text-emerald-300">{classroom.screenShareTitle}</h3>
+                    <p className="text-xs text-slate-400">Presenting: {classroom.screenSharePresenterName}</p>
+                  </div>
+                  {(isStaff || classroom.screenSharePresenterUid === user.uid) && (
+                    <button onClick={stopScreenShare} className="px-3 py-1.5 rounded-xl bg-rose-600 text-xs font-bold">
+                      Stop Share
+                    </button>
+                  )}
+                </div>
+                {screenCapturing ? (
+                  <video ref={screenVideoRef} autoPlay muted playsInline className="w-full max-h-72 rounded-xl bg-black" />
+                ) : (
+                  <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-sm whitespace-pre-wrap text-slate-200">
+                    {classroom.screenShareBody}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Local Video / Audio Stage */}
+            <div className={`h-60 rounded-3xl bg-slate-900 border-2 flex items-center justify-center relative overflow-hidden ${
+              micLevel > 0.14 ? 'border-emerald-400' : 'border-slate-800'
+            }`}>
+              {cameraOn ? (
+                <video ref={camVideoRef} autoPlay muted playsInline className="w-full h-full object-cover" />
+              ) : (
+                <div className="text-center space-y-2">
+                  <div
+                    className="w-20 h-20 rounded-full bg-emerald-700/40 border-2 border-emerald-400 mx-auto flex items-center justify-center text-2xl font-extrabold transition-transform"
+                    style={{ transform: `scale(${1 + micLevel * 0.2})` }}
+                  >
+                    {user.name.slice(0, 1).toUpperCase()}
+                  </div>
+                  <p className="font-bold text-sm">{user.name} {handRaised && '✋'}</p>
+                  <p className="text-xs text-slate-400">{micOn ? '🎙️ Microphone Live' : '🔇 Muted • Tap Mic or Camera below'}</p>
+                </div>
+              )}
+            </div>
+
+            {/* Interactive Whiteboard */}
+            {showWhiteboard && (
+              <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-emerald-300">
+                    ✏️ Classroom Whiteboard {classroom.whiteboardLocked && '(Locked for Students)'}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {['#34d399', '#fbbf24', '#ffffff'].map((col) => (
+                      <button
+                        key={col}
+                        onClick={() => setBrushColor(col)}
+                        className={`w-5 h-5 rounded-full border-2 ${brushColor === col ? 'border-white scale-110' : 'border-slate-700'}`}
+                        style={{ backgroundColor: col }}
+                      />
+                    ))}
+                    {canDraw && (
+                      <button
+                        onClick={() => {
+                          const ctx = canvasRef.current.getContext('2d');
+                          ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-slate-800 text-xs"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <canvas
+                  ref={canvasRef}
+                  width={800}
+                  height={220}
+                  onMouseDown={startDraw}
+                  onMouseMove={moveDraw}
+                  onMouseUp={endDraw}
+                  onMouseLeave={endDraw}
+                  onTouchStart={startDraw}
+                  onTouchMove={moveDraw}
+                  onTouchEnd={endDraw}
+                  className="w-full h-44 bg-slate-950 rounded-xl border border-slate-800 touch-none cursor-crosshair"
+                />
+              </div>
+            )}
+
+            {/* Quick Poll inside Live Room */}
+            {activePoll && (
+              <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800">
+                <p className="text-xs font-bold text-emerald-300 mb-1">📊 LIVE POLL</p>
+                <p className="text-sm font-bold mb-2">{activePoll.question}</p>
+                <div className="grid sm:grid-cols-3 gap-2">
+                  {activePoll.options.map((o, idx) => (
+                    <button
+                      key={idx}
+                      disabled={activePoll.votedUids.includes(user.uid)}
+                      onClick={() =>
+                        onUpdatePolls(
+                          polls.map((p) =>
+                            p.id === activePoll.id
+                              ? {
+                                  ...p,
+                                  votedUids: [...p.votedUids, user.uid],
+                                  optionCounts: p.optionCounts.map((c, i) => (i === idx ? c + 1 : c)),
+                                }
+                              : p
+                          )
+                        )
+                      }
+                      className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-left"
+                    >
+                      {o} ({activePoll.optionCounts[idx] || 0})
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Bottom Dock */}
+          <div className="bg-slate-900 border-t border-slate-800 p-3 flex flex-wrap items-center justify-center gap-2.5">
+            <button onClick={() => setMicOn((v) => !v)} className={`px-4 py-2.5 rounded-xl text-xs font-bold ${micOn ? 'bg-emerald-600' : 'bg-rose-900/60'}`}>
+              {micOn ? '🎙️ Mic On' : '🔇 Muted'}
+            </button>
+            <button onClick={toggleCamera} className={`px-4 py-2.5 rounded-xl text-xs font-bold ${cameraOn ? 'bg-emerald-600' : 'bg-slate-800'}`}>
+              {cameraOn ? '📹 Cam On' : '📷 Cam Off'}
+            </button>
+            <button
+              onClick={() => {
+                if (classroom.screenShareActive && classroom.screenSharePresenterUid === user.uid) stopScreenShare();
+                else if (isStaff || classroom.screenShareAllowedForStudents || classroom.screenShareProctorRequired) setShowShareDialog(true);
+                else notify('Only the teacher can share screen right now.');
+              }}
+              className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold"
+            >
+              🖥️ Share Screen
+            </button>
+            <button onClick={() => setHandRaised((v) => !v)} className={`px-4 py-2.5 rounded-xl text-xs font-bold ${handRaised ? 'bg-amber-600' : 'bg-slate-800'}`}>
+              ✋ {handRaised ? 'Lower Hand' : 'Raise Hand'}
+            </button>
+            <button onClick={() => setShowWhiteboard((v) => !v)} className={`px-4 py-2.5 rounded-xl text-xs font-bold ${showWhiteboard ? 'bg-emerald-600' : 'bg-slate-800'}`}>
+              ✏️ Whiteboard
+            </button>
+            <button
+              onClick={() => (isStaff ? onEndForAll() : onLeave())}
+              className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-xs font-bold"
+            >
+              {isStaff ? 'End For All' : 'Leave Room'}
+            </button>
+          </div>
+
+          {showShareDialog && (
+            <ModalShell title="Share Screen to Live Classroom" onClose={() => setShowShareDialog(false)}>
+              <div className="space-y-3 text-slate-900 dark:text-slate-100">
+                <button onClick={startDeviceScreenShare} className="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">
+                  🖥️ Share Browser Screen / Window
+                </button>
+                <div className="border-t pt-3 space-y-2">
+                  <p className="text-xs font-bold">Or Present Synced Lesson Slide:</p>
+                  <input value={slideTitle} onChange={(e) => setSlideTitle(e.target.value)} className="w-full px-3 py-2 rounded-xl border text-sm text-slate-900" />
+                  <textarea rows={3} value={slideBody} onChange={(e) => setSlideBody(e.target.value)} className="w-full p-3 rounded-xl border text-sm text-slate-900" />
+                  <button
+                    onClick={() => {
+                      onUpdateClassroom((c) => ({
+                        ...c,
+                        screenShareActive: true,
+                        screenSharePresenterUid: user.uid,
+                        screenSharePresenterName: user.name,
+                        screenShareTitle: slideTitle,
+                        screenShareBody: slideBody,
+                      }));
+                      setShowShareDialog(false);
+                    }}
+                    className="w-full py-2 rounded-xl bg-slate-800 text-white text-xs font-bold"
+                  >
+                    Present Lesson Slide
+                  </button>
+                </div>
+              </div>
+            </ModalShell>
+          )}
+
+          {showControls && (
+            <ClassControlsModal
+              classroom={classroom}
+              onClose={() => setShowControls(false)}
+              onUpdateClassroom={onUpdateClassroom}
+              notify={notify}
+            />
+          )}
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // REUSABLE MODALS
+    // =========================================================================
+    function ModalShell({ title, onClose, children }) {
+      return (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-lg w-full p-5 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="font-bold text-base">{title}</h3>
+              <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-sm">✕</button>
+            </div>
+            {children}
+          </div>
+        </div>
+      );
+    }
+
+    function CreateClassModal({ onClose, onCreate }) {
+      const [title, setTitle] = useState('');
+      const [desc, setDesc] = useState('');
+      const [type, setType] = useState('CLASS');
+      return (
+        <ModalShell title="Create Class or Channel" onClose={onClose}>
+          <div className="space-y-3">
+            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Class Title (e.g., Hifz Circle)" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            <input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Description" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            <select value={type} onChange={(e) => setType(e.target.value)} className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700">
+              <option value="CLASS">Standard Classroom</option>
+              <option value="ANNOUNCEMENTS">Announcements Channel</option>
+              <option value="GENERAL_CHAT">General Chat</option>
+            </select>
+            <div className="flex justify-end gap-2 pt-2">
+              <button onClick={onClose} className="px-4 py-2 rounded-xl border text-xs font-semibold">Cancel</button>
+              <button disabled={!title.trim()} onClick={() => onCreate(title, desc, type)} className="px-4 py-2 rounded-xl bg-emerald-600 disabled:opacity-40 text-white text-xs font-bold">Create</button>
+            </div>
+          </div>
+        </ModalShell>
+      );
+    }
+
+    function JoinCanvasModal({ onClose, onJoin }) {
+      const [val, setVal] = useState('');
+      return (
+        <ModalShell title="Join from Canvas Instructure or Code" onClose={onClose}>
+          <div className="space-y-3">
+            <p className="text-xs text-slate-500">Paste a Canvas Course URL (e.g., https://bayaan.instructure.com/courses/10425), Course ID (10425), or Class Code.</p>
+            <input value={val} onChange={(e) => setVal(e.target.value)} placeholder="10425 or https://school.instructure.com/courses/10425" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            <div className="flex justify-end gap-2">
+              <button onClick={onClose} className="px-4 py-2 rounded-xl border text-xs font-semibold">Cancel</button>
+              <button disabled={!val.trim()} onClick={() => onJoin(val)} className="px-4 py-2 rounded-xl bg-emerald-600 disabled:opacity-40 text-white text-xs font-bold">Join Class</button>
+            </div>
+          </div>
+        </ModalShell>
+      );
+    }
+
+    function ClassControlsModal({ classroom, onClose, onUpdateClassroom, notify }) {
+      const toggles = [
+        ['classLocked', 'Lock Class', 'Block new students from entering live classroom'],
+        ['muteStudentChat', 'Mute Student Chat', 'Only teachers & admins can post in chat'],
+        ['whiteboardLocked', 'Lock Whiteboard', 'Make live whiteboard view-only for students'],
+        ['screenShareAllowedForStudents', 'Student Screen Share', 'Allow students to present screen or slides'],
+        ['screenShareProctorRequired', 'Screen-Share Proctor', 'Monitor student screen share during quizzes & live room'],
+      ];
+      return (
+        <ModalShell title="Classroom Controls" onClose={onClose}>
+          <div className="space-y-3">
+            {toggles.map(([key, label, sub]) => (
+              <label key={key} className="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer">
+                <div>
+                  <p className="text-xs font-bold">{label}</p>
+                  <p className="text-[11px] text-slate-500">{sub}</p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={!!classroom[key]}
+                  onChange={(e) => {
+                    onUpdateClassroom((c) => ({ ...c, [key]: e.target.checked }));
+                    notify(`${label} updated.`);
+                  }}
+                  className="w-4 h-4 accent-emerald-600"
+                />
+              </label>
+            ))}
+          </div>
+        </ModalShell>
+      );
+    }
+
+    function SubmitAssignmentModal({ item, existing, onClose, onSubmit }) {
+      const [resp, setResp] = useState(existing?.responseText || '');
+      const [url, setUrl] = useState(existing?.attachmentUrl || '');
+      return (
+        <ModalShell title={`Submit: ${item.title}`} onClose={onClose}>
+          <div className="space-y-3">
+            <textarea rows={4} value={resp} onChange={(e) => setResp(e.target.value)} placeholder="Write your answer, reflection, or Tajweed notes..." className="w-full p-3 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Optional attachment URL (Google Doc, recording link)" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            <div className="flex justify-end gap-2">
+              <button onClick={onClose} className="px-4 py-2 rounded-xl border text-xs font-semibold">Cancel</button>
+              <button disabled={!resp.trim() && !url.trim()} onClick={() => onSubmit(resp, url)} className="px-4 py-2 rounded-xl bg-emerald-600 disabled:opacity-40 text-white text-xs font-bold">Submit Work</button>
+            </div>
+          </div>
+        </ModalShell>
+      );
+    }
+
+    function TeacherGradingModal({ item, submissions, onClose, onSaveGrade }) {
+      const [scores, setScores] = useState({});
+      const [feedbacks, setFeedbacks] = useState({});
+      return (
+        <ModalShell title={`Submissions: ${item.title}`} onClose={onClose}>
+          <div className="space-y-3">
+            {submissions.length === 0 && <p className="text-xs text-slate-500">No student submissions yet.</p>}
+            {submissions.map((s) => (
+              <div key={s.id} className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
+                <div className="flex justify-between text-xs font-bold">
+                  <span>{s.studentName} ({s.studentEmail})</span>
+                  <span className="text-emerald-700">{s.status}</span>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 p-2 rounded-lg">{s.responseText}</p>
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    placeholder={`Score / ${item.maxPoints || 100}`}
+                    value={scores[s.id] ?? (s.gradeScore ?? String(item.maxPoints || 100))}
+                    onChange={(e) => setScores((p) => ({ ...p, [s.id]: e.target.value }))}
+                    className="w-24 px-2.5 py-1.5 rounded-lg border text-xs dark:bg-slate-800 dark:border-slate-700"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Teacher feedback"
+                    value={feedbacks[s.id] ?? (s.teacherFeedback || '')}
+                    onChange={(e) => setFeedbacks((p) => ({ ...p, [s.id]: e.target.value }))}
+                    className="flex-1 px-2.5 py-1.5 rounded-lg border text-xs dark:bg-slate-800 dark:border-slate-700"
+                  />
+                  <button
+                    onClick={() => onSaveGrade(s.id, scores[s.id] ?? (s.gradeScore ?? 100), feedbacks[s.id] ?? (s.teacherFeedback || ''))}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold"
+                  >
+                    Grade
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </ModalShell>
+      );
+    }
+
+    function AddClassworkModal({ onClose, onAdd, authorName }) {
+      const [title, setTitle] = useState('');
+      const [desc, setDesc] = useState('');
+      const [itemType, setItemType] = useState('ASSIGNMENT');
+      const [due, setDue] = useState('Due Friday');
+      const [lessonContent, setLessonContent] = useState('');
+      const [maxPoints, setMaxPoints] = useState('100');
+      const [url, setUrl] = useState('');
+      return (
+        <ModalShell title="Post Lesson or Assignment" onClose={onClose}>
+          <div className="space-y-3">
+            <select value={itemType} onChange={(e) => setItemType(e.target.value)} className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700">
+              <option value="ASSIGNMENT">Assignment</option>
+              <option value="LESSON">Interactive Lesson</option>
+              <option value="STUDY_MATERIAL">Study Material</option>
+            </select>
+            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            <input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Short Description" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            <textarea rows={3} value={lessonContent} onChange={(e) => setLessonContent(e.target.value)} placeholder="Full lesson notes or instructions" className="w-full p-3 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            <div className="grid grid-cols-2 gap-2">
+              <input value={due} onChange={(e) => setDue(e.target.value)} placeholder="Due Date" className="px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+              <input value={maxPoints} onChange={(e) => setMaxPoints(e.target.value)} placeholder="Points" className="px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            </div>
+            <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Optional Resource URL" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            <div className="flex justify-end gap-2">
+              <button onClick={onClose} className="px-4 py-2 rounded-xl border text-xs font-semibold">Cancel</button>
+              <button
+                disabled={!title.trim()}
+                onClick={() =>
+                  onAdd({
+                    id: uidGen('cw'),
+                    title: title.trim(),
+                    description: desc.trim(),
+                    itemType,
+                    resourceUrl: url.trim(),
+                    dueDateLabel: due.trim(),
+                    lessonContent: lessonContent.trim(),
+                    maxPoints: Number(maxPoints) || 100,
+                    externalSource: '',
+                    authorName,
+                  })
+                }
+                className="px-4 py-2 rounded-xl bg-emerald-600 disabled:opacity-40 text-white text-xs font-bold"
+              >
+                Post
+              </button>
+            </div>
+          </div>
+        </ModalShell>
+      );
+    }
+
+    function CanvasSyncModal({ classroom, onClose, onLink, onImport, notify }) {
+      const [instanceUrl, setInstanceUrl] = useState(classroom.canvasInstanceUrl || 'https://bayaan.instructure.com');
+      const [courseId, setCourseId] = useState(classroom.canvasCourseId || '10425');
+      const [token, setToken] = useState('');
+      const shareWebLink = `${window.location.origin}${window.location.pathname}?classId=${encodeURIComponent(classroom.id)}&courseId=${encodeURIComponent(courseId.trim())}`;
+      return (
+        <ModalShell title="Canvas Instructure LMS Sync" onClose={onClose}>
+          <div className="space-y-3">
+            <input value={instanceUrl} onChange={(e) => setInstanceUrl(e.target.value)} placeholder="Canvas URL (https://school.instructure.com)" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            <input value={courseId} onChange={(e) => setCourseId(e.target.value)} placeholder="Canvas Course ID (e.g., 10425)" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Optional Canvas API Token (never stored)" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 space-y-1">
+              <p className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300">Canvas Module External URL</p>
+              <p className="mono text-[11px] break-all">{shareWebLink}</p>
+              <button
+                onClick={() => { navigator.clipboard?.writeText(shareWebLink); notify('Copied Canvas External Tool URL!'); }}
+                className="text-xs font-bold text-emerald-700 underline"
+              >
+                Copy External Link
+              </button>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => onLink(instanceUrl, courseId)} className="px-3.5 py-2 rounded-xl border text-xs font-bold">Save Link</button>
+              <button onClick={() => onImport(instanceUrl, courseId, token)} className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Import Assignments</button>
+            </div>
+          </div>
+        </ModalShell>
+      );
+    }
+
+    function DailyProgressModal({ entry, onClose, onSave }) {
+      const [form, setForm] = useState(entry);
+      return (
+        <ModalShell title="Daily Progress Sheet Checklist" onClose={onClose}>
+          <div className="space-y-3">
+            <input value={form.studentName} onChange={(e) => setForm({ ...form, studentName: e.target.value })} placeholder="Student Name" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            <input value={form.studentEmail} onChange={(e) => setForm({ ...form, studentEmail: e.target.value })} placeholder="Student Email" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            {[
+              ['memorizationCompleted', 'Memorization Completed'],
+              ['tajweedPracticed', 'Tajweed Rules Practiced'],
+              ['homeworkSubmitted', 'Homework Submitted'],
+              ['adabParticipation', 'Adab & Participation'],
+            ].map(([k, lbl]) => (
+              <label key={k} className="flex items-center justify-between text-xs font-semibold p-2 rounded-lg border border-slate-200 dark:border-slate-700">
+                <span>{lbl}</span>
+                <input type="checkbox" checked={!!form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.checked })} className="w-4 h-4 accent-emerald-600" />
+              </label>
+            ))}
+            <textarea rows={2} value={form.teacherNotes} onChange={(e) => setForm({ ...form, teacherNotes: e.target.value })} placeholder="Teacher notes" className="w-full p-2.5 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            <div className="flex justify-end gap-2">
+              <button onClick={onClose} className="px-4 py-2 rounded-xl border text-xs font-semibold">Cancel</button>
+              <button onClick={() => onSave(form)} className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Save Checklist</button>
+            </div>
+          </div>
+        </ModalShell>
+      );
+    }
+
+    function CreateQuizModal({ onClose, onCreate }) {
+      const [title, setTitle] = useState('');
+      const [desc, setDesc] = useState('');
+      const [proctorEnabled, setProctorEnabled] = useState(true);
+      const [prompt, setPrompt] = useState('');
+      const [optA, setOptA] = useState('');
+      const [optB, setOptB] = useState('');
+      const [optC, setOptC] = useState('');
+      return (
+        <ModalShell title="Create Quick Quiz" onClose={onClose}>
+          <div className="space-y-3">
+            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Quiz Title" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            <input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Instructions" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            <label className="flex items-center justify-between text-xs font-bold">
+              <span>Proctor Mode ON</span>
+              <input type="checkbox" checked={proctorEnabled} onChange={(e) => setProctorEnabled(e.target.checked)} className="w-4 h-4 accent-emerald-600" />
+            </label>
+            <input value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Question 1 Prompt" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            <input value={optA} onChange={(e) => setOptA(e.target.value)} placeholder="Option A (Correct)" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            <input value={optB} onChange={(e) => setOptB(e.target.value)} placeholder="Option B" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            <input value={optC} onChange={(e) => setOptC(e.target.value)} placeholder="Option C" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            <div className="flex justify-end gap-2">
+              <button onClick={onClose} className="px-4 py-2 rounded-xl border text-xs font-semibold">Cancel</button>
+              <button
+                disabled={!title.trim()}
+                onClick={() =>
+                  onCreate({
+                    id: uidGen('quiz'),
+                    title: title.trim(),
+                    description: desc.trim() || 'Class assessment',
+                    proctorEnabled,
+                    durationMinutes: 10,
+                    questions: [
+                      {
+                        prompt: prompt.trim() || 'Sample Tajweed Question',
+                        options: [optA.trim() || 'Option A', optB.trim() || 'Option B', optC.trim() || 'Option C'],
+                        correctIndex: 0,
+                      },
+                    ],
+                  })
+                }
+                className="px-4 py-2 rounded-xl bg-emerald-600 disabled:opacity-40 text-white text-xs font-bold"
+              >
+                Publish Quiz
+              </button>
+            </div>
+          </div>
+        </ModalShell>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
