@@ -1,0 +1,9 @@
+{
+  "name": "bayaan-academy-web",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Web build for Bayaan Academy (served by Netlify with SPA routing).",
+  "scripts": {
+    "build": "node scripts/build-web.mjs"
+  }
+}
