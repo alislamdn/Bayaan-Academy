@@ -30,6 +30,15 @@
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
     .dark ::-webkit-scrollbar-thumb { background: #334155; }
+    .lite-mode *, .lite-mode *::before, .lite-mode *::after {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      transition-duration: 0ms !important;
+      animation: none !important;
+    }
+    .lite-mode .shadow-xl, .lite-mode .shadow-2xl, .lite-mode .shadow-lg {
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08) !important;
+    }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-900 antialiased selection:bg-emerald-200 selection:text-emerald-950">
@@ -84,29 +93,86 @@
 
     const uidGen = (prefix = 'id') => `${prefix}_${Math.random().toString(36).slice(2, 9)}_${Date.now().toString(36)}`;
 
+    const parseEmailList = (raw) => {
+      const seen = new Set();
+      return (raw || '')
+        .split(/[\s,;]+/)
+        .map((s) => s.trim().toLowerCase())
+        .filter((s) => {
+          if (!s || !s.includes('@') || !s.includes('.') || seen.has(s)) return false;
+          seen.add(s);
+          return true;
+        });
+    };
+
+    const getBaseWebUrl = () => window.location.href.split(/[?#]/)[0];
+
+    const detectDefaultLiteMode = () => {
+      try {
+        const saved = localStorage.getItem('bayaan_lite_mode');
+        if (saved === '1') return true;
+        if (saved === '0') return false;
+        const ua = navigator.userAgent || '';
+        const cores = navigator.hardwareConcurrency || 8;
+        return ua.includes('CrOS') || cores <= 4;
+      } catch {
+        return false;
+      }
+    };
+
     const parseCanvasOrJoinInput = (raw) => {
       const val = (raw || '').trim();
       if (!val) return { classIdOrCode: '', canvasCourseId: '', canvasUrl: '' };
       if (/^\d{3,10}$/.test(val)) {
         return { classIdOrCode: '', canvasCourseId: val, canvasUrl: '' };
       }
-      const courseMatch = val.match(/\/courses\/(\d+)/i);
-      if (courseMatch) {
-        let origin = '';
-        try { origin = new URL(val).origin; } catch {}
-        return { classIdOrCode: '', canvasCourseId: courseMatch[1], canvasUrl: origin };
+
+      let normalized = val;
+      if (normalized.startsWith('bayaanacademy://')) {
+        normalized = normalized.replace('bayaanacademy://', 'https://bayaan.local/');
+      } else if (/^[a-z0-9.-]+\.[a-z]{2,}(\/|\?|#|$)/i.test(normalized) && !/^https?:\/\//i.test(normalized)) {
+        normalized = `https://${normalized}`;
       }
+
+      const readParams = (sp) => ({
+        classId: sp.get('classId') || sp.get('join') || sp.get('code') || '',
+        courseId: sp.get('courseId') || '',
+        canvasUrl: sp.get('canvasUrl') || '',
+      });
+
       try {
-        const normalized = val.startsWith('bayaanacademy://') ? val.replace('bayaanacademy://', 'https://bayaan.local/') : val;
         const u = new URL(normalized, window.location.href);
-        const classId = u.searchParams.get('classId') || u.searchParams.get('join') || '';
-        const courseId = u.searchParams.get('courseId') || '';
-        const canvasUrl = u.searchParams.get('canvasUrl') || '';
+        const qParams = readParams(u.searchParams);
+        let hParams = { classId: '', courseId: '', canvasUrl: '' };
+        if (u.hash && u.hash.includes('?')) {
+          hParams = readParams(new URLSearchParams(u.hash.slice(u.hash.indexOf('?') + 1)));
+        }
+        const classId = qParams.classId || hParams.classId;
+        const courseId = qParams.courseId || hParams.courseId;
+        const canvasUrl = qParams.canvasUrl || hParams.canvasUrl;
         if (classId || courseId) {
           return { classIdOrCode: classId, canvasCourseId: courseId, canvasUrl };
         }
+        const courseMatch = u.pathname.match(/\/courses\/(\d+)/i) || normalized.match(/\/courses\/(\d+)/i);
+        if (courseMatch) {
+          const origin = u.origin && u.origin !== 'null' ? u.origin : '';
+          return { classIdOrCode: '', canvasCourseId: courseMatch[1], canvasUrl: origin };
+        }
       } catch {}
+
+      const fallbackMatch = normalized.match(/\/courses\/(\d+)/i);
+      if (fallbackMatch) {
+        return { classIdOrCode: '', canvasCourseId: fallbackMatch[1], canvasUrl: '' };
+      }
       return { classIdOrCode: val, canvasCourseId: '', canvasUrl: '' };
+    };
+
+    const extractJoinInputFromLocation = () => {
+      const parsed = parseCanvasOrJoinInput(window.location.href);
+      if (parsed.canvasCourseId || (parsed.classIdOrCode && parsed.classIdOrCode !== window.location.href)) {
+        return window.location.href;
+      }
+      return '';
     };
 
     const createInitialStore = () => {
@@ -156,7 +222,7 @@
             ownerId: DEMO_UIDS.TEACHER,
             staffUids: [DEMO_UIDS.ADMIN, DEMO_UIDS.TEACHER],
             studentUids: [DEMO_UIDS.STUDENT],
-            enrolledEmails: [demoStudentEmail, 'zayd@bayaan.edu', 'bilal.new@bayaan.edu'],
+            enrolledEmails: [demoStudentEmail, 'zayd@bayaan.edu'],
             approvedParentUids: [DEMO_UIDS.PARENT],
             muteStudentChat: false,
             proctorModeActive: true,
@@ -349,6 +415,32 @@
               externalSource: 'CANVAS_INSTRUCTURE',
               authorName: 'Ustadha Maryam Aziz',
             },
+            {
+              id: 'cw_qt_res_1',
+              title: 'Tajweed Makharij Chart (PDF Guide)',
+              description: 'Visual articulation points chart for quick revision before live recitation.',
+              itemType: 'RESOURCE',
+              resourceCategory: 'PDF Guide',
+              resourceUrl: 'https://quran.com/67',
+              dueDateLabel: 'Reference',
+              lessonContent: 'Throat letters: ء هـ ع ح غ خ • Tongue letters: ق ك ج ش ي ض ل ن ر ط د ت ص ز س ظ ذ ث • Lip letters: ف ب م و.',
+              maxPoints: 0,
+              externalSource: '',
+              authorName: 'Ustadha Maryam Aziz',
+            },
+            {
+              id: 'cw_qt_res_2',
+              title: 'Surah Al-Mulk Guided Slow Recitation',
+              description: 'Listen and repeat verses 1–10 focusing on Ghunnah and Madd.',
+              itemType: 'RESOURCE',
+              resourceCategory: 'Audio',
+              resourceUrl: 'https://quran.com/67/1-10',
+              dueDateLabel: 'Audio Practice',
+              lessonContent: 'Play each ayah slowly and pause to echo the exact Madd count (4–5 harakat on Madd Munfasil).',
+              maxPoints: 0,
+              externalSource: '',
+              authorName: 'Ustadha Maryam Aziz',
+            },
           ],
           islamic_studies: [
             {
@@ -507,13 +599,53 @@
       };
     };
 
+    const normalizeStore = (parsed) => ({
+      ...parsed,
+      classrooms: (parsed.classrooms || []).map((c) => ({
+        staffUids: [],
+        studentUids: [],
+        enrolledEmails: [],
+        approvedParentUids: [],
+        muteStudentChat: false,
+        proctorModeActive: false,
+        screenShareProctorRequired: false,
+        dailyProgressEnabled: true,
+        pinnedAnnouncementId: '',
+        pinnedAnnouncementText: '',
+        liveSessionActive: false,
+        liveHostName: '',
+        classLocked: false,
+        whiteboardLocked: false,
+        screenShareAllowedForStudents: false,
+        spotlightUid: '',
+        screenShareActive: false,
+        screenSharePresenterUid: '',
+        screenSharePresenterName: '',
+        screenShareTitle: '',
+        screenShareBody: '',
+        lessonTimerEndMs: 0,
+        canvasCourseId: '',
+        canvasInstanceUrl: '',
+        ...c,
+      })),
+      messages: parsed.messages || {},
+      classwork: parsed.classwork || {},
+      submissions: parsed.submissions || {},
+      dailyProgress: parsed.dailyProgress || {},
+      assessments: parsed.assessments || {},
+      proctorSessions: parsed.proctorSessions || {},
+      parentRequests: parsed.parentRequests || [],
+      attendance: parsed.attendance || {},
+      polls: parsed.polls || {},
+    });
+
     const loadStore = () => {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && Array.isArray(parsed.classrooms) && Array.isArray(parsed.users)) {
-            return parsed;
+            return normalizeStore(parsed);
           }
         }
       } catch {}
@@ -531,11 +663,13 @@
         try { return localStorage.getItem('bayaan_active_uid') || ''; } catch { return ''; }
       });
       const [selectedClassId, setSelectedClassId] = useState('quran_tajweed');
+      const [viewMode, setViewMode] = useState('CLASSROOM'); // 'CLASSROOM' | 'ALL_COURSES'
       const [activeTab, setActiveTab] = useState(0); // 0: Chat, 1: Classwork, 2: Proctor, 3: Roster
-      const [classworkSubTab, setClassworkSubTab] = useState(0); // 0: Learning & Work, 1: Daily Progress
+      const [classworkSubTab, setClassworkSubTab] = useState(0); // 0: Learning & Grades, 1: Resource Library, 2: Daily Progress
       const [darkMode, setDarkMode] = useState(() => {
         try { return localStorage.getItem('bayaan_dark') === '1'; } catch { return false; }
       });
+      const [liteMode, setLiteMode] = useState(detectDefaultLiteMode);
       const [toast, setToast] = useState(null);
       const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
@@ -546,19 +680,15 @@
       const [authPassword, setAuthPassword] = useState('');
       const [authInstitution, setAuthInstitution] = useState('Bayaan Masjid & Academy');
       const [authDailyProgress, setAuthDailyProgress] = useState(true);
-      const [authStudentIdentifier, setAuthStudentIdentifier] = useState('amina@bayaan.edu');
+      const [authStudentIdentifier, setAuthStudentIdentifier] = useState('');
       const [authClassCode, setAuthClassCode] = useState('quran_tajweed');
-      const [canvasJoinInput, setCanvasJoinInput] = useState(() => {
-        const q = window.location.search;
-        if (q && (q.includes('courseId=') || q.includes('join=') || q.includes('classId='))) {
-          return window.location.href;
-        }
-        return '';
-      });
+      const [pendingUrlJoin, setPendingUrlJoin] = useState(extractJoinInputFromLocation);
+      const [canvasJoinInput, setCanvasJoinInput] = useState(extractJoinInputFromLocation);
 
-      // Active overlays
+      // Active overlays & non-destructive minimized Live Meeting state
       const [activeQuiz, setActiveQuiz] = useState(null);
-      const [inLiveRoom, setInLiveRoom] = useState(false);
+      const [liveClassId, setLiveClassId] = useState('');
+      const [liveMinimized, setLiveMinimized] = useState(false);
       const [showCreateClassModal, setShowCreateClassModal] = useState(false);
       const [showJoinCanvasModal, setShowJoinCanvasModal] = useState(false);
       const [showClassControlsModal, setShowClassControlsModal] = useState(false);
@@ -585,7 +715,7 @@
           channelRef.current = bc;
           bc.onmessage = (evt) => {
             if (evt.data?.type === 'SYNC' && evt.data.payload) {
-              setStore(evt.data.payload);
+              setStore(normalizeStore(evt.data.payload));
             }
           };
           return () => bc.close();
@@ -597,6 +727,12 @@
         else document.documentElement.classList.remove('dark');
         try { localStorage.setItem('bayaan_dark', darkMode ? '1' : '0'); } catch {}
       }, [darkMode]);
+
+      useEffect(() => {
+        if (liteMode) document.documentElement.classList.add('lite-mode');
+        else document.documentElement.classList.remove('lite-mode');
+        try { localStorage.setItem('bayaan_lite_mode', liteMode ? '1' : '0'); } catch {}
+      }, [liteMode]);
 
       useEffect(() => {
         try {
@@ -618,6 +754,10 @@
       const currentUser = useMemo(
         () => store.users.find((u) => u.uid === currentUserUid) || null,
         [store.users, currentUserUid]
+      );
+      const isDemoSession = useMemo(
+        () => (currentUser ? Object.values(DEMO_UIDS).includes(currentUser.uid) : false),
+        [currentUser]
       );
 
       // Automatic role & email-synced visible classrooms!
@@ -658,6 +798,10 @@
         () => visibleClassrooms.find((c) => c.id === selectedClassId) || null,
         [visibleClassrooms, selectedClassId]
       );
+      const liveClassroom = useMemo(
+        () => visibleClassrooms.find((c) => c.id === liveClassId) || null,
+        [visibleClassrooms, liveClassId]
+      );
 
       // Auto-sync Student UID onto classrooms where their email was pre-enrolled
       useEffect(() => {
@@ -685,7 +829,9 @@
       const handleDemoLogin = (role) => {
         setCurrentUserUid(DEMO_UIDS[role]);
         setActiveQuiz(null);
-        setInLiveRoom(false);
+        setLiveClassId('');
+        setLiveMinimized(false);
+        setViewMode('CLASSROOM');
         notify(`Signed in as Demo ${role.charAt(0) + role.slice(1).toLowerCase()}`);
       };
 
@@ -699,6 +845,7 @@
         const existing = store.users.find((u) => u.email.toLowerCase() === emailClean);
         if (existing) {
           setCurrentUserUid(existing.uid);
+          setViewMode('CLASSROOM');
           notify(`Welcome back, ${existing.name}! Email-synced classes loaded.`);
           return;
         }
@@ -735,7 +882,6 @@
               ];
             }
           }
-          // If Teacher or Admin signs up, grant staff access on demo classes or let them create new ones
           let nextClassrooms = prev.classrooms;
           if (signupRole === 'TEACHER') {
             nextClassrooms = prev.classrooms.map((c) =>
@@ -750,8 +896,9 @@
           };
         });
         setCurrentUserUid(newUid);
+        setViewMode('CLASSROOM');
         if (signupRole === 'STUDENT') {
-          notify(`Signed in! Checking enrolled classes for ${emailClean}...`);
+          notify(`Signed in! Synced courses for ${emailClean}.`);
         } else if (signupRole === 'PARENT') {
           notify(`Account created & Parent link request sent for approval!`);
         } else {
@@ -759,45 +906,92 @@
         }
       };
 
-      const joinClassroomFromCanvasOrInvite = (rawInput, explicitUser = null) => {
+      const joinClassroomFromCanvasOrInvite = useCallback((rawInput, explicitUser = null) => {
         const user = explicitUser || currentUser;
-        if (!user) return;
+        if (!user) return false;
         const parsed = parseCanvasOrJoinInput(rawInput);
         if (!parsed.classIdOrCode && !parsed.canvasCourseId) {
           notify('Paste a Canvas Course URL, Course ID (e.g., 10425), or Class Code.');
-          return;
+          return false;
         }
         const matched = store.classrooms.find((c) => {
-          if (parsed.canvasCourseId && c.canvasCourseId === parsed.canvasCourseId) return true;
+          if (parsed.canvasCourseId && String(c.canvasCourseId || '') === String(parsed.canvasCourseId)) return true;
           if (parsed.classIdOrCode && c.id.toLowerCase() === parsed.classIdOrCode.toLowerCase()) return true;
           return false;
         });
         if (!matched) {
           notify('No class matched that Canvas Course ID or invite code.');
-          return;
+          return false;
         }
-        const emailLower = user.email.toLowerCase();
+        const emailLower = (user.email || '').toLowerCase();
         updateStore((prev) => ({
           ...prev,
-          classrooms: prev.classrooms.map((c) =>
-            c.id === matched.id
-              ? {
-                  ...c,
-                  studentUids: c.studentUids.includes(user.uid) ? c.studentUids : [...c.studentUids, user.uid],
-                  enrolledEmails: c.enrolledEmails.includes(emailLower) ? c.enrolledEmails : [...c.enrolledEmails, emailLower],
-                }
-              : c
-          ),
+          classrooms: prev.classrooms.map((c) => {
+            if (c.id !== matched.id) return c;
+            if (isStaffRole(user.role)) {
+              return {
+                ...c,
+                staffUids: (c.staffUids || []).includes(user.uid) ? c.staffUids : [...(c.staffUids || []), user.uid],
+              };
+            }
+            return {
+              ...c,
+              studentUids: (c.studentUids || []).includes(user.uid) ? c.studentUids : [...(c.studentUids || []), user.uid],
+              enrolledEmails: emailLower && !(c.enrolledEmails || []).includes(emailLower)
+                ? [...(c.enrolledEmails || []), emailLower]
+                : (c.enrolledEmails || []),
+            };
+          }),
         }));
         setSelectedClassId(matched.id);
-        notify(`Joined "${matched.title}" from Canvas Instructure!`);
-      };
+        setViewMode('CLASSROOM');
+        notify(`Joined "${matched.title}"!`);
+        return true;
+      }, [currentUser, store.classrooms, updateStore, notify]);
 
-      const handleLandingCanvasDemoJoin = () => {
-        const input = canvasJoinInput.trim() || '10425';
-        const studentUser = store.users.find((u) => u.uid === DEMO_UIDS.STUDENT);
-        setCurrentUserUid(DEMO_UIDS.STUDENT);
-        setTimeout(() => joinClassroomFromCanvasOrInvite(input, studentUser), 30);
+      // Automatically process ?join= / ?courseId= / #/?courseId= links when signed in
+      useEffect(() => {
+        if (!currentUser || !pendingUrlJoin) return;
+        const joined = joinClassroomFromCanvasOrInvite(pendingUrlJoin, currentUser);
+        setPendingUrlJoin('');
+        if (joined) {
+          try {
+            if (window.location.protocol !== 'file:' && window.history?.replaceState) {
+              window.history.replaceState({}, '', getBaseWebUrl());
+            }
+          } catch {}
+        }
+      }, [currentUser, pendingUrlJoin, joinClassroomFromCanvasOrInvite]);
+
+      const handleLandingCanvasJoinWithEmail = (rawInput, fullName, emailRaw) => {
+        const input = (rawInput || '').trim();
+        const emailClean = (emailRaw || '').trim().toLowerCase();
+        if (!input) {
+          notify('Paste a Canvas Course URL, Course ID, or Bayaan join link.');
+          return;
+        }
+        if (!emailClean || !emailClean.includes('@')) {
+          notify('Enter your student email to join this course.');
+          return;
+        }
+        const existing = store.users.find((u) => u.email.toLowerCase() === emailClean);
+        let targetUser = existing;
+        if (!targetUser) {
+          const newUid = uidGen('user');
+          targetUser = {
+            uid: newUid,
+            name: (fullName || '').trim() || emailClean.split('@')[0],
+            email: emailClean,
+            role: 'STUDENT',
+            institutionName: 'Bayaan Academy',
+            dailyProgressEnabled: true,
+            linkedStudentEmail: '',
+          };
+          updateStore((prev) => ({ ...prev, users: [...prev.users, targetUser] }));
+        }
+        setCurrentUserUid(targetUser.uid);
+        setPendingUrlJoin('');
+        joinClassroomFromCanvasOrInvite(input, targetUser);
       };
 
       // -----------------------------------------------------------------------
@@ -810,68 +1004,103 @@
         }));
       };
 
-      const handleCreateClass = (title, description, channelType) => {
+      const enterLiveForClass = (classId) => {
+        const target = visibleClassrooms.find((c) => c.id === classId);
+        if (!target || !currentUser) return;
+        const staff = isStaffRole(currentUser.role);
+        if (target.classLocked && !staff) {
+          notify('Class is locked by the teacher.');
+          return;
+        }
+        if (staff && !target.liveSessionActive) {
+          updateClassroom(target.id, (c) => ({
+            ...c,
+            liveSessionActive: true,
+            liveHostName: currentUser.name,
+          }));
+        }
+        setSelectedClassId(target.id);
+        setViewMode('CLASSROOM');
+        setLiveClassId(target.id);
+        setLiveMinimized(false);
+        setMobileSidebarOpen(false);
+      };
+
+      const handleCreateMultipleCourses = (courseEntries, rawEmails, dailyProgressEnabled) => {
         if (!currentUser || !isStaffRole(currentUser.role)) return;
-        const newId = title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') + '_' + Math.random().toString(36).slice(2, 5);
-        const newClass = {
-          id: newId,
-          title: title.trim(),
-          description: description.trim(),
-          channelType,
-          ownerId: currentUser.uid,
-          staffUids: [currentUser.uid, DEMO_UIDS.ADMIN],
-          studentUids: [],
-          enrolledEmails: [],
-          approvedParentUids: [],
-          muteStudentChat: channelType === 'ANNOUNCEMENTS',
-          proctorModeActive: false,
-          screenShareProctorRequired: false,
-          dailyProgressEnabled: currentUser.dailyProgressEnabled !== false,
-          pinnedAnnouncementId: '',
-          pinnedAnnouncementText: '',
-          liveSessionActive: false,
-          liveHostName: '',
-          classLocked: false,
-          whiteboardLocked: false,
-          screenShareAllowedForStudents: false,
-          spotlightUid: '',
-          screenShareActive: false,
-          screenSharePresenterUid: '',
-          screenSharePresenterName: '',
-          screenShareTitle: '',
-          screenShareBody: '',
-          lessonTimerEndMs: 0,
-          canvasCourseId: '',
-          canvasInstanceUrl: '',
-        };
+        const validCourses = courseEntries.filter((e) => e.title.trim());
+        if (validCourses.length === 0) return;
+        const invitedEmails = parseEmailList(rawEmails);
+
+        const createdClasses = [];
+        const newMessages = {};
+
+        validCourses.forEach((entry, idx) => {
+          const slug = entry.title.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'course';
+          const newId = `${slug}_${Math.random().toString(36).slice(2, 5)}${idx}`;
+          const newClass = {
+            id: newId,
+            title: entry.title.trim(),
+            description: (entry.description || '').trim(),
+            channelType: entry.channelType || 'CLASS',
+            ownerId: currentUser.uid,
+            staffUids: Array.from(new Set([currentUser.uid, DEMO_UIDS.ADMIN])),
+            studentUids: [],
+            enrolledEmails: invitedEmails,
+            approvedParentUids: [],
+            muteStudentChat: (entry.channelType || 'CLASS') === 'ANNOUNCEMENTS',
+            proctorModeActive: false,
+            screenShareProctorRequired: false,
+            dailyProgressEnabled: dailyProgressEnabled !== false,
+            pinnedAnnouncementId: '',
+            pinnedAnnouncementText: '',
+            liveSessionActive: false,
+            liveHostName: '',
+            classLocked: false,
+            whiteboardLocked: false,
+            screenShareAllowedForStudents: false,
+            spotlightUid: '',
+            screenShareActive: false,
+            screenSharePresenterUid: '',
+            screenSharePresenterName: '',
+            screenShareTitle: '',
+            screenShareBody: '',
+            lessonTimerEndMs: 0,
+            canvasCourseId: (entry.canvasCourseId || '').trim(),
+            canvasInstanceUrl: '',
+          };
+          createdClasses.push(newClass);
+          newMessages[newId] = [
+            {
+              id: uidGen('msg'),
+              senderId: currentUser.uid,
+              senderName: currentUser.name,
+              senderRole: currentUser.role,
+              text: `Welcome to ${entry.title.trim()}!${invitedEmails.length > 0 ? ` (${invitedEmails.length} student email(s) invited)` : ''}`,
+              pinned: false,
+              createdAt: Date.now(),
+            },
+          ];
+        });
+
         updateStore((prev) => ({
           ...prev,
-          classrooms: [...prev.classrooms, newClass],
-          messages: {
-            ...prev.messages,
-            [newId]: [
-              {
-                id: uidGen('msg'),
-                senderId: currentUser.uid,
-                senderName: currentUser.name,
-                senderRole: currentUser.role,
-                text: `Welcome to ${title.trim()}!`,
-                pinned: false,
-                createdAt: Date.now(),
-              },
-            ],
-          },
+          classrooms: [...prev.classrooms, ...createdClasses],
+          messages: { ...prev.messages, ...newMessages },
         }));
-        setSelectedClassId(newId);
+        setSelectedClassId(createdClasses[0].id);
+        setViewMode('CLASSROOM');
         setShowCreateClassModal(false);
-        notify(`Created "${title.trim()}".`);
+        notify(`Created ${createdClasses.length} course(s)${invitedEmails.length ? ` & invited ${invitedEmails.length} student(s)` : ''}.`);
       };
 
       const handleResetDemo = () => {
+        if (!isDemoSession) return;
         const fresh = createInitialStore();
         updateStore(fresh);
         setActiveQuiz(null);
-        setInLiveRoom(false);
+        setLiveClassId('');
+        setLiveMinimized(false);
         notify('Demo Academy data reset to defaults.');
       };
 
@@ -883,6 +1112,8 @@
           <LandingScreen
             darkMode={darkMode}
             setDarkMode={setDarkMode}
+            liteMode={liteMode}
+            setLiteMode={setLiteMode}
             onDemoLogin={handleDemoLogin}
             signupRole={signupRole}
             setSignupRole={setSignupRole}
@@ -903,7 +1134,7 @@
             onSubmitAuth={handleCustomSignupOrSignin}
             canvasJoinInput={canvasJoinInput}
             setCanvasJoinInput={setCanvasJoinInput}
-            onCanvasDemoJoin={handleLandingCanvasDemoJoin}
+            onCanvasEmailJoin={handleLandingCanvasJoinWithEmail}
             classrooms={store.classrooms}
             toast={toast}
           />
@@ -942,22 +1173,34 @@
         );
       }
 
-      if (inLiveRoom && activeClassroom) {
+      if (liveClassId && liveClassroom && !liveMinimized) {
         return (
           <LiveClassroomRoom
-            classroom={activeClassroom}
+            classroom={liveClassroom}
             user={currentUser}
-            polls={store.polls[activeClassroom.id] || []}
-            onUpdateClassroom={(fn) => updateClassroom(activeClassroom.id, fn)}
+            messages={store.messages[liveClassroom.id] || []}
+            polls={store.polls[liveClassroom.id] || []}
+            liteMode={liteMode}
+            onUpdateClassroom={(fn) => updateClassroom(liveClassroom.id, fn)}
+            onUpdateMessages={(nextMsgs) =>
+              updateStore((prev) => ({
+                ...prev,
+                messages: { ...prev.messages, [liveClassroom.id]: nextMsgs },
+              }))
+            }
             onUpdatePolls={(nextPolls) =>
               updateStore((prev) => ({
                 ...prev,
-                polls: { ...prev.polls, [activeClassroom.id]: nextPolls },
+                polls: { ...prev.polls, [liveClassroom.id]: nextPolls },
               }))
             }
-            onLeave={() => setInLiveRoom(false)}
+            onMinimize={() => setLiveMinimized(true)}
+            onLeave={() => {
+              setLiveClassId('');
+              setLiveMinimized(false);
+            }}
             onEndForAll={() => {
-              updateClassroom(activeClassroom.id, (c) => ({
+              updateClassroom(liveClassroom.id, (c) => ({
                 ...c,
                 liveSessionActive: false,
                 liveHostName: '',
@@ -965,7 +1208,8 @@
                 screenSharePresenterUid: '',
                 screenSharePresenterName: '',
               }));
-              setInLiveRoom(false);
+              setLiveClassId('');
+              setLiveMinimized(false);
               notify('Ended live classroom session for all.');
             }}
             notify={notify}
@@ -998,21 +1242,30 @@
           {/* LEFT SIDEBAR: Classes & Channels */}
           <aside className={`fixed lg:static inset-y-0 left-0 z-40 w-72 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col transition-transform duration-200 ${mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
             <div className="p-4 border-b border-slate-200 dark:border-slate-800 bg-gradient-to-br from-emerald-700 to-emerald-900 text-white">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center font-extrabold text-lg">ب</div>
-                  <div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center font-extrabold text-lg shrink-0">ب</div>
+                  <div className="min-w-0">
                     <h1 className="font-bold text-base leading-tight">Bayaan Academy</h1>
-                    <p className="text-xs text-emerald-100 truncate max-w-[160px]">{currentUser.institutionName || 'Online School Portal'}</p>
+                    <p className="text-xs text-emerald-100 truncate">{currentUser.institutionName || 'Online School Portal'}</p>
                   </div>
                 </div>
-                <button
-                  onClick={() => setDarkMode((d) => !d)}
-                  title="Toggle Theme"
-                  className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold"
-                >
-                  {darkMode ? '☀️' : '🌙'}
-                </button>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    onClick={() => setLiteMode((v) => !v)}
+                    title={liteMode ? 'Chromebook Lite Mode ON (fast, low-CPU)' : 'Switch to Lite Mode for Chromebooks'}
+                    className={`px-2 py-1.5 rounded-lg text-[10px] font-bold ${liteMode ? 'bg-emerald-400 text-emerald-950' : 'bg-white/10 hover:bg-white/20 text-white'}`}
+                  >
+                    {liteMode ? '⚡ Lite' : '✨ Full'}
+                  </button>
+                  <button
+                    onClick={() => setDarkMode((d) => !d)}
+                    title="Toggle Theme"
+                    className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold"
+                  >
+                    {darkMode ? '☀️' : '🌙'}
+                  </button>
+                </div>
               </div>
               <div className="mt-3 pt-3 border-t border-white/15 flex items-center justify-between gap-2">
                 <div className="min-w-0">
@@ -1026,25 +1279,42 @@
             </div>
 
             <div className="flex-1 overflow-y-auto p-3 space-y-5">
-              {/* Quick Demo Switcher */}
-              <div className="bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Quick Role Switch</p>
-                <div className="grid grid-cols-4 gap-1">
-                  {['ADMIN', 'TEACHER', 'STUDENT', 'PARENT'].map((r) => (
-                    <button
-                      key={r}
-                      onClick={() => handleDemoLogin(r)}
-                      className={`py-1 rounded-lg text-[10px] font-bold transition ${
-                        currentUser.role === r
-                          ? 'bg-emerald-600 text-white shadow-sm'
-                          : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-emerald-400'
-                      }`}
-                    >
-                      {r.slice(0, 5)}
-                    </button>
-                  ))}
+              {/* Quick Demo Switcher (Strictly shown ONLY in Demo Sandbox sessions) */}
+              {isDemoSession && (
+                <div className="bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Demo Sandbox Switch</p>
+                  <div className="grid grid-cols-4 gap-1">
+                    {['ADMIN', 'TEACHER', 'STUDENT', 'PARENT'].map((r) => (
+                      <button
+                        key={r}
+                        onClick={() => handleDemoLogin(r)}
+                        className={`py-1 rounded-lg text-[10px] font-bold transition ${
+                          currentUser.role === r
+                            ? 'bg-emerald-600 text-white shadow-sm'
+                            : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                        }`}
+                      >
+                        {r.slice(0, 5)}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
+
+              {/* All Courses Overview Button */}
+              <button
+                onClick={() => { setViewMode('ALL_COURSES'); setMobileSidebarOpen(false); }}
+                className={`w-full px-3 py-2.5 rounded-xl flex items-center justify-between text-xs font-bold border transition ${
+                  viewMode === 'ALL_COURSES'
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                    : 'bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                }`}
+              >
+                <span>🏫 All Courses & Live Join</span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] ${viewMode === 'ALL_COURSES' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'}`}>
+                  {classItems.length}
+                </span>
+              </button>
 
               {/* Classes List */}
               <div>
@@ -1055,36 +1325,52 @@
                       onClick={() => setShowCreateClassModal(true)}
                       className="text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline flex items-center gap-1"
                     >
-                      + Create Class
+                      + Create Courses
                     </button>
                   )}
                 </div>
                 <div className="space-y-1">
-                  {classItems.map((c) => (
-                    <button
-                      key={c.id}
-                      onClick={() => { setSelectedClassId(c.id); setMobileSidebarOpen(false); }}
-                      className={`w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 transition ${
-                        selectedClassId === c.id
-                          ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 font-semibold'
-                          : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate text-sm">{c.title}</span>
-                          {c.canvasCourseId && (
-                            <span title={`Canvas #${c.canvasCourseId}`} className="text-[10px] px-1.5 py-0.2 rounded bg-sky-100 text-sky-800 font-semibold">LMS</span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500">
-                          {c.proctorModeActive && <span className="text-emerald-600 font-medium">• Proctor</span>}
-                          {c.liveSessionActive && <span className="text-rose-600 font-bold">• LIVE</span>}
-                          {c.classLocked && <span className="text-amber-600 font-medium">• Locked</span>}
-                        </div>
+                  {classItems.map((c) => {
+                    const isSelected = viewMode === 'CLASSROOM' && selectedClassId === c.id;
+                    return (
+                      <div
+                        key={c.id}
+                        className={`w-full rounded-xl flex items-center justify-between gap-1 pr-1.5 transition ${
+                          isSelected
+                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 font-semibold'
+                            : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        <button
+                          onClick={() => { setSelectedClassId(c.id); setViewMode('CLASSROOM'); setMobileSidebarOpen(false); }}
+                          className="min-w-0 flex-1 text-left px-3 py-2.5"
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-sm">{c.title}</span>
+                            {c.canvasCourseId && (
+                              <span title={`Canvas #${c.canvasCourseId}`} className="text-[10px] px-1.5 rounded bg-sky-100 text-sky-800 font-semibold shrink-0">LMS</span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500">
+                            {c.proctorModeActive && <span className="text-emerald-600 font-medium">• Proctor</span>}
+                            {c.liveSessionActive && <span className="text-rose-600 font-bold">• LIVE</span>}
+                            {c.classLocked && <span className="text-amber-600 font-medium">• Locked</span>}
+                          </div>
+                        </button>
+                        <button
+                          onClick={() => enterLiveForClass(c.id)}
+                          title={c.liveSessionActive ? `Join Live for ${c.title}` : `Start/Open Live for ${c.title}`}
+                          className={`px-2 py-1.5 rounded-lg text-[11px] font-bold shrink-0 ${
+                            c.liveSessionActive
+                              ? 'bg-rose-600 text-white hover:bg-rose-700'
+                              : 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-200'
+                          }`}
+                        >
+                          {c.liveSessionActive ? '🎥 Join' : '🎥'}
+                        </button>
                       </div>
-                    </button>
-                  ))}
+                    );
+                  })}
                   {classItems.length === 0 && (
                     <p className="text-xs text-slate-500 px-3 py-2">No classes matched to {currentUser.email} yet.</p>
                   )}
@@ -1098,9 +1384,9 @@
                   {channelItems.map((c) => (
                     <button
                       key={c.id}
-                      onClick={() => { setSelectedClassId(c.id); setMobileSidebarOpen(false); }}
+                      onClick={() => { setSelectedClassId(c.id); setViewMode('CLASSROOM'); setMobileSidebarOpen(false); }}
                       className={`w-full text-left px-3 py-2 rounded-xl flex items-center gap-2 text-sm transition ${
-                        selectedClassId === c.id
+                        viewMode === 'CLASSROOM' && selectedClassId === c.id
                           ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 font-semibold'
                           : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
                       }`}
@@ -1121,14 +1407,16 @@
                 🔗 Join via Canvas / Code
               </button>
               <div className="flex gap-2">
+                {isDemoSession && (
+                  <button
+                    onClick={handleResetDemo}
+                    className="flex-1 py-2 px-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium"
+                  >
+                    Reset Demo
+                  </button>
+                )}
                 <button
-                  onClick={handleResetDemo}
-                  className="flex-1 py-2 px-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium"
-                >
-                  Reset Data
-                </button>
-                <button
-                  onClick={() => { setCurrentUserUid(''); setActiveQuiz(null); setInLiveRoom(false); }}
+                  onClick={() => { setCurrentUserUid(''); setActiveQuiz(null); setLiveClassId(''); setLiveMinimized(false); }}
                   className="flex-1 py-2 px-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-rose-50 hover:text-rose-700 text-xs font-semibold"
                 >
                   Sign Out
@@ -1139,6 +1427,30 @@
 
           {/* MAIN WORKSPACE */}
           <main className="flex-1 flex flex-col min-w-0">
+            {/* Minimized Active Live Meeting Sticky Banner (User stays in meeting!) */}
+            {liveClassId && liveClassroom && liveMinimized && (
+              <div className="bg-emerald-800 text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+                <div className="flex items-center gap-2 text-xs font-bold">
+                  <span className="px-2 py-0.5 rounded-full bg-rose-600 text-[10px] font-extrabold">LIVE</span>
+                  <span>Active Meeting: {liveClassroom.title}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setLiveMinimized(false)}
+                    className="px-3 py-1 rounded-lg bg-white text-emerald-900 text-xs font-extrabold hover:bg-emerald-50"
+                  >
+                    Return to Meeting
+                  </button>
+                  <button
+                    onClick={() => { setLiveClassId(''); setLiveMinimized(false); }}
+                    className="px-3 py-1 rounded-lg bg-rose-600 text-white text-xs font-bold hover:bg-rose-700"
+                  >
+                    Leave
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Top Workspace Header */}
             <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center justify-between gap-3 sticky top-0 z-20">
               <div className="flex items-center gap-3 min-w-0">
@@ -1151,28 +1463,30 @@
                 </button>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="font-bold text-lg truncate">{activeClassroom ? activeClassroom.title : 'Bayaan Academy'}</h2>
+                    <h2 className="font-bold text-lg truncate">
+                      {viewMode === 'ALL_COURSES' ? 'All Courses Overview' : activeClassroom ? activeClassroom.title : 'Bayaan Academy'}
+                    </h2>
                     <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${roleBadgeClasses(currentUser.role)}`}>
                       {currentUser.role}
                     </span>
-                    {activeClassroom?.proctorModeActive && (
+                    {viewMode === 'CLASSROOM' && activeClassroom?.proctorModeActive && (
                       <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
                         🛡️ Proctor ON
                       </span>
                     )}
-                    {activeClassroom?.screenShareProctorRequired && (
+                    {viewMode === 'CLASSROOM' && activeClassroom?.screenShareProctorRequired && (
                       <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-800 border border-sky-300">
                         🖥️ Screen-Share Proctor
                       </span>
                     )}
                   </div>
-                  {activeClassroom?.description && (
+                  {viewMode === 'CLASSROOM' && activeClassroom?.description && (
                     <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{activeClassroom.description}</p>
                   )}
                 </div>
               </div>
 
-              {activeClassroom && (
+              {viewMode === 'CLASSROOM' && activeClassroom && (
                 <div className="flex items-center gap-2 shrink-0">
                   {isStaff && (
                     <button
@@ -1183,20 +1497,7 @@
                     </button>
                   )}
                   <button
-                    onClick={() => {
-                      if (activeClassroom.classLocked && !isStaff) {
-                        notify('Class is locked by the teacher.');
-                        return;
-                      }
-                      if (isStaff && !activeClassroom.liveSessionActive) {
-                        updateClassroom(activeClassroom.id, (c) => ({
-                          ...c,
-                          liveSessionActive: true,
-                          liveHostName: currentUser.name,
-                        }));
-                      }
-                      setInLiveRoom(true);
-                    }}
+                    onClick={() => enterLiveForClass(activeClassroom.id)}
                     className={`px-3.5 py-2 rounded-xl text-xs font-bold shadow-sm flex items-center gap-1.5 transition ${
                       activeClassroom.classLocked && !isStaff
                         ? 'bg-amber-100 text-amber-800'
@@ -1205,13 +1506,88 @@
                         : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-900'
                     }`}
                   >
-                    <span>{activeClassroom.classLocked && !isStaff ? '🔒 Locked' : activeClassroom.liveSessionActive ? '🎥 Join Live Room' : '🎥 Start Live Room'}</span>
+                    <span>
+                      {activeClassroom.classLocked && !isStaff
+                        ? '🔒 Locked'
+                        : liveClassId === activeClassroom.id && liveMinimized
+                        ? '🎥 Return to Live'
+                        : activeClassroom.liveSessionActive
+                        ? '🎥 Join Live Room'
+                        : '🎥 Start Live Room'}
+                    </span>
                   </button>
                 </div>
               )}
             </header>
 
-            {activeClassroom ? (
+            {viewMode === 'ALL_COURSES' ? (
+              <div className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-lg font-bold">Your Bayaan Academy Courses</h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Open any course workspace or jump straight into its dedicated Live Classroom session.
+                    </p>
+                  </div>
+                  {isStaff && (
+                    <button
+                      onClick={() => setShowCreateClassModal(true)}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm"
+                    >
+                      + Create Courses & Invite
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {classItems.map((c) => (
+                    <div key={c.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm flex flex-col justify-between gap-4">
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <h4 className="font-bold text-base">{c.title}</h4>
+                          {c.liveSessionActive && (
+                            <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-extrabold">● LIVE</span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">{c.description || 'Online course workspace & live classroom'}</p>
+                        <div className="flex flex-wrap gap-1.5 mt-3">
+                          <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold">
+                            👥 {(c.enrolledEmails || []).length} enrolled
+                          </span>
+                          {c.proctorModeActive && (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">🛡️ Proctor</span>
+                          )}
+                          {c.canvasCourseId && (
+                            <span className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-bold">Canvas #{c.canvasCourseId}</span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                        <button
+                          onClick={() => { setSelectedClassId(c.id); setViewMode('CLASSROOM'); }}
+                          className="flex-1 py-2 px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800"
+                        >
+                          Open Course
+                        </button>
+                        <button
+                          onClick={() => enterLiveForClass(c.id)}
+                          className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold text-white ${
+                            c.liveSessionActive ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'
+                          }`}
+                        >
+                          {c.liveSessionActive ? '🎥 Join Live' : '🎥 Start Live'}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                  {classItems.length === 0 && (
+                    <div className="sm:col-span-2 lg:col-span-3 p-8 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
+                      <p className="text-sm text-slate-500">No courses enrolled for {currentUser.email} yet.</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : activeClassroom ? (
               <div className="flex-1 flex flex-col max-w-6xl w-full mx-auto px-3 sm:px-6 py-4">
                 {/* 4 Workspace Tabs */}
                 <div className="grid grid-cols-4 gap-1.5 bg-slate-200/70 dark:bg-slate-800 p-1 rounded-2xl mb-4">
@@ -1397,11 +1773,11 @@
             )}
           </main>
 
-          {/* Create Class Modal (Admin / Teacher) */}
+          {/* Create Multiple Courses Modal (Admin / Teacher) */}
           {showCreateClassModal && (
-            <CreateClassModal
+            <CreateMultipleCoursesModal
               onClose={() => setShowCreateClassModal(false)}
-              onCreate={handleCreateClass}
+              onCreateCourses={handleCreateMultipleCourses}
             />
           )}
 
@@ -1433,7 +1809,7 @@
     // LANDING AUTH SCREEN
     // =========================================================================
     function LandingScreen({
-      darkMode, setDarkMode, onDemoLogin,
+      darkMode, setDarkMode, liteMode, setLiteMode, onDemoLogin,
       signupRole, setSignupRole,
       authName, setAuthName,
       authEmail, setAuthEmail,
@@ -1444,9 +1820,11 @@
       authClassCode, setAuthClassCode,
       onSubmitAuth,
       canvasJoinInput, setCanvasJoinInput,
-      onCanvasDemoJoin,
+      onCanvasEmailJoin,
       classrooms, toast,
     }) {
+      const [canvasName, setCanvasName] = useState('');
+      const [canvasEmail, setCanvasEmail] = useState('');
       return (
         <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 py-8 px-4">
           {toast && (
@@ -1463,28 +1841,37 @@
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-bold mb-3">
                     <span>🌿 Bayaan Academy</span>
                     <span>•</span>
-                    <span>Static Web Edition (Zero-Build)</span>
+                    <span>Chromebook & Web Ready</span>
                   </div>
                   <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight">Online School Classroom & Proctored Portal</h1>
                   <p className="mt-2 text-emerald-100 text-sm sm:text-base max-w-2xl">
-                    Live classrooms, instant student email sync, Daily Progress Sheets, Canvas Instructure join links, and real-time screen-share proctoring.
+                    Live classrooms with in-meeting chat, multi-course creation, instant student email sync, Resource Library, Canvas Instructure join links, and screen-share proctoring.
                   </p>
                 </div>
-                <button
-                  onClick={() => setDarkMode((d) => !d)}
-                  className="p-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-sm font-bold shrink-0"
-                  title="Toggle Dark Mode"
-                >
-                  {darkMode ? '☀️' : '🌙'}
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    onClick={() => setLiteMode((v) => !v)}
+                    className={`px-3 py-2 rounded-xl text-xs font-bold ${liteMode ? 'bg-emerald-300 text-emerald-950' : 'bg-white/15 hover:bg-white/25 text-white'}`}
+                    title="Toggle Chromebook Lite Mode"
+                  >
+                    {liteMode ? '⚡ Lite ON' : '✨ Lite Mode'}
+                  </button>
+                  <button
+                    onClick={() => setDarkMode((d) => !d)}
+                    className="p-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-sm font-bold shrink-0"
+                    title="Toggle Dark Mode"
+                  >
+                    {darkMode ? '☀️' : '🌙'}
+                  </button>
+                </div>
               </div>
             </div>
 
-            {/* 1-Click Demo Logins */}
+            {/* 1-Click Demo Logins (Sandbox Preview Only) */}
             <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
-              <h2 className="text-lg font-bold mb-1">1-Click Demo Login</h2>
+              <h2 className="text-lg font-bold mb-1">1-Click Demo Sandbox</h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-                Test every view immediately with pre-populated Quran & Tajweed, Islamic Studies, and Arabic Level 1 classrooms.
+                Optional preview sandbox. Signing in with your real email below keeps the workspace clean with zero demo switchers.
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {[
@@ -1509,9 +1896,9 @@
             <div className="grid md:grid-cols-2 gap-6">
               {/* Role Sign-Up / Email Auto-Sync Sign-In */}
               <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
-                <h2 className="text-lg font-bold mb-1">Sign Up or Student Email Sign-In</h2>
+                <h2 className="text-lg font-bold mb-1">Sign Up or School Email Sign-In</h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-                  Try signing in as pre-enrolled student <span className="mono font-semibold text-emerald-700 dark:text-emerald-400">bilal.new@bayaan.edu</span> or <span className="mono font-semibold text-emerald-700 dark:text-emerald-400">zayd@bayaan.edu</span> to test instant auto-class matching!
+                  Enter your name and school email to load your enrolled courses automatically or create an Admin, Teacher, or Parent account.
                 </p>
 
                 <div className="grid grid-cols-4 gap-1.5 mb-4">
@@ -1538,7 +1925,7 @@
                       type="text"
                       value={authName}
                       onChange={(e) => setAuthName(e.target.value)}
-                      placeholder="e.g., Bilal Ahmad"
+                      placeholder="Your full name"
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
                     />
                   </div>
@@ -1549,7 +1936,7 @@
                       required
                       value={authEmail}
                       onChange={(e) => setAuthEmail(e.target.value)}
-                      placeholder="bilal.new@bayaan.edu"
+                      placeholder="name@school.edu"
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
                     />
                   </div>
@@ -1628,24 +2015,44 @@
 
               {/* Join from Canvas Instructure Card */}
               <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm flex flex-col justify-between">
-                <div>
-                  <h2 className="text-lg font-bold mb-1">🔗 Join from Canvas Instructure</h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-                    Paste a Canvas Course URL (<span className="mono">https://school.instructure.com/courses/10425</span>), Course ID (<span className="mono">10425</span>), or Bayaan join link.
-                  </p>
-                  <label className="block text-xs font-semibold mb-1">Canvas URL / Course ID / Invite Link</label>
-                  <input
-                    type="text"
-                    value={canvasJoinInput}
-                    onChange={(e) => setCanvasJoinInput(e.target.value)}
-                    placeholder="10425 or https://bayaan.instructure.com/courses/10425"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm mb-3"
-                  />
+                <div className="space-y-3">
+                  <div>
+                    <h2 className="text-lg font-bold mb-1">🔗 Join from Canvas Instructure</h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Paste a Canvas Course URL (<span className="mono">school.instructure.com/courses/10425</span>), Course ID (<span className="mono">10425</span>), or Bayaan join link and enter your student email.
+                    </p>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Canvas URL / Course ID / Invite Link</label>
+                    <input
+                      type="text"
+                      value={canvasJoinInput}
+                      onChange={(e) => setCanvasJoinInput(e.target.value)}
+                      placeholder="10425 or https://school.instructure.com/courses/10425"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={canvasName}
+                      onChange={(e) => setCanvasName(e.target.value)}
+                      placeholder="Your Name"
+                      className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+                    />
+                    <input
+                      type="email"
+                      value={canvasEmail}
+                      onChange={(e) => setCanvasEmail(e.target.value)}
+                      placeholder="student@school.edu"
+                      className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+                    />
+                  </div>
                   <button
-                    onClick={onCanvasDemoJoin}
-                    className="w-full py-2.5 px-4 rounded-xl border-2 border-emerald-600 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-bold text-sm transition"
+                    onClick={() => onCanvasEmailJoin(canvasJoinInput, canvasName, canvasEmail)}
+                    className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition"
                   >
-                    Join Canvas Course (Demo Student)
+                    Sign In & Join Canvas Course
                   </button>
                 </div>
 
@@ -2018,23 +2425,57 @@
     }) {
       const isStaff = isStaffRole(user.role);
       const [typeFilter, setTypeFilter] = useState('ALL');
+      const [resourceCategory, setResourceCategory] = useState('ALL');
+      const [resourceSearch, setResourceSearch] = useState('');
+      const [bookmarks, setBookmarks] = useState(() => {
+        try { return JSON.parse(localStorage.getItem(`bayaan_bookmarks_${user.uid}`) || '[]'); } catch { return []; }
+      });
       const [showAddModal, setShowAddModal] = useState(false);
+      const [addDefaultType, setAddDefaultType] = useState('ASSIGNMENT');
       const [showCanvasModal, setShowCanvasModal] = useState(false);
       const [readingItem, setReadingItem] = useState(null);
       const [submittingItem, setSubmittingItem] = useState(null);
       const [gradingItem, setGradingItem] = useState(null);
       const [editingProgress, setEditingProgress] = useState(null);
 
-      const myDoneIds = new Set(submissions.filter((s) => s.studentUid === user.uid).map((s) => s.classworkId));
-      const completedCount = items.filter((i) => myDoneIds.has(i.id)).length;
+      const toggleBookmark = (id) => {
+        setBookmarks((prev) => {
+          const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+          try { localStorage.setItem(`bayaan_bookmarks_${user.uid}`, JSON.stringify(next)); } catch {}
+          return next;
+        });
+      };
+
+      const learningItems = items.filter((i) => i.itemType !== 'RESOURCE');
+      const resourceItems = items.filter((i) => i.itemType === 'RESOURCE');
+
+      const mySubs = submissions.filter((s) => s.studentUid === user.uid);
+      const myDoneIds = new Set(mySubs.map((s) => s.classworkId));
+      const completedCount = learningItems.filter((i) => myDoneIds.has(i.id)).length;
       const pendingGradeCount = submissions.filter((s) => s.status === 'SUBMITTED').length;
 
-      const filteredItems = typeFilter === 'ALL' ? items : items.filter((i) => i.itemType === typeFilter);
+      const gradedSubs = mySubs.filter((s) => s.status === 'GRADED' && s.gradeScore != null);
+      const totalEarned = gradedSubs.reduce((acc, s) => acc + Number(s.gradeScore || 0), 0);
+      const totalPossible = gradedSubs.reduce((acc, s) => {
+        const cw = learningItems.find((i) => i.id === s.classworkId);
+        return acc + Number(cw?.maxPoints || 100);
+      }, 0);
+      const gradePct = totalPossible > 0 ? Math.round((totalEarned / totalPossible) * 100) : null;
+
+      const filteredLearning = typeFilter === 'ALL' ? learningItems : learningItems.filter((i) => i.itemType === typeFilter);
+      const filteredResources = resourceItems.filter((r) => {
+        const cat = r.resourceCategory || 'PDF Guide';
+        if (resourceCategory === 'BOOKMARKED' && !bookmarks.includes(r.id)) return false;
+        if (resourceCategory !== 'ALL' && resourceCategory !== 'BOOKMARKED' && cat !== resourceCategory) return false;
+        const q = resourceSearch.trim().toLowerCase();
+        if (q && !r.title.toLowerCase().includes(q) && !(r.description || '').toLowerCase().includes(q)) return false;
+        return true;
+      });
 
       return (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 onClick={() => setSubTab(0)}
                 className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition ${
@@ -2043,12 +2484,22 @@
                     : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
                 }`}
               >
-                📖 Learning & Assignments
+                📖 Learning & Grades
               </button>
               <button
                 onClick={() => setSubTab(1)}
                 className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition ${
                   subTab === 1
+                    ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                }`}
+              >
+                🗂️ Resource Library ({resourceItems.length})
+              </button>
+              <button
+                onClick={() => setSubTab(2)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition ${
+                  subTab === 2
                     ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
                     : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
                 }`}
@@ -2066,41 +2517,57 @@
                   🔄 Canvas LMS
                 </button>
                 <button
-                  onClick={() => setShowAddModal(true)}
+                  onClick={() => { setAddDefaultType('ASSIGNMENT'); setShowAddModal(true); }}
                   className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm"
                 >
                   + Post Work
                 </button>
               </div>
             )}
+
+            {subTab === 1 && isStaff && (
+              <button
+                onClick={() => { setAddDefaultType('RESOURCE'); setShowAddModal(true); }}
+                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm"
+              >
+                + Add Resource
+              </button>
+            )}
           </div>
 
           {subTab === 0 ? (
             <div className="space-y-4">
-              {/* Overview Progress Banner */}
+              {/* Overview Progress & Grades Banner */}
               <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-50 to-sky-50 dark:from-emerald-950/40 dark:to-sky-950/30 border border-emerald-200 dark:border-emerald-900">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                   <div>
                     <h3 className="text-sm font-bold text-emerald-950 dark:text-emerald-200">
-                      {isStaff ? 'Classwork & Grading Overview' : 'Your Learning Progress'}
+                      {isStaff ? 'Classwork & Grading Overview' : 'Your Learning Progress & Grades'}
                     </h3>
                     <p className="text-xs text-slate-600 dark:text-slate-400">
                       {isStaff
-                        ? `${items.length} posted • ${pendingGradeCount} submissions awaiting grade`
-                        : `${completedCount} of ${items.length} lessons & assignments completed`}
+                        ? `${learningItems.length} posted • ${pendingGradeCount} submissions awaiting grade`
+                        : `${completedCount} of ${learningItems.length} lessons & assignments completed${gradePct !== null ? ` • Grade Avg: ${gradePct}% (${gradedSubs.length} graded)` : ''}`}
                     </p>
                   </div>
-                  {classroom.canvasCourseId && (
-                    <span className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-900 border border-sky-200 text-sky-800 dark:text-sky-300 text-[11px] font-bold">
-                      Canvas Course #{classroom.canvasCourseId}
-                    </span>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {!isStaff && gradePct !== null && (
+                      <span className="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-bold">
+                        Grade: {gradePct}%
+                      </span>
+                    )}
+                    {classroom.canvasCourseId && (
+                      <span className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-900 border border-sky-200 text-sky-800 dark:text-sky-300 text-[11px] font-bold">
+                        Canvas Course #{classroom.canvasCourseId}
+                      </span>
+                    )}
+                  </div>
                 </div>
-                {!isStaff && items.length > 0 && (
+                {!isStaff && learningItems.length > 0 && (
                   <div className="h-2 bg-white/80 dark:bg-slate-800 rounded-full overflow-hidden">
                     <div
                       className="h-full bg-emerald-600 transition-all"
-                      style={{ width: `${Math.round((completedCount / items.length) * 100)}%` }}
+                      style={{ width: `${Math.round((completedCount / learningItems.length) * 100)}%` }}
                     />
                   </div>
                 )}
@@ -2109,10 +2576,10 @@
               {/* Filter Chips */}
               <div className="flex flex-wrap gap-2">
                 {[
-                  { id: 'ALL', label: `All (${items.length})` },
-                  { id: 'LESSON', label: `Lessons (${items.filter((i) => i.itemType === 'LESSON').length})` },
-                  { id: 'ASSIGNMENT', label: `Assignments (${items.filter((i) => i.itemType === 'ASSIGNMENT').length})` },
-                  { id: 'STUDY_MATERIAL', label: `Materials (${items.filter((i) => i.itemType === 'STUDY_MATERIAL').length})` },
+                  { id: 'ALL', label: `All (${learningItems.length})` },
+                  { id: 'LESSON', label: `Lessons (${learningItems.filter((i) => i.itemType === 'LESSON').length})` },
+                  { id: 'ASSIGNMENT', label: `Assignments (${learningItems.filter((i) => i.itemType === 'ASSIGNMENT').length})` },
+                  { id: 'STUDY_MATERIAL', label: `Materials (${learningItems.filter((i) => i.itemType === 'STUDY_MATERIAL').length})` },
                 ].map((f) => (
                   <button
                     key={f.id}
@@ -2130,10 +2597,11 @@
 
               {/* Classwork Cards */}
               <div className="space-y-3">
-                {filteredItems.map((item) => {
+                {filteredLearning.map((item) => {
                   const itemSubs = submissions.filter((s) => s.classworkId === item.id);
                   const mySub = itemSubs.find((s) => s.studentUid === user.uid);
                   const gradedCount = itemSubs.filter((s) => s.status === 'GRADED').length;
+                  const showMissing = user.role === 'STUDENT' && item.itemType === 'ASSIGNMENT' && !mySub;
 
                   return (
                     <div key={item.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm">
@@ -2155,7 +2623,7 @@
                           </div>
                           <h4 className="font-bold text-base mt-1">{item.title}</h4>
                         </div>
-                        {mySub && (
+                        {mySub ? (
                           <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
                             mySub.status === 'GRADED'
                               ? 'bg-emerald-100 text-emerald-800'
@@ -2165,7 +2633,11 @@
                           }`}>
                             {mySub.status === 'GRADED' ? `Graded: ${mySub.gradeScore}/${item.maxPoints || 100}` : mySub.status}
                           </span>
-                        )}
+                        ) : showMissing ? (
+                          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
+                            Missing
+                          </span>
+                        ) : null}
                       </div>
 
                       {item.description && (
@@ -2217,9 +2689,92 @@
                     </div>
                   );
                 })}
-                {filteredItems.length === 0 && (
+                {filteredLearning.length === 0 && (
                   <p className="text-sm text-slate-500 text-center py-8 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
                     No items in this category yet.
+                  </p>
+                )}
+              </div>
+            </div>
+          ) : subTab === 1 ? (
+            /* Resource Library Sub-tab */
+            <div className="space-y-4">
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+                <input
+                  type="search"
+                  value={resourceSearch}
+                  onChange={(e) => setResourceSearch(e.target.value)}
+                  placeholder="Search PDFs, audio recitations, worksheets, slides..."
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
+                />
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { id: 'ALL', label: `All (${resourceItems.length})` },
+                    { id: 'BOOKMARKED', label: `★ Bookmarked (${bookmarks.length})` },
+                    ...['PDF Guide', 'Audio', 'Worksheet', 'Slides', 'Video'].map((c) => ({ id: c, label: c })),
+                  ].map((cat) => (
+                    <button
+                      key={cat.id}
+                      onClick={() => setResourceCategory(cat.id)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-semibold border ${
+                        resourceCategory === cat.id
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-3">
+                {filteredResources.map((res) => {
+                  const isSaved = bookmarks.includes(res.id);
+                  return (
+                    <div key={res.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex flex-col justify-between gap-3">
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                            {res.resourceCategory || 'Study Resource'}
+                          </span>
+                          <button
+                            onClick={() => toggleBookmark(res.id)}
+                            className={`text-sm font-bold ${isSaved ? 'text-amber-500' : 'text-slate-400 hover:text-amber-500'}`}
+                            title="Bookmark resource"
+                          >
+                            {isSaved ? '★' : '☆'}
+                          </button>
+                        </div>
+                        <h4 className="font-bold text-sm mt-2">{res.title}</h4>
+                        {res.description && <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">{res.description}</p>}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {res.lessonContent && (
+                          <button
+                            onClick={() => setReadingItem(res)}
+                            className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800"
+                          >
+                            📖 View Guide
+                          </button>
+                        )}
+                        {res.resourceUrl && (
+                          <a
+                            href={res.resourceUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                          >
+                            ↗ Open Resource
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+                {filteredResources.length === 0 && (
+                  <p className="sm:col-span-2 text-sm text-slate-500 text-center py-8 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
+                    No resources match this filter yet.
                   </p>
                 )}
               </div>
@@ -2405,9 +2960,10 @@
             />
           )}
 
-          {/* Post Classwork Modal */}
+          {/* Post Classwork / Resource Modal */}
           {showAddModal && (
             <AddClassworkModal
+              defaultType={addDefaultType}
               onClose={() => setShowAddModal(false)}
               onAdd={(newItem) => {
                 onUpdateItems([newItem, ...items]);
@@ -3045,7 +3601,7 @@
             </div>
             <button
               onClick={() => {
-                const url = `${window.location.origin}${window.location.pathname}?join=${encodeURIComponent(classroom.id)}`;
+                const url = `${getBaseWebUrl()}?join=${encodeURIComponent(classroom.id)}`;
                 navigator.clipboard?.writeText(url);
                 notify('Copied shareable class join URL!');
               }}
@@ -3141,36 +3697,39 @@
             )}
           </div>
 
-          {/* Enroll Student by Email (Staff) */}
+          {/* Enroll Student(s) by Email (Staff) */}
           {isStaff && (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                const clean = emailInput.trim().toLowerCase();
-                if (!clean.includes('@')) return;
-                if (!classroom.enrolledEmails.includes(clean)) {
-                  onUpdateClassroom((c) => ({ ...c, enrolledEmails: [...c.enrolledEmails, clean] }));
+                const parsed = parseEmailList(emailInput);
+                if (parsed.length === 0) {
+                  notify('Enter one or more valid email addresses.');
+                  return;
                 }
+                onUpdateClassroom((c) => ({
+                  ...c,
+                  enrolledEmails: Array.from(new Set([...(c.enrolledEmails || []), ...parsed])),
+                }));
                 setEmailInput('');
-                notify(`Enrolled ${clean}. Class syncs automatically when they sign in!`);
+                notify(`Invited ${parsed.length} student(s). Course unlocks automatically when they sign in!`);
               }}
               className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3"
             >
-              <h3 className="font-bold text-base">➕ Enroll Student by Email</h3>
+              <h3 className="font-bold text-base">➕ Invite Student Emails</h3>
               <p className="text-xs text-slate-500">
-                Add student emails even before they create an account. When they sign in with that email, this class appears automatically.
+                Paste one or more student emails (separated by commas, spaces, or new lines). When they sign in with that email, this course loads automatically.
               </p>
-              <div className="flex gap-2">
-                <input
-                  type="email"
-                  required
-                  value={emailInput}
-                  onChange={(e) => setEmailInput(e.target.value)}
-                  placeholder="newstudent@gmail.com"
-                  className="flex-1 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
-                />
-                <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">
-                  Enroll
+              <textarea
+                rows={2}
+                value={emailInput}
+                onChange={(e) => setEmailInput(e.target.value)}
+                placeholder="student1@school.edu, student2@school.edu"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+              />
+              <div className="flex justify-end">
+                <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+                  Invite Student(s)
                 </button>
               </div>
             </form>
@@ -3282,13 +3841,21 @@
     // =========================================================================
     // LIVE VIDEO, VOICE, SCREEN SHARE, WHITEBOARD & POLLS ROOM
     // =========================================================================
-    function LiveClassroomRoom({ classroom, user, polls, onUpdateClassroom, onUpdatePolls, onLeave, onEndForAll, notify }) {
+    function LiveClassroomRoom({
+      classroom, user, messages, polls, liteMode,
+      onUpdateClassroom, onUpdateMessages, onUpdatePolls,
+      onMinimize, onLeave, onEndForAll, notify,
+    }) {
       const isStaff = isStaffRole(user.role);
+      const isStudentMuted = classroom.muteStudentChat && user.role === 'STUDENT';
       const [cameraOn, setCameraOn] = useState(false);
       const [micOn, setMicOn] = useState(false);
       const [micLevel, setMicLevel] = useState(0);
       const [handRaised, setHandRaised] = useState(false);
       const [showWhiteboard, setShowWhiteboard] = useState(false);
+      const [showChat, setShowChat] = useState(false);
+      const [chatDraft, setChatDraft] = useState('');
+      const [seenMsgCount, setSeenMsgCount] = useState(messages.length);
       const [showControls, setShowControls] = useState(false);
       const [showShareDialog, setShowShareDialog] = useState(false);
       const [screenCapturing, setScreenCapturing] = useState(false);
@@ -3302,6 +3869,41 @@
       const canvasRef = useRef(null);
       const drawingRef = useRef(false);
       const [brushColor, setBrushColor] = useState('#34d399');
+
+      useEffect(() => {
+        if (showChat) setSeenMsgCount(messages.length);
+      }, [showChat, messages.length]);
+
+      const unreadChatCount = showChat ? 0 : Math.max(0, messages.length - seenMsgCount);
+
+      const sendLiveChat = (e) => {
+        e.preventDefault();
+        if (!chatDraft.trim() || isStudentMuted) return;
+        onUpdateMessages([
+          ...messages,
+          {
+            id: uidGen('msg'),
+            senderId: user.uid,
+            senderName: user.name,
+            senderRole: user.role,
+            text: chatDraft.trim(),
+            pinned: false,
+            createdAt: Date.now(),
+          },
+        ]);
+        setChatDraft('');
+      };
+
+      const togglePinLiveMsg = (msg) => {
+        if (!isStaff) return;
+        const nextPinned = !msg.pinned;
+        onUpdateMessages(messages.map((m) => (m.id === msg.id ? { ...m, pinned: nextPinned } : m)));
+        onUpdateClassroom((c) => ({
+          ...c,
+          pinnedAnnouncementId: nextPinned ? msg.id : (c.pinnedAnnouncementId === msg.id ? '' : c.pinnedAnnouncementId),
+          pinnedAnnouncementText: nextPinned ? msg.text : (c.pinnedAnnouncementId === msg.id ? '' : c.pinnedAnnouncementText),
+        }));
+      };
 
       // Real Camera Feed
       const toggleCamera = async () => {
@@ -3321,10 +3923,10 @@
         }
       };
 
-      // Real Mic + Live Audio Level Meter
+      // Real Mic + Live Audio Level Meter (throttled in Chromebook Lite Mode)
       useEffect(() => {
         if (!micOn) { setMicLevel(0); return; }
-        let stream, ctx, raf;
+        let stream, ctx, raf, intervalId;
         (async () => {
           try {
             stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -3334,13 +3936,20 @@
             analyser.fftSize = 256;
             src.connect(analyser);
             const buf = new Uint8Array(analyser.frequencyBinCount);
-            const tick = () => {
+            const sample = () => {
               analyser.getByteFrequencyData(buf);
               const avg = buf.reduce((a, b) => a + b, 0) / buf.length;
               setMicLevel(Math.min(1, avg / 70));
-              raf = requestAnimationFrame(tick);
             };
-            tick();
+            if (liteMode) {
+              intervalId = setInterval(sample, 120);
+            } else {
+              const tick = () => {
+                sample();
+                raf = requestAnimationFrame(tick);
+              };
+              tick();
+            }
           } catch {
             notify('Microphone permission denied or unavailable.');
             setMicOn(false);
@@ -3348,10 +3957,11 @@
         })();
         return () => {
           if (raf) cancelAnimationFrame(raf);
+          if (intervalId) clearInterval(intervalId);
           stream?.getTracks().forEach((t) => t.stop());
           ctx?.close().catch(() => {});
         };
-      }, [micOn, notify]);
+      }, [micOn, liteMode, notify]);
 
       useEffect(() => () => {
         camStreamRef.current?.getTracks().forEach((t) => t.stop());
@@ -3439,12 +4049,13 @@
                   ⚙️ Controls
                 </button>
               )}
-              <button onClick={onLeave} className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold">
+              <button onClick={onMinimize} className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold">
                 Minimize
               </button>
             </div>
           </div>
 
+          <div className="flex-1 flex min-h-0 overflow-hidden">
           <div className="flex-1 max-w-5xl w-full mx-auto p-4 space-y-4 overflow-y-auto">
             {/* Screen-Share Proctor Banner */}
             {classroom.screenShareProctorRequired && (
@@ -3587,6 +4198,122 @@
             )}
           </div>
 
+          {/* During-Live-Session Chat Side Panel (Desktop) / Overlay Drawer (Mobile) */}
+          {showChat && (
+            <aside className="fixed lg:static inset-y-0 right-0 z-40 w-full max-w-sm bg-slate-900 border-l border-slate-800 flex flex-col">
+              <div className="p-3.5 border-b border-slate-800 flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-bold text-sm text-white">💬 Live Session Chat</h3>
+                  <p className="text-[11px] text-slate-400">Chat without leaving the meeting</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {isStaff && (
+                    <label className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={classroom.muteStudentChat}
+                        onChange={(e) => onUpdateClassroom((c) => ({ ...c, muteStudentChat: e.target.checked }))}
+                        className="accent-emerald-500"
+                      />
+                      <span>Mute Students</span>
+                    </label>
+                  )}
+                  <button
+                    onClick={() => setShowChat(false)}
+                    className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              {classroom.pinnedAnnouncementText && (
+                <div className="m-3 mb-0 p-2.5 rounded-xl bg-emerald-950/70 border border-emerald-700 text-xs text-emerald-100">
+                  <span className="font-bold text-emerald-300">📌 Pinned: </span>
+                  <span>{classroom.pinnedAnnouncementText}</span>
+                </div>
+              )}
+
+              <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
+                {messages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={`p-2.5 rounded-xl border text-xs ${
+                      msg.pinned
+                        ? 'bg-emerald-950/50 border-emerald-700'
+                        : 'bg-slate-800/70 border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="font-bold text-white truncate">{msg.senderName}</span>
+                        <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold border ${roleBadgeClasses(msg.senderRole)}`}>
+                          {msg.senderRole}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-[10px] text-slate-400">{fmtTime(msg.createdAt)}</span>
+                        {isStaff && (
+                          <button
+                            onClick={() => togglePinLiveMsg(msg)}
+                            className={`text-xs ${msg.pinned ? 'text-emerald-300' : 'text-slate-400 hover:text-emerald-300'}`}
+                            title={msg.pinned ? 'Unpin' : 'Pin'}
+                          >
+                            📌
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <p className="text-slate-200 whitespace-pre-wrap">{msg.text}</p>
+                  </div>
+                ))}
+                {messages.length === 0 && (
+                  <p className="text-xs text-slate-400 text-center py-8">No messages in this live session yet.</p>
+                )}
+              </div>
+
+              <div className="p-3 border-t border-slate-800 bg-slate-950/50">
+                {isStudentMuted ? (
+                  <p className="text-center text-xs font-semibold text-rose-400 py-1.5">
+                    🔇 Student chat is muted by the teacher.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex gap-1.5 overflow-x-auto">
+                      {['Assalamu alaikum!', 'Question', 'Ready to recite', 'JazakAllahu khayran'].map((chip) => (
+                        <button
+                          key={chip}
+                          type="button"
+                          onClick={() => setChatDraft((d) => (d ? `${d} ${chip}` : chip))}
+                          className="px-2 py-1 rounded-full bg-slate-800 border border-slate-700 text-[10px] text-slate-300 hover:border-emerald-500 shrink-0"
+                        >
+                          {chip}
+                        </button>
+                      ))}
+                    </div>
+                    <form onSubmit={sendLiveChat} className="flex gap-2">
+                      <input
+                        type="text"
+                        value={chatDraft}
+                        onChange={(e) => setChatDraft(e.target.value)}
+                        placeholder="Message live room..."
+                        className="flex-1 px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!chatDraft.trim()}
+                        className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-xs font-bold text-white"
+                      >
+                        Send
+                      </button>
+                    </form>
+                  </div>
+                )}
+              </div>
+            </aside>
+          )}
+          </div>
+
           {/* Bottom Dock */}
           <div className="bg-slate-900 border-t border-slate-800 p-3 flex flex-wrap items-center justify-center gap-2.5">
             <button onClick={() => setMicOn((v) => !v)} className={`px-4 py-2.5 rounded-xl text-xs font-bold ${micOn ? 'bg-emerald-600' : 'bg-rose-900/60'}`}>
@@ -3610,6 +4337,14 @@
             </button>
             <button onClick={() => setShowWhiteboard((v) => !v)} className={`px-4 py-2.5 rounded-xl text-xs font-bold ${showWhiteboard ? 'bg-emerald-600' : 'bg-slate-800'}`}>
               ✏️ Whiteboard
+            </button>
+            <button onClick={() => setShowChat((v) => !v)} className={`px-4 py-2.5 rounded-xl text-xs font-bold relative ${showChat ? 'bg-emerald-600' : 'bg-slate-800 hover:bg-slate-700'}`}>
+              💬 Live Chat
+              {unreadChatCount > 0 && (
+                <span className="ml-1.5 px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px]">
+                  {unreadChatCount}
+                </span>
+              )}
             </button>
             <button
               onClick={() => (isStaff ? onEndForAll() : onLeave())}
@@ -3679,23 +4414,103 @@
       );
     }
 
-    function CreateClassModal({ onClose, onCreate }) {
-      const [title, setTitle] = useState('');
-      const [desc, setDesc] = useState('');
-      const [type, setType] = useState('CLASS');
+    function CreateMultipleCoursesModal({ onClose, onCreateCourses }) {
+      const [courses, setCourses] = useState([
+        { title: '', description: '', channelType: 'CLASS', canvasCourseId: '' },
+      ]);
+      const [emailsText, setEmailsText] = useState('');
+      const [dailyProgress, setDailyProgress] = useState(true);
+
+      const updateRow = (idx, patch) => {
+        setCourses((prev) => prev.map((c, i) => (i === idx ? { ...c, ...patch } : c)));
+      };
+
+      const validCount = courses.filter((c) => c.title.trim()).length;
+
       return (
-        <ModalShell title="Create Class or Channel" onClose={onClose}>
+        <ModalShell title="Create Courses & Invite Students" onClose={onClose}>
           <div className="space-y-3">
-            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Class Title (e.g., Hifz Circle)" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
-            <input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Description" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
-            <select value={type} onChange={(e) => setType(e.target.value)} className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700">
-              <option value="CLASS">Standard Classroom</option>
-              <option value="ANNOUNCEMENTS">Announcements Channel</option>
-              <option value="GENERAL_CHAT">General Chat</option>
-            </select>
+            <div className="space-y-2.5">
+              {courses.map((row, idx) => (
+                <div key={idx} className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2 bg-slate-50/70 dark:bg-slate-800/40">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase text-emerald-700 dark:text-emerald-400">Course #{idx + 1}</span>
+                    {courses.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setCourses((prev) => prev.filter((_, i) => i !== idx))}
+                        className="text-[11px] font-bold text-rose-600 hover:underline"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    value={row.title}
+                    onChange={(e) => updateRow(idx, { title: e.target.value })}
+                    placeholder="Course Title (e.g., Hifz Circle)"
+                    className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700"
+                  />
+                  <input
+                    value={row.description}
+                    onChange={(e) => updateRow(idx, { description: e.target.value })}
+                    placeholder="Short Description"
+                    className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={row.channelType}
+                      onChange={(e) => updateRow(idx, { channelType: e.target.value })}
+                      className="px-3 py-2 rounded-xl border text-xs dark:bg-slate-800 dark:border-slate-700"
+                    >
+                      <option value="CLASS">Standard Classroom</option>
+                      <option value="ANNOUNCEMENTS">Announcements Channel</option>
+                      <option value="GENERAL_CHAT">General Chat</option>
+                    </select>
+                    <input
+                      value={row.canvasCourseId}
+                      onChange={(e) => updateRow(idx, { canvasCourseId: e.target.value })}
+                      placeholder="Optional Canvas ID"
+                      className="px-3 py-2 rounded-xl border text-xs dark:bg-slate-800 dark:border-slate-700"
+                    />
+                  </div>
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={() => setCourses((prev) => [...prev, { title: '', description: '', channelType: 'CLASS', canvasCourseId: '' }])}
+                className="w-full py-2 rounded-xl border border-dashed border-emerald-400 text-emerald-700 dark:text-emerald-300 text-xs font-bold hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+              >
+                + Add Another Course
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1">Invite Student Emails (Optional)</label>
+              <textarea
+                rows={2}
+                value={emailsText}
+                onChange={(e) => setEmailsText(e.target.value)}
+                placeholder="student1@school.edu, student2@school.edu"
+                className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700"
+              />
+              <p className="text-[11px] text-slate-500 mt-0.5">Courses unlock automatically when these students sign in.</p>
+            </div>
+
+            <label className="flex items-center justify-between text-xs font-bold">
+              <span>Enable Daily Progress Sheet</span>
+              <input type="checkbox" checked={dailyProgress} onChange={(e) => setDailyProgress(e.target.checked)} className="w-4 h-4 accent-emerald-600" />
+            </label>
+
             <div className="flex justify-end gap-2 pt-2">
               <button onClick={onClose} className="px-4 py-2 rounded-xl border text-xs font-semibold">Cancel</button>
-              <button disabled={!title.trim()} onClick={() => onCreate(title, desc, type)} className="px-4 py-2 rounded-xl bg-emerald-600 disabled:opacity-40 text-white text-xs font-bold">Create</button>
+              <button
+                disabled={validCount === 0}
+                onClick={() => onCreateCourses(courses, emailsText, dailyProgress)}
+                className="px-4 py-2 rounded-xl bg-emerald-600 disabled:opacity-40 text-white text-xs font-bold"
+              >
+                Create {validCount || ''} Course{validCount === 1 ? '' : 's'}
+              </button>
             </div>
           </div>
         </ModalShell>
@@ -3811,27 +4626,36 @@
       );
     }
 
-    function AddClassworkModal({ onClose, onAdd, authorName }) {
+    function AddClassworkModal({ defaultType = 'ASSIGNMENT', onClose, onAdd, authorName }) {
       const [title, setTitle] = useState('');
       const [desc, setDesc] = useState('');
-      const [itemType, setItemType] = useState('ASSIGNMENT');
-      const [due, setDue] = useState('Due Friday');
+      const [itemType, setItemType] = useState(defaultType);
+      const [resCat, setResCat] = useState('PDF Guide');
+      const [due, setDue] = useState(defaultType === 'RESOURCE' ? 'Reference' : 'Due Friday');
       const [lessonContent, setLessonContent] = useState('');
-      const [maxPoints, setMaxPoints] = useState('100');
+      const [maxPoints, setMaxPoints] = useState(defaultType === 'RESOURCE' ? '0' : '100');
       const [url, setUrl] = useState('');
       return (
-        <ModalShell title="Post Lesson or Assignment" onClose={onClose}>
+        <ModalShell title={itemType === 'RESOURCE' ? 'Add to Resource Library' : 'Post Lesson or Assignment'} onClose={onClose}>
           <div className="space-y-3">
             <select value={itemType} onChange={(e) => setItemType(e.target.value)} className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700">
               <option value="ASSIGNMENT">Assignment</option>
               <option value="LESSON">Interactive Lesson</option>
               <option value="STUDY_MATERIAL">Study Material</option>
+              <option value="RESOURCE">Resource Library Item</option>
             </select>
+            {itemType === 'RESOURCE' && (
+              <select value={resCat} onChange={(e) => setResCat(e.target.value)} className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700">
+                {['PDF Guide', 'Audio', 'Worksheet', 'Slides', 'Video'].map((cat) => (
+                  <option key={cat} value={cat}>{cat}</option>
+                ))}
+              </select>
+            )}
             <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
             <input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Short Description" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
-            <textarea rows={3} value={lessonContent} onChange={(e) => setLessonContent(e.target.value)} placeholder="Full lesson notes or instructions" className="w-full p-3 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            <textarea rows={3} value={lessonContent} onChange={(e) => setLessonContent(e.target.value)} placeholder="Full notes, instructions, or study guide" className="w-full p-3 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
             <div className="grid grid-cols-2 gap-2">
-              <input value={due} onChange={(e) => setDue(e.target.value)} placeholder="Due Date" className="px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+              <input value={due} onChange={(e) => setDue(e.target.value)} placeholder="Due Date / Label" className="px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
               <input value={maxPoints} onChange={(e) => setMaxPoints(e.target.value)} placeholder="Points" className="px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
             </div>
             <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Optional Resource URL" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
@@ -3845,10 +4669,11 @@
                     title: title.trim(),
                     description: desc.trim(),
                     itemType,
+                    resourceCategory: itemType === 'RESOURCE' ? resCat : '',
                     resourceUrl: url.trim(),
                     dueDateLabel: due.trim(),
                     lessonContent: lessonContent.trim(),
-                    maxPoints: Number(maxPoints) || 100,
+                    maxPoints: Number(maxPoints) || 0,
                     externalSource: '',
                     authorName,
                   })
@@ -3867,7 +4692,7 @@
       const [instanceUrl, setInstanceUrl] = useState(classroom.canvasInstanceUrl || 'https://bayaan.instructure.com');
       const [courseId, setCourseId] = useState(classroom.canvasCourseId || '10425');
       const [token, setToken] = useState('');
-      const shareWebLink = `${window.location.origin}${window.location.pathname}?classId=${encodeURIComponent(classroom.id)}&courseId=${encodeURIComponent(courseId.trim())}`;
+      const shareWebLink = `${getBaseWebUrl()}?classId=${encodeURIComponent(classroom.id)}&courseId=${encodeURIComponent(courseId.trim())}`;
       return (
         <ModalShell title="Canvas Instructure LMS Sync" onClose={onClose}>
           <div className="space-y-3">

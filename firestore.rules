@@ -192,7 +192,8 @@ service cloud.firestore {
     function isValidClasswork(data) {
       return isStringBounded(data.title, 1, 120) &&
              isStringBounded(data.description, 0, 1000) &&
-             data.itemType in ['LESSON_LINK', 'ASSIGNMENT', 'STUDY_MATERIAL'] &&
+             data.itemType in ['LESSON_LINK', 'ASSIGNMENT', 'STUDY_MATERIAL', 'RESOURCE'] &&
+             (!('resourceCategory' in data) || isStringBounded(data.resourceCategory, 0, 40)) &&
              (!('resourceUrl' in data) || isStringBounded(data.resourceUrl, 0, 500)) &&
              (!('dueDateLabel' in data) || isStringBounded(data.dueDateLabel, 0, 60)) &&
              (!('lessonContent' in data) || isStringBounded(data.lessonContent, 0, 3000)) &&
@@ -397,8 +398,10 @@ service cloud.firestore {
 
       // --- 2a. LIVE MESSAGES ---
       match /messages/{messageId} {
-        allow get: if isSignedIn() && isValidId(classId) && isValidId(messageId) && isDenormalizedSubdocMember(existing());
-        allow list: if isSignedIn() && isDenormalizedSubdocMember(existing());
+        allow get: if isSignedIn() && isValidId(classId) && isValidId(messageId) &&
+                      (isDenormalizedSubdocMember(existing()) || (parentClassExists(classId) && isClassMember(parentClassData(classId))));
+        allow list: if isSignedIn() &&
+                       (isDenormalizedSubdocMember(existing()) || (parentClassExists(classId) && isClassMember(parentClassData(classId))));
 
         allow create: if isSignedIn() &&
                          isValidId(classId) &&
@@ -444,8 +447,10 @@ service cloud.firestore {
 
       // --- 2b. CLASSWORK & ASSIGNMENTS ---
       match /classwork/{itemId} {
-        allow get: if isSignedIn() && isValidId(classId) && isValidId(itemId) && isDenormalizedSubdocMember(existing());
-        allow list: if isSignedIn() && isDenormalizedSubdocMember(existing());
+        allow get: if isSignedIn() && isValidId(classId) && isValidId(itemId) &&
+                      (isDenormalizedSubdocMember(existing()) || (parentClassExists(classId) && isClassMember(parentClassData(classId))));
+        allow list: if isSignedIn() &&
+                       (isDenormalizedSubdocMember(existing()) || (parentClassExists(classId) && isClassMember(parentClassData(classId))));
 
         allow create: if isSignedIn() &&
                          isValidId(classId) &&
@@ -456,7 +461,7 @@ service cloud.firestore {
                            'classOwnerId', 'memberUids', 'enrolledEmails', 'createdAt', 'updatedAt'
                          ]) &&
                          incoming().keys().hasOnly([
-                           'title', 'description', 'itemType', 'resourceUrl', 'dueDateLabel',
+                           'title', 'description', 'itemType', 'resourceCategory', 'resourceUrl', 'dueDateLabel',
                            'lessonContent', 'maxPoints', 'externalSource',
                            'authorId', 'authorName', 'classOwnerId', 'memberUids', 'enrolledEmails',
                            'createdAt', 'updatedAt'
@@ -475,7 +480,7 @@ service cloud.firestore {
                          parentClassExists(classId) &&
                          isClassStaff(parentClassData(classId)) &&
                          incoming().diff(existing()).affectedKeys().hasOnly([
-                           'title', 'description', 'itemType', 'resourceUrl', 'dueDateLabel',
+                           'title', 'description', 'itemType', 'resourceCategory', 'resourceUrl', 'dueDateLabel',
                            'lessonContent', 'maxPoints', 'externalSource',
                            'memberUids', 'enrolledEmails', 'updatedAt'
                          ]);
@@ -552,8 +557,10 @@ service cloud.firestore {
 
       // --- 2c. DAILY PROGRESS SHEET ---
       match /progress/{progressId} {
-        allow get: if isSignedIn() && isValidId(classId) && isValidId(progressId) && isDenormalizedSubdocMember(existing());
-        allow list: if isSignedIn() && isDenormalizedSubdocMember(existing());
+        allow get: if isSignedIn() && isValidId(classId) && isValidId(progressId) &&
+                      (isDenormalizedSubdocMember(existing()) || (parentClassExists(classId) && isClassMember(parentClassData(classId))));
+        allow list: if isSignedIn() &&
+                       (isDenormalizedSubdocMember(existing()) || (parentClassExists(classId) && isClassMember(parentClassData(classId))));
 
         allow create: if isSignedIn() &&
                          isValidId(classId) &&
@@ -598,8 +605,10 @@ service cloud.firestore {
 
       // --- 2d. ASSESSMENTS & QUIZZES ---
       match /assessments/{assessmentId} {
-        allow get: if isSignedIn() && isValidId(classId) && isValidId(assessmentId) && isDenormalizedSubdocMember(existing());
-        allow list: if isSignedIn() && isDenormalizedSubdocMember(existing());
+        allow get: if isSignedIn() && isValidId(classId) && isValidId(assessmentId) &&
+                      (isDenormalizedSubdocMember(existing()) || (parentClassExists(classId) && isClassMember(parentClassData(classId))));
+        allow list: if isSignedIn() &&
+                       (isDenormalizedSubdocMember(existing()) || (parentClassExists(classId) && isClassMember(parentClassData(classId))));
 
         allow create: if isSignedIn() &&
                          isValidId(classId) &&
@@ -716,8 +725,10 @@ service cloud.firestore {
 
       // --- 2f. LIVE VIDEO & VOICE CLASSROOM PARTICIPANTS ---
       match /live_participants/{participantUid} {
-        allow get: if isSignedIn() && isValidId(classId) && isValidId(participantUid) && isDenormalizedSubdocMember(existing());
-        allow list: if isSignedIn() && isDenormalizedSubdocMember(existing());
+        allow get: if isSignedIn() && isValidId(classId) && isValidId(participantUid) &&
+                      (isDenormalizedSubdocMember(existing()) || (parentClassExists(classId) && isClassMember(parentClassData(classId))));
+        allow list: if isSignedIn() &&
+                       (isDenormalizedSubdocMember(existing()) || (parentClassExists(classId) && isClassMember(parentClassData(classId))));
 
         allow create: if isSignedIn() &&
                          isValidId(classId) &&
@@ -771,8 +782,10 @@ service cloud.firestore {
 
       // --- 2g. LIVE QUICK POLLS ---
       match /polls/{pollId} {
-        allow get: if isSignedIn() && isValidId(classId) && isValidId(pollId) && isDenormalizedSubdocMember(existing());
-        allow list: if isSignedIn() && isDenormalizedSubdocMember(existing());
+        allow get: if isSignedIn() && isValidId(classId) && isValidId(pollId) &&
+                      (isDenormalizedSubdocMember(existing()) || (parentClassExists(classId) && isClassMember(parentClassData(classId))));
+        allow list: if isSignedIn() &&
+                       (isDenormalizedSubdocMember(existing()) || (parentClassExists(classId) && isClassMember(parentClassData(classId))));
 
         allow create: if isSignedIn() &&
                          isValidId(classId) &&
@@ -829,8 +842,10 @@ service cloud.firestore {
 
       // --- 2h. DAILY ATTENDANCE CHECK-INS ---
       match /attendance/{recordId} {
-        allow get: if isSignedIn() && isValidId(classId) && isValidId(recordId) && isDenormalizedSubdocMember(existing());
-        allow list: if isSignedIn() && isDenormalizedSubdocMember(existing());
+        allow get: if isSignedIn() && isValidId(classId) && isValidId(recordId) &&
+                      (isDenormalizedSubdocMember(existing()) || (parentClassExists(classId) && isClassMember(parentClassData(classId))));
+        allow list: if isSignedIn() &&
+                       (isDenormalizedSubdocMember(existing()) || (parentClassExists(classId) && isClassMember(parentClassData(classId))));
 
         allow create: if isSignedIn() &&
                          isValidId(classId) &&

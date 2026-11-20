@@ -210,9 +210,9 @@ fun LandingAuthScreen(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = if (!pendingCanvasLink.isNullOrBlank()) {
-                                "Canvas link detected! Tap below to join as Demo Student or Sign in with Google to auto-enroll."
+                                "Canvas link detected! Sign in with Google below to auto-enroll with your real account, or preview with the demo student."
                             } else {
-                                "Paste a Canvas Course URL (e.g., https://school.instructure.com/courses/10425), Course ID (10425), or Bayaan invite link."
+                                "Paste a Canvas Course URL (e.g., school.instructure.com/courses/10425), Course ID (10425), or Bayaan invite link."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = if (!pendingCanvasLink.isNullOrBlank()) EmeraldDeep else Slate600
@@ -222,7 +222,7 @@ fun LandingAuthScreen(
                             value = canvasJoinInput,
                             onValueChange = { canvasJoinInput = it },
                             label = { Text("Canvas Course URL / ID / Join Link") },
-                            placeholder = { Text("10425 or https://school.instructure.com/courses/10425") },
+                            placeholder = { Text("10425 or school.instructure.com/courses/10425") },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -240,7 +240,7 @@ fun LandingAuthScreen(
                                 .height(48.dp)
                                 .testTag("canvas_landing_demo_join_button")
                         ) {
-                            Text("Join Canvas Course (Demo Student)", fontWeight = FontWeight.SemiBold)
+                            Text("Preview Course in Demo Mode", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

@@ -67,6 +67,12 @@ class AcademyViewModel(
     private val _isInLiveRoom = MutableStateFlow(false)
     val isInLiveRoom: StateFlow<Boolean> = _isInLiveRoom.asStateFlow()
 
+    private val _isLiveMinimized = MutableStateFlow(false)
+    val isLiveMinimized: StateFlow<Boolean> = _isLiveMinimized.asStateFlow()
+
+    private val _activeLiveClassId = MutableStateFlow<String?>(null)
+    val activeLiveClassId: StateFlow<String?> = _activeLiveClassId.asStateFlow()
+
     private val _isMutating = MutableStateFlow(false)
     val isMutating: StateFlow<Boolean> = _isMutating.asStateFlow()
 
@@ -111,6 +117,17 @@ class AcademyViewModel(
         combine(classroomsState, selectedClassId) { state, id ->
             val list = (state as? UiState.Success)?.data.orEmpty()
             list.firstOrNull { it.id == id } ?: list.firstOrNull()
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = null
+        )
+
+    val activeLiveClassroom: StateFlow<Classroom?> =
+        combine(classroomsState, activeLiveClassId) { state, liveId ->
+            if (liveId.isNullOrBlank()) return@combine null
+            val list = (state as? UiState.Success)?.data.orEmpty()
+            list.firstOrNull { it.id == liveId }
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
@@ -235,7 +252,9 @@ class AcademyViewModel(
     fun selectClass(classId: String) {
         _selectedClassId.value = classId
         _activeQuiz.value = null
-        _isInLiveRoom.value = false
+        if (_isInLiveRoom.value) {
+            _isLiveMinimized.value = true
+        }
     }
 
     fun selectTab(index: Int) {
@@ -305,6 +324,42 @@ class AcademyViewModel(
         }
     }
 
+    fun createMultipleCourses(courses: List<Pair<String, String>>, studentEmailsRaw: String) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val cleanedCourses = courses
+            .map { it.first.trim() to it.second.trim() }
+            .filter { it.first.length >= 2 }
+        if (cleanedCourses.isEmpty()) {
+            _feedbackMessage.value = "Enter at least one course name (min 2 characters)."
+            return
+        }
+        val parsedEmails = parseEmailList(studentEmailsRaw)
+        viewModelScope.launch {
+            _isMutating.value = true
+            repository.createMultipleCourses(
+                ownerProfile = profile,
+                courses = cleanedCourses,
+                studentEmails = parsedEmails,
+                dailyProgressEnabled = profile.dailyProgressEnabled
+            ).onSuccess { createdIds ->
+                createdIds.firstOrNull()?.let { _selectedClassId.value = it }
+                val inviteNote = if (parsedEmails.isNotEmpty()) {
+                    " & invited ${parsedEmails.size} student${if (parsedEmails.size == 1) "" else "s"}"
+                } else ""
+                _feedbackMessage.value = "Created ${createdIds.size} course${if (createdIds.size == 1) "" else "s"}$inviteNote."
+            }.onFailure {
+                _feedbackMessage.value = it.localizedMessage ?: "Unable to create courses."
+            }
+            _isMutating.value = false
+        }
+    }
+
+    private fun parseEmailList(raw: String): List<String> =
+        raw.split(',', ';', '\n', '\r', ' ', '\t')
+            .map { it.trim().lowercase() }
+            .filter { it.contains("@") && "." in it.substringAfter("@") }
+            .distinct()
+
     fun toggleMuteChat(muted: Boolean) {
         val classroom = selectedClassroom.value ?: return
         viewModelScope.launch {
@@ -362,7 +417,8 @@ class AcademyViewModel(
         resourceUrl: String,
         dueDateLabel: String,
         lessonContent: String = "",
-        maxPoints: Long = 100L
+        maxPoints: Long = 100L,
+        resourceCategory: String = ""
     ) {
         val profile = (profileState.value as? UiState.Success)?.data ?: return
         val classroom = selectedClassroom.value ?: return
@@ -376,9 +432,17 @@ class AcademyViewModel(
                 resourceUrl = resourceUrl,
                 dueDateLabel = dueDateLabel,
                 lessonContent = lessonContent,
-                maxPoints = maxPoints
-            ).onSuccess { _feedbackMessage.value = "Posted to Classwork." }
-                .onFailure { _feedbackMessage.value = it.localizedMessage ?: "Failed to post classwork." }
+                maxPoints = maxPoints,
+                resourceCategory = resourceCategory
+            ).onSuccess {
+                _feedbackMessage.value = if (itemType == ClassworkType.RESOURCE) {
+                    "Added '$title' to Resource Library."
+                } else {
+                    "Posted to Classwork."
+                }
+            }.onFailure {
+                _feedbackMessage.value = it.localizedMessage ?: "Failed to post classwork."
+            }
         }
     }
 
@@ -670,6 +734,30 @@ class AcademyViewModel(
         }
     }
 
+    fun enrollStudentEmailsBulk(rawEmails: String) {
+        val classroom = selectedClassroom.value ?: return
+        val emails = parseEmailList(rawEmails)
+        if (emails.isEmpty()) {
+            _feedbackMessage.value = "Enter one or more valid student email addresses."
+            return
+        }
+        viewModelScope.launch {
+            if (emails.size == 1) {
+                repository.enrollStudentEmail(classroom, emails.first())
+                    .onSuccess {
+                        _feedbackMessage.value = "Invited ${emails.first()}. Course syncs automatically on sign-in."
+                    }
+                    .onFailure { _feedbackMessage.value = it.localizedMessage ?: "Invalid email address." }
+            } else {
+                repository.enrollStudentEmails(classroom, emails)
+                    .onSuccess { count ->
+                        _feedbackMessage.value = "Invited $count student${if (count == 1) "" else "s"} to ${classroom.title}. Courses sync automatically on sign-in."
+                    }
+                    .onFailure { _feedbackMessage.value = it.localizedMessage ?: "Unable to enroll student emails." }
+            }
+        }
+    }
+
     fun submitParentLinkRequest(studentIdentifier: String, classCodeOrId: String) {
         val profile = (profileState.value as? UiState.Success)?.data ?: return
         viewModelScope.launch {
@@ -694,24 +782,55 @@ class AcademyViewModel(
     }
 
     fun enterLiveClassroom() {
-        val profile = (profileState.value as? UiState.Success)?.data ?: return
         val classroom = selectedClassroom.value ?: return
-        if (classroom.classLocked && !profile.parsedRole.isStaff) {
+        enterLiveClassroomFor(classroom.id)
+    }
+
+    fun enterLiveClassroomFor(classId: String) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        val allClasses = (classroomsState.value as? UiState.Success)?.data.orEmpty()
+        val targetClass = allClasses.firstOrNull { it.id == classId } ?: return
+        if (targetClass.classLocked && !profile.parsedRole.isStaff) {
             _feedbackMessage.value = "This class is locked by the teacher."
             return
         }
-        _isInLiveRoom.value = true
-        if (profile.parsedRole.isStaff && !classroom.liveSessionActive) {
+        val prevLiveId = _activeLiveClassId.value
+        if (_isInLiveRoom.value && prevLiveId != null && prevLiveId != classId) {
             viewModelScope.launch {
-                repository.setLiveSessionActive(classroom, true, profile.name)
+                repository.leaveLiveSession(prevLiveId, profile.uid)
+            }
+        }
+        _selectedClassId.value = classId
+        _activeLiveClassId.value = classId
+        _isLiveMinimized.value = false
+        _isInLiveRoom.value = true
+        if (profile.parsedRole.isStaff && !targetClass.liveSessionActive) {
+            viewModelScope.launch {
+                repository.setLiveSessionActive(targetClass, true, profile.name)
             }
         }
     }
 
+    fun minimizeLiveClassroom() {
+        if (_isInLiveRoom.value) {
+            _isLiveMinimized.value = true
+        }
+    }
+
+    fun resumeLiveClassroom() {
+        val liveId = _activeLiveClassId.value ?: selectedClassroom.value?.id ?: return
+        _selectedClassId.value = liveId
+        _isLiveMinimized.value = false
+        _isInLiveRoom.value = true
+    }
+
     fun leaveLiveClassroom() {
         val profile = (profileState.value as? UiState.Success)?.data
-        val classroom = selectedClassroom.value
+        val allClasses = (classroomsState.value as? UiState.Success)?.data.orEmpty()
+        val classroom = allClasses.firstOrNull { it.id == _activeLiveClassId.value } ?: selectedClassroom.value
         _isInLiveRoom.value = false
+        _isLiveMinimized.value = false
+        _activeLiveClassId.value = null
         if (profile != null && classroom != null) {
             viewModelScope.launch {
                 if (classroom.screenShareActive && classroom.screenSharePresenterUid == profile.uid) {
@@ -724,8 +843,11 @@ class AcademyViewModel(
 
     fun endLiveSessionForAll() {
         val profile = (profileState.value as? UiState.Success)?.data ?: return
-        val classroom = selectedClassroom.value ?: return
+        val allClasses = (classroomsState.value as? UiState.Success)?.data.orEmpty()
+        val classroom = allClasses.firstOrNull { it.id == _activeLiveClassId.value } ?: selectedClassroom.value ?: return
         _isInLiveRoom.value = false
+        _isLiveMinimized.value = false
+        _activeLiveClassId.value = null
         viewModelScope.launch {
             if (classroom.screenShareActive) {
                 repository.setScreenShareState(classroom, false, "", "", "", "", "")

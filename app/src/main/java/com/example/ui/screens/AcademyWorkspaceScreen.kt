@@ -22,15 +22,24 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.ScreenShare
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.CallEnd
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,6 +49,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -67,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.AttendanceRecord
+import com.example.data.model.ChannelType
 import com.example.data.model.Classroom
 import com.example.data.model.LivePoll
 import com.example.data.model.UiState
@@ -96,6 +107,7 @@ fun AcademyWorkspaceScreen(
 ) {
     val classroomsState by viewModel.classroomsState.collectAsStateWithLifecycle()
     val selectedClassroom by viewModel.selectedClassroom.collectAsStateWithLifecycle()
+    val activeLiveClassroom by viewModel.activeLiveClassroom.collectAsStateWithLifecycle()
     val selectedTabIndex by viewModel.selectedTabIndex.collectAsStateWithLifecycle()
     val messagesState by viewModel.messagesState.collectAsStateWithLifecycle()
     val classworkState by viewModel.classworkState.collectAsStateWithLifecycle()
@@ -108,10 +120,12 @@ fun AcademyWorkspaceScreen(
     val pollsState by viewModel.pollsState.collectAsStateWithLifecycle()
     val attendanceState by viewModel.attendanceState.collectAsStateWithLifecycle()
     val isInLiveRoom by viewModel.isInLiveRoom.collectAsStateWithLifecycle()
+    val isLiveMinimized by viewModel.isLiveMinimized.collectAsStateWithLifecycle()
     val feedbackMessage by viewModel.feedbackMessage.collectAsStateWithLifecycle()
     val activeQuiz by viewModel.activeQuiz.collectAsStateWithLifecycle()
 
     var showWorkspaceControlsDialog by remember { mutableStateOf(false) }
+    var showAllCoursesView by remember { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(feedbackMessage) {
@@ -137,15 +151,20 @@ fun AcademyWorkspaceScreen(
         nowMs = System.currentTimeMillis()
     }
 
-    // Full-screen Live Video & Voice Classroom Stage
-    if (isInLiveRoom && currentClass != null) {
+    // Full-screen Live Video & Voice Classroom Stage (unless minimized to inspect tabs/chat)
+    val liveRoomClass = activeLiveClassroom ?: currentClass
+    if (isInLiveRoom && !isLiveMinimized && liveRoomClass != null) {
         val participants = (liveParticipantsState as? UiState.Success)?.data.orEmpty()
         val polls = (pollsState as? UiState.Success)?.data.orEmpty()
+        val liveMessages = (messagesState as? UiState.Success)?.data.orEmpty()
         LiveClassroomScreen(
-            classroom = currentClass,
+            classroom = liveRoomClass,
             profile = profile,
             participants = participants,
             polls = polls,
+            messages = liveMessages,
+            onSendMessage = viewModel::sendMessage,
+            onTogglePinMessage = viewModel::togglePinMessage,
             onSyncPresence = viewModel::syncLivePresence,
             onMuteParticipant = viewModel::setParticipantMicMuted,
             onMuteAllStudents = viewModel::muteAllLiveStudents,
@@ -164,6 +183,7 @@ fun AcademyWorkspaceScreen(
             onStartScreenShare = viewModel::startScreenShare,
             onStopScreenShare = viewModel::stopScreenShare,
             onFeedback = viewModel::showFeedback,
+            onMinimize = viewModel::minimizeLiveClassroom,
             onEndSessionForAll = viewModel::endLiveSessionForAll,
             onLeaveRoom = viewModel::leaveLiveClassroom
         )
@@ -198,13 +218,29 @@ fun AcademyWorkspaceScreen(
                 profile = profile,
                 classrooms = classrooms,
                 selectedClassId = currentClass?.id,
+                showAllCoursesView = showAllCoursesView,
                 isDemoMode = viewModel.isDemoMode,
                 onSelectClass = { id ->
+                    showAllCoursesView = false
                     viewModel.selectClass(id)
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
-                onCreateClass = viewModel::createClassroom,
+                onOpenAllCourses = {
+                    showAllCoursesView = true
+                    if (!isExpandedWidth) scope.launch { drawerState.close() }
+                },
+                onJoinLiveForClass = { id ->
+                    showAllCoursesView = false
+                    viewModel.enterLiveClassroomFor(id)
+                    if (!isExpandedWidth) scope.launch { drawerState.close() }
+                },
+                onCreateMultipleCourses = { courses, emailsRaw ->
+                    showAllCoursesView = false
+                    viewModel.createMultipleCourses(courses, emailsRaw)
+                    if (!isExpandedWidth) scope.launch { drawerState.close() }
+                },
                 onJoinFromCanvasOrCode = { input ->
+                    showAllCoursesView = false
                     viewModel.joinFromCanvasOrInvite(input)
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
@@ -236,7 +272,7 @@ fun AcademyWorkspaceScreen(
                             Column {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = currentClass?.title ?: "Bayaan Academy",
+                                        text = if (showAllCoursesView) "All Courses" else (currentClass?.title ?: "Bayaan Academy"),
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
@@ -245,7 +281,7 @@ fun AcademyWorkspaceScreen(
                                     Spacer(modifier = Modifier.width(8.dp))
                                     RoleBadgeChip(role = profile.parsedRole)
                                 }
-                                if (currentClass?.description?.isNotBlank() == true) {
+                                if (!showAllCoursesView && currentClass?.description?.isNotBlank() == true) {
                                     Text(
                                         text = currentClass.description,
                                         style = MaterialTheme.typography.bodySmall,
@@ -337,10 +373,71 @@ fun AcademyWorkspaceScreen(
                 ) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
+                    if (isInLiveRoom && isLiveMinimized && activeLiveClassroom != null) {
+                        val activeLive = activeLiveClassroom!!
+                        Surface(
+                            color = EmeraldPrimary,
+                            contentColor = PureWhite,
+                            modifier = Modifier.fillMaxWidth().testTag("minimized_live_banner")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            ) {
+                                Icon(Icons.Rounded.Videocam, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "ACTIVE MEETING: ${activeLive.title}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "Tap Return to re-open video stage without dropping",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = PureWhite.copy(alpha = 0.9f)
+                                    )
+                                }
+                                Button(
+                                    onClick = viewModel::resumeLiveClassroom,
+                                    colors = ButtonDefaults.buttonColors(containerColor = PureWhite, contentColor = EmeraldDeep),
+                                    contentPadding = PaddingValues(horizontal = 12.dp),
+                                    modifier = Modifier.height(38.dp).testTag("return_to_live_button")
+                                ) {
+                                    Icon(Icons.Rounded.OpenInFull, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Return", fontWeight = FontWeight.Bold)
+                                }
+                                Spacer(modifier = Modifier.width(4.dp))
+                                IconButton(
+                                    onClick = viewModel::leaveLiveClassroom,
+                                    modifier = Modifier.size(40.dp).testTag("leave_minimized_live_button")
+                                ) {
+                                    Icon(Icons.Rounded.CallEnd, contentDescription = "Leave meeting", tint = PureWhite)
+                                }
+                            }
+                        }
+                    }
+
                     if (classroomsState is UiState.Loading) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator()
                         }
+                    } else if (showAllCoursesView) {
+                        AllCoursesOverview(
+                            classrooms = classrooms.filter { it.parsedChannelType == ChannelType.CLASS },
+                            profile = profile,
+                            onOpenCourse = { id ->
+                                showAllCoursesView = false
+                                viewModel.selectClass(id)
+                            },
+                            onJoinLiveForClass = { id ->
+                                showAllCoursesView = false
+                                viewModel.enterLiveClassroomFor(id)
+                            }
+                        )
                     } else if (currentClass == null) {
                         EmptyClassroomDashboard(profile = profile)
                     } else {
@@ -628,13 +725,171 @@ private fun ClassroomTabsContent(
             profile = profile,
             parentRequestsState = parentRequestsState,
             attendanceState = attendanceState,
-            onEnrollStudentEmail = viewModel::enrollStudentEmail,
+            onEnrollStudentEmails = viewModel::enrollStudentEmailsBulk,
             onSubmitParentLinkRequest = viewModel::submitParentLinkRequest,
             onResolveParentLink = viewModel::resolveParentLinkRequest,
             onSelfCheckInPresent = viewModel::selfCheckInPresent,
             onMarkAttendance = viewModel::markAttendance,
             onMarkAllPresent = viewModel::markAllPresent
         )
+    }
+}
+
+@Composable
+private fun AllCoursesOverview(
+    classrooms: List<Classroom>,
+    profile: UserProfile,
+    onOpenCourse: (String) -> Unit,
+    onJoinLiveForClass: (String) -> Unit
+) {
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        item {
+            Surface(
+                color = EmeraldContainer.copy(alpha = 0.45f),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.25f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(14.dp)
+                ) {
+                    Icon(Icons.Rounded.GridView, contentDescription = null, tint = EmeraldDeep)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Bayaan Courses & Live Classrooms",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = EmeraldDeep
+                        )
+                        Text(
+                            text = "${classrooms.size} course${if (classrooms.size == 1) "" else "s"} synced • Tap Join Live on any class",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Slate600
+                        )
+                    }
+                }
+            }
+        }
+
+        if (classrooms.isEmpty()) {
+            item {
+                EmptyClassroomDashboard(profile = profile)
+            }
+        } else {
+            items(classrooms, key = { it.id }) { course ->
+                val isEntryLocked = course.classLocked && !profile.parsedRole.isStaff
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, if (course.liveSessionActive) EmeraldPrimary else MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = course.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (course.description.isNotBlank()) {
+                                    Text(
+                                        text = course.description,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Slate600,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            if (course.liveSessionActive) {
+                                Surface(color = RoseDanger, shape = RoundedCornerShape(50)) {
+                                    Text(
+                                        text = "LIVE",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = PureWhite,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${course.enrolledEmails.size} enrolled • Code: ${course.id}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Slate600,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (course.canvasCourseId.isNotBlank()) {
+                                Surface(color = EmeraldContainer, shape = RoundedCornerShape(50)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Link, contentDescription = null, tint = EmeraldDeep, modifier = Modifier.size(12.dp))
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Text(
+                                            text = "Canvas #${course.canvasCourseId}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = EmeraldDeep
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = { onOpenCourse(course.id) },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f).height(48.dp)
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Open Course")
+                            }
+                            Button(
+                                onClick = { onJoinLiveForClass(course.id) },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (isEntryLocked) AmberContainer else EmeraldPrimary,
+                                    contentColor = if (isEntryLocked) AmberWarning else PureWhite
+                                ),
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("all_courses_live_${course.id}")
+                            ) {
+                                Icon(
+                                    imageVector = if (isEntryLocked) Icons.Rounded.Lock else Icons.Rounded.Videocam,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = when {
+                                        isEntryLocked -> "Locked"
+                                        course.liveSessionActive -> "Join Live"
+                                        profile.parsedRole.isStaff -> "Start Live"
+                                        else -> "Join Live"
+                                    },
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -659,7 +914,7 @@ private fun EmptyClassroomDashboard(profile: UserProfile) {
             text = when (profile.parsedRole) {
                 UserRole.STUDENT -> "Your classes will appear automatically as soon as your teacher adds ${profile.email} to a class Roster."
                 UserRole.PARENT -> "Once a teacher or admin approves your link request for ${profile.linkedStudentEmail}, classes will appear here."
-                else -> "Open the sidebar and tap Create Class to add a classroom."
+                else -> "Open the sidebar and tap Create Courses & Invite to add classrooms."
             },
             style = MaterialTheme.typography.bodyMedium,
             color = Slate600

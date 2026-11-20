@@ -40,6 +40,14 @@ class CanvasAndProctorUnitTest {
 
         val parsedCodeOnly = CanvasLmsClient.parseCanvasOrJoinLink("10425")
         assertEquals("10425", parsedCodeOnly.canvasCourseId)
+
+        val parsedSchemeless = CanvasLmsClient.parseCanvasOrJoinLink("school.instructure.com/courses/55901/assignments")
+        assertEquals("55901", parsedSchemeless.canvasCourseId)
+        assertEquals("https://school.instructure.com", parsedSchemeless.canvasInstanceUrl)
+
+        val parsedHash = CanvasLmsClient.parseCanvasOrJoinLink("https://bayaan.pages.dev/#/?classId=quran_tajweed&courseId=10425")
+        assertEquals("quran_tajweed", parsedHash.classIdOrCode)
+        assertEquals("10425", parsedHash.canvasCourseId)
     }
 
     @Test
@@ -116,5 +124,53 @@ class CanvasAndProctorUnitTest {
         val recorded = sessions.first { it.studentUid == newStudent.uid }
         assertEquals(ProctorStatus.FLAGGED, recorded.parsedStatus)
         assertEquals(1L, recorded.screenShareViolationCount)
+    }
+
+    @Test
+    fun `demo repository creates multiple courses with bulk student email invite and resources`() = runBlocking {
+        val repo = DemoAcademyRepository()
+        val teacher = UserProfile(
+            uid = "demo_teacher_uid",
+            name = "Ustadha Maryam Aziz",
+            email = "maryam@bayaan.edu",
+            role = UserRole.TEACHER.name
+        )
+        val created = repo.createMultipleCourses(
+            ownerProfile = teacher,
+            courses = listOf(
+                "Hifz Intensive" to "Daily Juz Amma memorization",
+                "Fiqh Workshop" to "Practical Ibadah rulings"
+            ),
+            studentEmails = listOf("sara@school.edu", "omar@school.edu"),
+            dailyProgressEnabled = true
+        )
+        assertTrue(created.isSuccess)
+        val ids = created.getOrThrow()
+        assertEquals(2, ids.size)
+
+        val sara = UserProfile(
+            uid = "sara_uid_real",
+            name = "Sara",
+            email = "sara@school.edu",
+            role = UserRole.STUDENT.name
+        )
+        val saraClasses = repo.observeClassroomsForUser(sara).first()
+        assertTrue(saraClasses.any { it.id == ids[0] && it.title == "Hifz Intensive" })
+        assertTrue(saraClasses.any { it.id == ids[1] && it.title == "Fiqh Workshop" })
+
+        val targetClass = saraClasses.first { it.id == ids[0] }
+        val resAdd = repo.addClasswork(
+            classroom = targetClass,
+            authorProfile = teacher,
+            title = "Makharij Chart PDF",
+            description = "Articulation points reference chart",
+            itemType = ClassworkType.RESOURCE,
+            resourceUrl = "https://bayaan.edu/makharij.pdf",
+            dueDateLabel = "Library",
+            resourceCategory = "PDF Guide"
+        )
+        assertTrue(resAdd.isSuccess)
+        val cw = repo.observeClasswork(targetClass.id, sara.uid, sara.email).first()
+        assertTrue(cw.any { it.parsedType == ClassworkType.RESOURCE && it.resourceCategory == "PDF Guide" })
     }
 }

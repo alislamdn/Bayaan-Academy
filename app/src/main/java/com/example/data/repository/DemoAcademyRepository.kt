@@ -746,6 +746,45 @@ class DemoAcademyRepository : AcademyRepository {
         return Result.success(id)
     }
 
+    override suspend fun createMultipleCourses(
+        ownerProfile: UserProfile,
+        courses: List<Pair<String, String>>,
+        studentEmails: List<String>,
+        dailyProgressEnabled: Boolean
+    ): Result<List<String>> {
+        val cleanedCourses = courses.mapNotNull { (title, desc) ->
+            val t = title.trim()
+            if (t.length >= 2) t to desc.trim() else null
+        }
+        if (cleanedCourses.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Enter at least one course title."))
+        }
+        val validEmails = studentEmails
+            .map { it.trim().lowercase() }
+            .filter { it.contains("@") }
+            .distinct()
+        val createdIds = mutableListOf<String>()
+        val newClasses = cleanedCourses.map { (title, desc) ->
+            val id = "${title.lowercase().replace(Regex("[^a-z0-9]+"), "_")}_${UUID.randomUUID().toString().take(4)}"
+            createdIds.add(id)
+            Classroom(
+                id = id,
+                title = title,
+                description = desc,
+                channelType = ChannelType.CLASS.name,
+                ownerId = ownerProfile.uid,
+                staffUids = listOf(DemoAcademyStore.ADMIN_UID, DemoAcademyStore.TEACHER_UID, ownerProfile.uid).distinct(),
+                enrolledEmails = validEmails,
+                approvedParentUids = listOf(DemoAcademyStore.PARENT_UID),
+                dailyProgressEnabled = dailyProgressEnabled,
+                createdAt = Timestamp.now(),
+                updatedAt = Timestamp.now()
+            )
+        }
+        DemoAcademyStore.classrooms.update { it + newClasses }
+        return Result.success(createdIds)
+    }
+
     override suspend fun toggleMuteStudentChat(classId: String, muted: Boolean): Result<Unit> {
         DemoAcademyStore.classrooms.update { list ->
             list.map { if (it.id == classId) it.copy(muteStudentChat = muted, updatedAt = Timestamp.now()) else it }
@@ -760,17 +799,23 @@ class DemoAcademyRepository : AcademyRepository {
         return Result.success(Unit)
     }
 
-    override suspend fun enrollStudentEmail(classroom: Classroom, studentEmail: String): Result<Unit> {
-        val normalized = studentEmail.trim().lowercase()
-        if (!normalized.contains("@")) return Result.failure(IllegalArgumentException("Enter a valid student email address."))
+    override suspend fun enrollStudentEmail(classroom: Classroom, studentEmail: String): Result<Unit> =
+        enrollStudentEmails(classroom, listOf(studentEmail)).map { Unit }
+
+    override suspend fun enrollStudentEmails(classroom: Classroom, studentEmails: List<String>): Result<Int> {
+        val cleaned = studentEmails
+            .map { it.trim().lowercase() }
+            .filter { it.contains("@") }
+            .distinct()
+        if (cleaned.isEmpty()) return Result.failure(IllegalArgumentException("Enter at least one valid student email address."))
         DemoAcademyStore.classrooms.update { list ->
             list.map {
                 if (it.id == classroom.id) {
-                    it.copy(enrolledEmails = (it.enrolledEmails + normalized).distinct(), updatedAt = Timestamp.now())
+                    it.copy(enrolledEmails = (it.enrolledEmails + cleaned).distinct(), updatedAt = Timestamp.now())
                 } else it
             }
         }
-        return Result.success(Unit)
+        return Result.success(cleaned.size)
     }
 
     override fun observeMessages(classId: String, uid: String, email: String): Flow<List<ChatMessage>> =
@@ -840,7 +885,8 @@ class DemoAcademyRepository : AcademyRepository {
         dueDateLabel: String,
         lessonContent: String,
         maxPoints: Long,
-        externalSource: String
+        externalSource: String,
+        resourceCategory: String
     ): Result<Unit> {
         val clean = title.trim()
         if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Title is required."))
@@ -849,6 +895,7 @@ class DemoAcademyRepository : AcademyRepository {
             title = clean,
             description = description.trim(),
             itemType = itemType.name,
+            resourceCategory = resourceCategory.trim(),
             resourceUrl = resourceUrl.trim(),
             dueDateLabel = dueDateLabel.trim(),
             lessonContent = lessonContent.trim(),

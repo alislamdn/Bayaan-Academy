@@ -21,6 +21,8 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shield
@@ -31,6 +33,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
@@ -41,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -60,6 +64,7 @@ import com.example.ui.theme.EmeraldContainer
 import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.PureWhite
+import com.example.ui.theme.RoseDanger
 import com.example.ui.theme.Slate600
 
 @Composable
@@ -67,9 +72,12 @@ fun SidebarDrawerContent(
     profile: UserProfile,
     classrooms: List<Classroom>,
     selectedClassId: String?,
+    showAllCoursesView: Boolean,
     isDemoMode: Boolean,
     onSelectClass: (String) -> Unit,
-    onCreateClass: (title: String, description: String, type: ChannelType) -> Unit,
+    onOpenAllCourses: () -> Unit,
+    onJoinLiveForClass: (String) -> Unit,
+    onCreateMultipleCourses: (courses: List<Pair<String, String>>, studentEmailsRaw: String) -> Unit,
     onJoinFromCanvasOrCode: (String) -> Unit,
     onSwitchDemoRole: ((UserRole) -> Unit)?,
     onSignOut: () -> Unit,
@@ -129,7 +137,7 @@ fun SidebarDrawerContent(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // + Create Class button ONLY for Admins and Teachers
+        // + Create Courses & Invite Students ONLY for Admins and Teachers
         if (profile.parsedRole.isStaff) {
             Button(
                 onClick = { showCreateDialog = true },
@@ -145,7 +153,7 @@ fun SidebarDrawerContent(
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null)
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Create Class", fontWeight = FontWeight.Bold)
+                Text("Create Courses & Invite", fontWeight = FontWeight.Bold, maxLines = 1)
             }
             Spacer(modifier = Modifier.height(8.dp))
         }
@@ -173,6 +181,21 @@ fun SidebarDrawerContent(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
         )
 
+        NavigationDrawerItem(
+            label = { Text("All Courses (${classItems.size})", fontWeight = FontWeight.SemiBold) },
+            icon = { Icon(Icons.Rounded.GridView, contentDescription = null) },
+            selected = showAllCoursesView,
+            onClick = onOpenAllCourses,
+            colors = NavigationDrawerItemDefaults.colors(
+                selectedContainerColor = EmeraldContainer.copy(alpha = 0.6f),
+                selectedIconColor = EmeraldDeep,
+                selectedTextColor = EmeraldDeep
+            ),
+            modifier = Modifier
+                .padding(vertical = 2.dp)
+                .testTag("sidebar_all_courses_button")
+        )
+
         if (classItems.isEmpty()) {
             Text(
                 text = if (profile.parsedRole == UserRole.PARENT) {
@@ -186,61 +209,71 @@ fun SidebarDrawerContent(
             )
         } else {
             classItems.forEach { classroom ->
-                NavigationDrawerItem(
-                    label = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = classroom.title,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (classroom.canvasCourseId.isNotBlank()) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Link,
-                                    contentDescription = "Canvas Instructure Linked",
-                                    tint = EmeraldDeep,
-                                    modifier = Modifier.padding(start = 4.dp).size(15.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    NavigationDrawerItem(
+                        label = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = classroom.title,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
                                 )
+                                if (classroom.canvasCourseId.isNotBlank()) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Link,
+                                        contentDescription = "Canvas Instructure Linked",
+                                        tint = EmeraldDeep,
+                                        modifier = Modifier.padding(start = 4.dp).size(15.dp)
+                                    )
+                                }
+                                if (classroom.classLocked) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Lock,
+                                        contentDescription = "Class Locked",
+                                        tint = AmberWarning,
+                                        modifier = Modifier.padding(start = 4.dp).size(15.dp)
+                                    )
+                                }
+                                if (classroom.proctorModeActive) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Shield,
+                                        contentDescription = "Proctor Mode Active",
+                                        tint = EmeraldPrimary,
+                                        modifier = Modifier.padding(start = 4.dp).size(15.dp)
+                                    )
+                                }
                             }
-                            if (classroom.liveSessionActive) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Videocam,
-                                    contentDescription = "Live Class Active",
-                                    tint = EmeraldPrimary,
-                                    modifier = Modifier.padding(start = 4.dp).size(16.dp)
-                                )
-                            }
-                            if (classroom.classLocked) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Lock,
-                                    contentDescription = "Class Locked",
-                                    tint = AmberWarning,
-                                    modifier = Modifier.padding(start = 4.dp).size(15.dp)
-                                )
-                            }
-                            if (classroom.proctorModeActive) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Shield,
-                                    contentDescription = "Proctor Mode Active",
-                                    tint = EmeraldPrimary,
-                                    modifier = Modifier.padding(start = 4.dp).size(16.dp)
-                                )
-                            }
-                        }
-                    },
-                    icon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null) },
-                    selected = classroom.id == selectedClassId,
-                    onClick = { onSelectClass(classroom.id) },
-                    colors = NavigationDrawerItemDefaults.colors(
-                        selectedContainerColor = EmeraldContainer.copy(alpha = 0.6f),
-                        selectedIconColor = EmeraldDeep,
-                        selectedTextColor = EmeraldDeep
-                    ),
-                    modifier = Modifier
-                        .padding(vertical = 2.dp)
-                        .testTag("sidebar_class_${classroom.id}")
-                )
+                        },
+                        icon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null) },
+                        selected = !showAllCoursesView && classroom.id == selectedClassId,
+                        onClick = { onSelectClass(classroom.id) },
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = EmeraldContainer.copy(alpha = 0.6f),
+                            selectedIconColor = EmeraldDeep,
+                            selectedTextColor = EmeraldDeep
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = 2.dp)
+                            .testTag("sidebar_class_${classroom.id}")
+                    )
+                    IconButton(
+                        onClick = { onJoinLiveForClass(classroom.id) },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("sidebar_live_${classroom.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Videocam,
+                            contentDescription = "Join live session for ${classroom.title}",
+                            tint = if (classroom.liveSessionActive) EmeraldPrimary else Slate600
+                        )
+                    }
+                }
             }
         }
 
@@ -342,10 +375,10 @@ fun SidebarDrawerContent(
     }
 
     if (showCreateDialog) {
-        CreateClassroomDialog(
+        CreateMultipleCoursesDialog(
             onDismiss = { showCreateDialog = false },
-            onCreate = { title, desc ->
-                onCreateClass(title, desc, ChannelType.CLASS)
+            onCreate = { courses, studentEmailsRaw ->
+                onCreateMultipleCourses(courses, studentEmailsRaw)
                 showCreateDialog = false
             }
         )
@@ -404,43 +437,103 @@ private fun JoinCanvasOrCodeDialog(
 }
 
 @Composable
-private fun CreateClassroomDialog(
+private fun CreateMultipleCoursesDialog(
     onDismiss: () -> Unit,
-    onCreate: (title: String, description: String) -> Unit
+    onCreate: (courses: List<Pair<String, String>>, studentEmailsRaw: String) -> Unit
 ) {
-    var title by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
+    val courseRows = remember { mutableStateListOf("" to "") }
+    var studentEmailsRaw by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Create New Class") },
+        title = { Text("Create Courses & Invite Students") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Class Name") },
-                    placeholder = { Text("e.g., Hifz Intensive") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("new_class_title_input")
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = "Create one or multiple Bayaan courses and invite students by email so courses sync automatically when they sign in.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Slate600
                 )
+                courseRows.forEachIndexed { idx, pair ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(10.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "Course ${idx + 1}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = EmeraldDeep,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (courseRows.size > 1) {
+                                    IconButton(
+                                        onClick = { courseRows.removeAt(idx) },
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Delete, contentDescription = "Remove course row", tint = RoseDanger, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+                            OutlinedTextField(
+                                value = pair.first,
+                                onValueChange = { courseRows[idx] = it to pair.second },
+                                label = { Text("Course Name") },
+                                placeholder = { Text("e.g., Hifz Intensive") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().testTag("new_class_title_input_$idx")
+                            )
+                            OutlinedTextField(
+                                value = pair.second,
+                                onValueChange = { courseRows[idx] = pair.first to it },
+                                label = { Text("Description (Optional)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+
+                if (courseRows.size < 6) {
+                    TextButton(
+                        onClick = { courseRows.add("" to "") },
+                        modifier = Modifier.testTag("add_another_course_row_button")
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Add Another Course")
+                    }
+                }
+
                 OutlinedTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    label = { Text("Description") },
-                    placeholder = { Text("Curriculum focus and schedule") },
-                    maxLines = 3,
-                    modifier = Modifier.fillMaxWidth()
+                    value = studentEmailsRaw,
+                    onValueChange = { studentEmailsRaw = it },
+                    label = { Text("Invite Student Emails (Optional)") },
+                    placeholder = { Text("student1@school.edu, student2@school.edu") },
+                    supportingText = { Text("Separate multiple emails with commas or new lines.") },
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth().testTag("create_courses_emails_input")
                 )
             }
         },
         confirmButton = {
+            val validCount = courseRows.count { it.first.trim().length >= 2 }
             Button(
-                onClick = { onCreate(title, description) },
-                enabled = title.trim().length >= 2,
+                onClick = { onCreate(courseRows.toList(), studentEmailsRaw) },
+                enabled = validCount > 0,
                 modifier = Modifier.testTag("confirm_create_class_button")
             ) {
-                Text("Create")
+                Text(if (validCount <= 1) "Create Course" else "Create $validCount Courses")
             }
         },
         dismissButton = {

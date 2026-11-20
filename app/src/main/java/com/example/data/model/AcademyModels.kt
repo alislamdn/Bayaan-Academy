@@ -34,7 +34,8 @@ enum class ChannelType {
 enum class ClassworkType(val label: String) {
     LESSON_LINK("Lesson Link"),
     ASSIGNMENT("Assignment"),
-    STUDY_MATERIAL("Study Material");
+    STUDY_MATERIAL("Study Material"),
+    RESOURCE("Resource");
 
     companion object {
         fun fromRaw(raw: String?): ClassworkType =
@@ -203,6 +204,7 @@ data class ClassworkItem(
     val title: String = "",
     val description: String = "",
     val itemType: String = ClassworkType.STUDY_MATERIAL.name,
+    val resourceCategory: String = "",
     val resourceUrl: String = "",
     val dueDateLabel: String = "",
     val lessonContent: String = "",

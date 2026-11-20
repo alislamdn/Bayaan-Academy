@@ -26,11 +26,15 @@ import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.Grade
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
@@ -95,7 +99,7 @@ fun ClassworkProgressTab(
     classworkState: UiState<List<ClassworkItem>>,
     submissionsState: UiState<List<ClassworkSubmission>>,
     progressState: UiState<List<DailyProgressEntry>>,
-    onAddClasswork: (title: String, desc: String, type: ClassworkType, url: String, due: String, lessonContent: String, maxPoints: Long) -> Unit,
+    onAddClasswork: (title: String, desc: String, type: ClassworkType, url: String, due: String, lessonContent: String, maxPoints: Long, resourceCategory: String) -> Unit,
     onSubmitClasswork: (item: ClassworkItem, responseText: String, attachmentUrl: String) -> Unit,
     onCompleteLesson: (item: ClassworkItem) -> Unit,
     onGradeSubmission: (submissionId: String, score: Long, feedback: String) -> Unit,
@@ -108,7 +112,11 @@ fun ClassworkProgressTab(
     val isStaff = profile.parsedRole.isStaff
     var subTab by remember { mutableIntStateOf(0) }
     var filterType by remember { mutableStateOf<ClassworkType?>(null) }
+    var resourceCategoryFilter by remember { mutableStateOf("All") }
+    var resourceSearch by remember { mutableStateOf("") }
+    var bookmarkedIds by remember(profile.uid) { mutableStateOf(setOf<String>()) }
     var showAddClassworkDialog by remember { mutableStateOf(false) }
+    var defaultAddType by remember { mutableStateOf(ClassworkType.ASSIGNMENT) }
     var showCanvasSyncDialog by remember { mutableStateOf(false) }
     var readingLessonItem by remember { mutableStateOf<ClassworkItem?>(null) }
     var submittingAssignmentItem by remember { mutableStateOf<ClassworkItem?>(null) }
@@ -119,35 +127,51 @@ fun ClassworkProgressTab(
     val submissions = (submissionsState as? UiState.Success)?.data.orEmpty()
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Sub-navigation Pills: Classwork & Learning vs Daily Progress Sheet
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
+        // Sub-navigation Pills: Classwork & Grades | Resource Library | Daily Progress Sheet
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            FilterChip(
-                selected = subTab == 0,
-                onClick = { subTab = 0 },
-                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                label = { Text("Learning & Work") },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = EmeraldContainer,
-                    selectedLabelColor = EmeraldDeep
-                ),
-                modifier = Modifier.testTag("subtab_classwork")
-            )
-            FilterChip(
-                selected = subTab == 1,
-                onClick = { subTab = 1 },
-                leadingIcon = { Icon(Icons.Rounded.Checklist, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                label = { Text("Daily Progress Sheet") },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = EmeraldContainer,
-                    selectedLabelColor = EmeraldDeep
-                ),
-                modifier = Modifier.testTag("subtab_daily_progress")
-            )
+            item {
+                FilterChip(
+                    selected = subTab == 0,
+                    onClick = { subTab = 0 },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    label = { Text("Learning & Work") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = EmeraldContainer,
+                        selectedLabelColor = EmeraldDeep
+                    ),
+                    modifier = Modifier.testTag("subtab_classwork")
+                )
+            }
+            item {
+                FilterChip(
+                    selected = subTab == 1,
+                    onClick = { subTab = 1 },
+                    leadingIcon = { Icon(Icons.Rounded.FolderCopy, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    label = { Text("Resource Library") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = EmeraldContainer,
+                        selectedLabelColor = EmeraldDeep
+                    ),
+                    modifier = Modifier.testTag("subtab_resources")
+                )
+            }
+            item {
+                FilterChip(
+                    selected = subTab == 2,
+                    onClick = { subTab = 2 },
+                    leadingIcon = { Icon(Icons.Rounded.Checklist, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    label = { Text("Daily Progress Sheet") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = EmeraldContainer,
+                        selectedLabelColor = EmeraldDeep
+                    ),
+                    modifier = Modifier.testTag("subtab_daily_progress")
+                )
+            }
         }
 
         if (subTab == 0) {
@@ -159,7 +183,10 @@ fun ClassworkProgressTab(
                         .padding(horizontal = 16.dp)
                 ) {
                     Button(
-                        onClick = { showAddClassworkDialog = true },
+                        onClick = {
+                            defaultAddType = ClassworkType.ASSIGNMENT
+                            showAddClassworkDialog = true
+                        },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
                         modifier = Modifier
@@ -195,6 +222,11 @@ fun ClassworkProgressTab(
                         val myDoneIds = submissions.filter { it.studentUid == profile.uid }.map { it.classworkId }.toSet()
                         val completedCount = items.count { it.id in myDoneIds }
                         val pendingToGradeCount = submissions.count { it.parsedStatus == SubmissionStatus.SUBMITTED }
+                        val myGradedSubs = submissions.filter { it.studentUid == profile.uid && it.parsedStatus == SubmissionStatus.GRADED && it.gradeScore != null }
+                        val earnedPts = myGradedSubs.sumOf { it.gradeScore ?: 0L }
+                        val possiblePts = myGradedSubs.sumOf { sub ->
+                            items.firstOrNull { it.id == sub.classworkId }?.maxPoints ?: 100L
+                        }
 
                         LazyColumn(
                             contentPadding = PaddingValues(16.dp),
@@ -208,7 +240,9 @@ fun ClassworkProgressTab(
                                         isStaff = isStaff,
                                         totalItems = items.size,
                                         completedItems = completedCount,
-                                        pendingToGrade = pendingToGradeCount
+                                        pendingToGrade = pendingToGradeCount,
+                                        earnedPoints = earnedPts,
+                                        possiblePoints = possiblePts
                                     )
                                 }
                             }
@@ -275,6 +309,180 @@ fun ClassworkProgressTab(
                                             }
                                         }
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (subTab == 1) {
+            // Resource Library Sub-Tab
+            Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                if (isStaff) {
+                    Button(
+                        onClick = {
+                            defaultAddType = ClassworkType.RESOURCE
+                            showAddClassworkDialog = true
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .height(48.dp)
+                            .testTag("add_resource_button")
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Add to Resource Library", fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+
+                OutlinedTextField(
+                    value = resourceSearch,
+                    onValueChange = { resourceSearch = it },
+                    placeholder = { Text("Search resources, guides, audio...") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .testTag("resource_search_input")
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                val categories = listOf("All", "Bookmarked", "PDF Guide", "Audio", "Worksheet", "Slides", "Video")
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(categories) { cat ->
+                        FilterChip(
+                            selected = resourceCategoryFilter == cat,
+                            onClick = { resourceCategoryFilter = cat },
+                            label = { Text(cat) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = EmeraldContainer,
+                                selectedLabelColor = EmeraldDeep
+                            )
+                        )
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    when (classworkState) {
+                        is UiState.Loading -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                        is UiState.Error -> Text(classworkState.message, color = RoseDanger, modifier = Modifier.align(Alignment.Center).padding(16.dp))
+                        is UiState.Success -> {
+                            val libraryItems = classworkState.data.filter { item ->
+                                item.parsedType == ClassworkType.RESOURCE ||
+                                    item.parsedType == ClassworkType.STUDY_MATERIAL ||
+                                    item.parsedType == ClassworkType.LESSON_LINK
+                            }
+                            val q = resourceSearch.trim()
+                            val filtered = libraryItems.filter { item ->
+                                val matchesCat = when (resourceCategoryFilter) {
+                                    "All" -> true
+                                    "Bookmarked" -> item.id in bookmarkedIds
+                                    else -> item.resourceCategory.equals(resourceCategoryFilter, ignoreCase = true) ||
+                                        (resourceCategoryFilter == "PDF Guide" && item.parsedType == ClassworkType.STUDY_MATERIAL && item.resourceCategory.isBlank())
+                                }
+                                val matchesQuery = q.isEmpty() ||
+                                    item.title.contains(q, ignoreCase = true) ||
+                                    item.description.contains(q, ignoreCase = true) ||
+                                    item.resourceCategory.contains(q, ignoreCase = true)
+                                matchesCat && matchesQuery
+                            }
+
+                            if (filtered.isEmpty()) {
+                                Text(
+                                    text = "No matching resources in this library yet.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Slate600,
+                                    modifier = Modifier.align(Alignment.Center).padding(24.dp)
+                                )
+                            } else {
+                                LazyColumn(
+                                    contentPadding = PaddingValues(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    items(filtered, key = { "res_${it.id}" }) { item ->
+                                        val isBookmarked = item.id in bookmarkedIds
+                                        Card(
+                                            shape = RoundedCornerShape(16.dp),
+                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column(modifier = Modifier.padding(16.dp)) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Surface(color = EmeraldContainer, shape = RoundedCornerShape(8.dp)) {
+                                                        Text(
+                                                            text = item.resourceCategory.ifBlank { item.parsedType.label },
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = EmeraldDeep,
+                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                        )
+                                                    }
+                                                    Spacer(modifier = Modifier.weight(1f))
+                                                    androidx.compose.material3.IconButton(
+                                                        onClick = {
+                                                            bookmarkedIds = if (isBookmarked) {
+                                                                bookmarkedIds - item.id
+                                                            } else {
+                                                                bookmarkedIds + item.id
+                                                            }
+                                                        },
+                                                        modifier = Modifier.size(48.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                                            contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark resource",
+                                                            tint = if (isBookmarked) EmeraldPrimary else Slate600
+                                                        )
+                                                    }
+                                                }
+                                                Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                                if (item.description.isNotBlank()) {
+                                                    Spacer(modifier = Modifier.height(4.dp))
+                                                    Text(item.description, style = MaterialTheme.typography.bodySmall, color = Slate600)
+                                                }
+                                                Spacer(modifier = Modifier.height(10.dp))
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Button(
+                                                        onClick = { readingLessonItem = item },
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                                                        modifier = Modifier.weight(1f).height(48.dp)
+                                                    ) {
+                                                        Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                        Spacer(modifier = Modifier.width(6.dp))
+                                                        Text("Open Resource")
+                                                    }
+                                                    if (item.resourceUrl.isNotBlank()) {
+                                                        OutlinedButton(
+                                                            onClick = {
+                                                                try {
+                                                                    uriHandler.openUri(item.resourceUrl)
+                                                                } catch (_: Exception) {
+                                                                    onFeedback("Unable to open URL.")
+                                                                }
+                                                            },
+                                                            shape = RoundedCornerShape(10.dp),
+                                                            modifier = Modifier.height(48.dp)
+                                                        ) {
+                                                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open link")
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -355,9 +563,10 @@ fun ClassworkProgressTab(
 
     if (showAddClassworkDialog) {
         AddClassworkDialog(
+            initialType = defaultAddType,
             onDismiss = { showAddClassworkDialog = false },
-            onConfirm = { title, desc, type, url, due, content, maxPts ->
-                onAddClasswork(title, desc, type, url, due, content, maxPts)
+            onConfirm = { title, desc, type, url, due, content, maxPts, category ->
+                onAddClasswork(title, desc, type, url, due, content, maxPts, category)
                 showAddClassworkDialog = false
             }
         )
@@ -443,7 +652,9 @@ private fun LearningOverviewBanner(
     isStaff: Boolean,
     totalItems: Int,
     completedItems: Int,
-    pendingToGrade: Int
+    pendingToGrade: Int,
+    earnedPoints: Long,
+    possiblePoints: Long
 ) {
     Surface(
         color = EmeraldContainer.copy(alpha = 0.45f),
@@ -455,7 +666,7 @@ private fun LearningOverviewBanner(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isStaff) "Assignments & Curriculum" else "Your Learning Progress",
+                        text = if (isStaff) "Assignments & Curriculum" else "Your Learning & Grades",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = EmeraldDeep
@@ -463,6 +674,9 @@ private fun LearningOverviewBanner(
                     Text(
                         text = if (isStaff) {
                             "$totalItems posted • $pendingToGrade awaiting grade"
+                        } else if (possiblePoints > 0L) {
+                            val pct = ((earnedPoints * 100L) / possiblePoints).toInt()
+                            "$completedItems of $totalItems completed • Grade: $earnedPoints/$possiblePoints ($pct%)"
                         } else {
                             "$completedItems of $totalItems lessons & assignments completed"
                         },
@@ -515,6 +729,7 @@ private fun ClassworkCard(
         ClassworkType.LESSON_LINK -> Triple(Icons.Rounded.Link, SkyContainer, SkyInfo)
         ClassworkType.ASSIGNMENT -> Triple(Icons.AutoMirrored.Rounded.Assignment, EmeraldContainer, EmeraldDeep)
         ClassworkType.STUDY_MATERIAL -> Triple(Icons.AutoMirrored.Rounded.MenuBook, EmeraldContainer, EmeraldDeep)
+        ClassworkType.RESOURCE -> Triple(Icons.Rounded.FolderCopy, EmeraldContainer, EmeraldDeep)
     }
 
     Card(
@@ -566,6 +781,17 @@ private fun ClassworkCard(
                         )
                     }
                 }
+                if (item.resourceCategory.isNotBlank()) {
+                    Surface(shape = RoundedCornerShape(8.dp), color = EmeraldContainer.copy(alpha = 0.6f)) {
+                        Text(
+                            text = item.resourceCategory,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = EmeraldDeep,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
                 if (mySubmission != null && !isStaff) {
                     val statusLabel = when (mySubmission.parsedStatus) {
                         SubmissionStatus.GRADED -> "Graded: ${mySubmission.gradeScore ?: 0}/${item.maxPoints}"
@@ -586,6 +812,16 @@ private fun ClassworkCard(
                                 color = EmeraldDeep
                             )
                         }
+                    }
+                } else if (!isStaff && item.parsedType == ClassworkType.ASSIGNMENT) {
+                    Surface(shape = RoundedCornerShape(8.dp), color = AmberContainer) {
+                        Text(
+                            text = "Missing",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = AmberWarning,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
                     }
                 }
             }
@@ -1153,8 +1389,9 @@ private fun ChecklistRow(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AddClassworkDialog(
+    initialType: ClassworkType = ClassworkType.ASSIGNMENT,
     onDismiss: () -> Unit,
-    onConfirm: (title: String, desc: String, type: ClassworkType, url: String, due: String, lessonContent: String, maxPoints: Long) -> Unit
+    onConfirm: (title: String, desc: String, type: ClassworkType, url: String, due: String, lessonContent: String, maxPoints: Long, resourceCategory: String) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
     var desc by remember { mutableStateOf("") }
@@ -1162,11 +1399,12 @@ private fun AddClassworkDialog(
     var url by remember { mutableStateOf("") }
     var due by remember { mutableStateOf("This Week") }
     var pointsText by remember { mutableStateOf("100") }
-    var selectedType by remember { mutableStateOf(ClassworkType.ASSIGNMENT) }
+    var selectedType by remember { mutableStateOf(initialType) }
+    var resourceCategory by remember { mutableStateOf("PDF Guide") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Post Classwork & Lesson") },
+        title = { Text(if (selectedType == ClassworkType.RESOURCE) "Add to Resource Library" else "Post Classwork & Lesson") },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1179,6 +1417,17 @@ private fun AddClassworkDialog(
                             onClick = { selectedType = t },
                             label = { Text(t.label) }
                         )
+                    }
+                }
+                if (selectedType == ClassworkType.RESOURCE) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("PDF Guide", "Audio", "Worksheet", "Slides", "Video").forEach { cat ->
+                            FilterChip(
+                                selected = resourceCategory == cat,
+                                onClick = { resourceCategory = cat },
+                                label = { Text(cat) }
+                            )
+                        }
                     }
                 }
                 OutlinedTextField(
@@ -1198,7 +1447,7 @@ private fun AddClassworkDialog(
                 OutlinedTextField(
                     value = lessonContent,
                     onValueChange = { lessonContent = it },
-                    label = { Text("Full Lesson Text / Assignment Prompt") },
+                    label = { Text("Full Lesson Text / Notes") },
                     minLines = 3,
                     maxLines = 5,
                     modifier = Modifier.fillMaxWidth().testTag("new_classwork_content_input")
@@ -1234,7 +1483,16 @@ private fun AddClassworkDialog(
             Button(
                 onClick = {
                     val pts = (pointsText.toLongOrNull() ?: 100L).coerceIn(1L, 1000L)
-                    onConfirm(title, desc, selectedType, url, due, lessonContent, pts)
+                    onConfirm(
+                        title,
+                        desc,
+                        selectedType,
+                        url,
+                        due,
+                        lessonContent,
+                        pts,
+                        if (selectedType == ClassworkType.RESOURCE) resourceCategory else ""
+                    )
                 },
                 enabled = title.isNotBlank(),
                 modifier = Modifier.testTag("confirm_post_classwork_button")

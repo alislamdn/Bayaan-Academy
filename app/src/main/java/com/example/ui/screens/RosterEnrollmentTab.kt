@@ -80,7 +80,7 @@ fun RosterEnrollmentTab(
     profile: UserProfile,
     parentRequestsState: UiState<List<ParentLinkRequest>>,
     attendanceState: UiState<List<AttendanceRecord>>,
-    onEnrollStudentEmail: (String) -> Unit,
+    onEnrollStudentEmails: (String) -> Unit,
     onSubmitParentLinkRequest: (studentIdentifier: String, classCode: String) -> Unit,
     onResolveParentLink: (ParentLinkRequest, Boolean) -> Unit,
     onSelfCheckInPresent: () -> Unit,
@@ -309,11 +309,11 @@ fun RosterEnrollmentTab(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.PersonAdd, contentDescription = null, tint = EmeraldPrimary)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Enroll Student by Email", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("Invite Students by Email", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Add a student's email before or after they create an account. Enrolled classes appear automatically when they sign in.",
+                            text = "Add one or more student emails (comma or newline separated) before or after they create an account. Courses appear automatically when they sign in.",
                             style = MaterialTheme.typography.bodySmall,
                             color = Slate600
                         )
@@ -321,16 +321,17 @@ fun RosterEnrollmentTab(
                         OutlinedTextField(
                             value = emailInput,
                             onValueChange = { emailInput = it },
-                            label = { Text("Student Email Address") },
-                            placeholder = { Text("e.g., student@gmail.com") },
-                            singleLine = true,
+                            label = { Text("Student Email(s)") },
+                            placeholder = { Text("e.g., student1@gmail.com, student2@gmail.com") },
+                            minLines = 2,
+                            maxLines = 4,
                             modifier = Modifier.fillMaxWidth().testTag("enroll_student_email_input")
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Button(
                             onClick = {
                                 if (emailInput.isNotBlank()) {
-                                    onEnrollStudentEmail(emailInput)
+                                    onEnrollStudentEmails(emailInput)
                                     emailInput = ""
                                 }
                             },
@@ -339,7 +340,7 @@ fun RosterEnrollmentTab(
                             colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
                             modifier = Modifier.fillMaxWidth().height(48.dp).testTag("enroll_student_button")
                         ) {
-                            Text("Enroll Student", fontWeight = FontWeight.Bold)
+                            Text("Invite & Sync Student(s)", fontWeight = FontWeight.Bold)
                         }
                     }
                 }

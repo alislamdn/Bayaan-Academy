@@ -114,45 +114,78 @@ object CanvasLmsClient {
         val trimmed = rawInput.trim()
         if (trimmed.isBlank()) return ParsedCanvasOrJoinLink()
 
-        val uri = runCatching { Uri.parse(trimmed) }.getOrNull()
-        if (uri != null && !uri.scheme.isNullOrBlank()) {
-            val classParam = uri.getQueryParameter("classId")
-                ?: uri.getQueryParameter("join")
-                ?: uri.getQueryParameter("code")
-                ?: ""
-            val courseParam = uri.getQueryParameter("courseId")
-                ?: uri.getQueryParameter("course_id")
-                ?: ""
-            val canvasUrlParam = uri.getQueryParameter("canvasUrl").orEmpty()
+        // Plain numeric Canvas Course ID
+        if (trimmed.all { it.isDigit() }) {
+            return ParsedCanvasOrJoinLink(canvasCourseId = trimmed)
+        }
 
-            val segments = uri.pathSegments.orEmpty()
-            val courseIdx = segments.indexOf("courses")
-            val courseFromPath = if (courseIdx >= 0 && courseIdx + 1 < segments.size) {
-                segments[courseIdx + 1]
+        // Normalize schemeless URLs like "school.instructure.com/courses/10425" or "?courseId=10425"
+        val candidateUrl = when {
+            trimmed.startsWith("?") -> "https://bayaan.local/$trimmed"
+            trimmed.startsWith("#") -> "https://bayaan.local/?${trimmed.drop(1).trimStart('?')}"
+            !trimmed.contains("://") && (trimmed.contains("/") || trimmed.contains(".") || trimmed.contains("?")) ->
+                "https://$trimmed"
+            else -> trimmed
+        }
+
+        val uri = runCatching { Uri.parse(candidateUrl) }.getOrNull()
+        val fragmentParams = runCatching {
+            val rawFrag = uri?.fragment?.trim().orEmpty()
+            val qIdx = rawFrag.indexOf('?')
+            val fragQuery = if (qIdx >= 0) rawFrag.substring(qIdx + 1) else rawFrag.trimStart('/', '?')
+            if (fragQuery.contains("=")) Uri.parse("https://bayaan.local/?$fragQuery") else null
+        }.getOrNull()
+
+        val classParam = (
+            uri?.getQueryParameter("classId")
+                ?: uri?.getQueryParameter("join")
+                ?: uri?.getQueryParameter("code")
+                ?: fragmentParams?.getQueryParameter("classId")
+                ?: fragmentParams?.getQueryParameter("join")
+                ?: fragmentParams?.getQueryParameter("code")
+                ?: ""
+            ).trim()
+
+        val courseParam = (
+            uri?.getQueryParameter("courseId")
+                ?: uri?.getQueryParameter("course_id")
+                ?: fragmentParams?.getQueryParameter("courseId")
+                ?: fragmentParams?.getQueryParameter("course_id")
+                ?: ""
+            ).trim()
+
+        val canvasUrlParam = (
+            uri?.getQueryParameter("canvasUrl")
+                ?: fragmentParams?.getQueryParameter("canvasUrl")
+                ?: ""
+            ).trim()
+
+        val courseRegexMatch = Regex("/courses/(\\d+)", RegexOption.IGNORE_CASE)
+            .find(trimmed)
+            ?.groupValues
+            ?.getOrNull(1)
+            .orEmpty()
+
+        val resolvedCourse = courseParam.ifBlank { courseRegexMatch }
+        val host = uri?.host.orEmpty()
+        val scheme = uri?.scheme.orEmpty().ifBlank { "https" }
+        val resolvedCanvasBase = canvasUrlParam.ifBlank {
+            if (host.contains("instructure", ignoreCase = true) ||
+                host.contains("canvas", ignoreCase = true)
+            ) {
+                "$scheme://$host"
             } else ""
+        }
 
-            val resolvedCourse = courseParam.ifBlank { courseFromPath }
-            val resolvedCanvasBase = canvasUrlParam.ifBlank {
-                val host = uri.host.orEmpty()
-                if (host.contains("instructure", ignoreCase = true) ||
-                    host.contains("canvas", ignoreCase = true)
-                ) {
-                    "${uri.scheme}://$host"
-                } else ""
-            }
+        if (classParam.isNotBlank() || resolvedCourse.isNotBlank()) {
             return ParsedCanvasOrJoinLink(
-                classIdOrCode = classParam.trim(),
-                canvasCourseId = resolvedCourse.trim(),
-                canvasInstanceUrl = resolvedCanvasBase.trim()
+                classIdOrCode = classParam,
+                canvasCourseId = resolvedCourse,
+                canvasInstanceUrl = resolvedCanvasBase
             )
         }
 
-        // Plain Canvas numeric Course ID vs Bayaan class code
-        return if (trimmed.all { it.isDigit() }) {
-            ParsedCanvasOrJoinLink(canvasCourseId = trimmed)
-        } else {
-            ParsedCanvasOrJoinLink(classIdOrCode = trimmed)
-        }
+        return ParsedCanvasOrJoinLink(classIdOrCode = trimmed)
     }
 
     suspend fun fetchCourseContent(

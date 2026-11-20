@@ -137,7 +137,8 @@
       "properties": {
         "title": { "type": "string" },
         "description": { "type": "string" },
-        "itemType": { "type": "string", "enum": ["LESSON_LINK", "ASSIGNMENT", "STUDY_MATERIAL"] },
+        "itemType": { "type": "string", "enum": ["LESSON_LINK", "ASSIGNMENT", "STUDY_MATERIAL", "RESOURCE"] },
+        "resourceCategory": { "type": "string" },
         "resourceUrl": { "type": "string" },
         "dueDateLabel": { "type": "string" },
         "lessonContent": { "type": "string" },

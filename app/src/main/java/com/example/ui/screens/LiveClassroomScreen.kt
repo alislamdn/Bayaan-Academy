@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -46,7 +47,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.ScreenShare
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.StopScreenShare
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.Add
@@ -56,22 +59,28 @@ import androidx.compose.material.icons.rounded.Cameraswitch
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Poll
 import androidx.compose.material.icons.rounded.PresentToAll
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.VideocamOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -79,17 +88,20 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -116,10 +128,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.ChatMessage
 import com.example.data.model.Classroom
 import com.example.data.model.LiveParticipant
 import com.example.data.model.LivePoll
 import com.example.data.model.UserProfile
+import com.example.data.model.UserRole
 import com.example.media.PermissionUtils
 import com.example.media.ScreenShareHolder
 import com.example.media.ScreenShareService
@@ -147,13 +161,16 @@ private data class WhiteboardStroke(
     val color: Color
 )
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun LiveClassroomScreen(
     classroom: Classroom,
     profile: UserProfile,
     participants: List<LiveParticipant>,
     polls: List<LivePoll>,
+    messages: List<ChatMessage>,
+    onSendMessage: (String) -> Unit,
+    onTogglePinMessage: (ChatMessage) -> Unit,
     onSyncPresence: (cameraEnabled: Boolean, micMuted: Boolean, handRaised: Boolean, speaking: Boolean, reaction: String) -> Unit,
     onMuteParticipant: (participantUid: String, muted: Boolean, lowerHand: Boolean) -> Unit,
     onMuteAllStudents: () -> Unit,
@@ -172,6 +189,7 @@ fun LiveClassroomScreen(
     onStartScreenShare: (mode: String, title: String, body: String) -> Unit,
     onStopScreenShare: () -> Unit,
     onFeedback: (String) -> Unit,
+    onMinimize: () -> Unit,
     onEndSessionForAll: () -> Unit,
     onLeaveRoom: () -> Unit
 ) {
@@ -191,6 +209,14 @@ fun LiveClassroomScreen(
     var showShareScreenDialog by remember { mutableStateOf(false) }
     var showClassControlsDialog by remember { mutableStateOf(false) }
     var showPollsSheet by remember { mutableStateOf(true) }
+    var showLiveChatSheet by remember { mutableStateOf(false) }
+    var seenMessagesCount by remember { mutableIntStateOf(messages.size) }
+    val unreadChatCount = (messages.size - seenMessagesCount).coerceAtLeast(0)
+    LaunchedEffect(showLiveChatSheet, messages.size) {
+        if (showLiveChatSheet) {
+            seenMessagesCount = messages.size
+        }
+    }
 
     val strokes = remember { mutableStateListOf<WhiteboardStroke>() }
     var activePoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
@@ -287,12 +313,7 @@ fun LiveClassroomScreen(
         }
     }
 
-    val exitRoomCleanly: () -> Unit = {
-        if (isDeviceCaptureActive) ScreenShareService.stop(context)
-        onLeaveRoom()
-    }
-
-    BackHandler(onBack = exitRoomCleanly)
+    BackHandler(onBack = onMinimize)
 
     val animatedRingScale by animateFloatAsState(
         targetValue = if (!micMuted) (1f + micLevel * 0.25f) else 1f,
@@ -414,10 +435,10 @@ fun LiveClassroomScreen(
                     }
                 }
                 IconButton(
-                    onClick = exitRoomCleanly,
-                    modifier = Modifier.size(48.dp).testTag("close_live_room_button")
+                    onClick = onMinimize,
+                    modifier = Modifier.size(48.dp).testTag("minimize_live_room_button")
                 ) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Minimize Live Room", tint = PureWhite)
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Minimize live room without leaving", tint = PureWhite)
                 }
             }
 
@@ -1116,6 +1137,28 @@ fun LiveClassroomScreen(
                         Icon(Icons.Rounded.Poll, contentDescription = "Toggle live poll")
                     }
 
+                    // In-Meeting Live Chat Toggle (does NOT leave the meeting)
+                    BadgedBox(
+                        badge = {
+                            if (unreadChatCount > 0) {
+                                Badge(containerColor = EmeraldPrimary, contentColor = PureWhite) {
+                                    Text(if (unreadChatCount > 9) "9+" else unreadChatCount.toString())
+                                }
+                            }
+                        }
+                    ) {
+                        FilledIconButton(
+                            onClick = { showLiveChatSheet = true },
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = if (showLiveChatSheet) EmeraldPrimary else Slate800,
+                                contentColor = PureWhite
+                            ),
+                            modifier = Modifier.size(48.dp).testTag("live_in_room_chat_button")
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.Chat, contentDescription = "Open live session chat")
+                        }
+                    }
+
                     // Leave or End Class
                     FilledIconButton(
                         onClick = {
@@ -1135,6 +1178,25 @@ fun LiveClassroomScreen(
                     }
                 }
             }
+        }
+    }
+
+    if (showLiveChatSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showLiveChatSheet = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            InMeetingChatSheet(
+                classroom = classroom,
+                profile = profile,
+                messages = messages,
+                onSendMessage = onSendMessage,
+                onTogglePin = onTogglePinMessage,
+                onToggleMuteStudentChat = onToggleMuteStudentChat,
+                onClose = { showLiveChatSheet = false }
+            )
         }
     }
 
@@ -1174,6 +1236,184 @@ fun LiveClassroomScreen(
             onToggleScreenShareProctor = onToggleScreenShareProctor,
             onStartLessonTimer = onStartLessonTimer
         )
+    }
+}
+
+@Composable
+private fun InMeetingChatSheet(
+    classroom: Classroom,
+    profile: UserProfile,
+    messages: List<ChatMessage>,
+    onSendMessage: (String) -> Unit,
+    onTogglePin: (ChatMessage) -> Unit,
+    onToggleMuteStudentChat: (Boolean) -> Unit,
+    onClose: () -> Unit
+) {
+    val isStaff = profile.parsedRole.isStaff
+    val isStudentMuted = classroom.muteStudentChat && profile.parsedRole == UserRole.STUDENT
+    var draft by remember { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(520.dp)
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 16.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.AutoMirrored.Rounded.Chat, contentDescription = null, tint = EmeraldPrimary)
+            Spacer(modifier = Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Live Session Chat",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "${classroom.title} • Stay in meeting while chatting",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Slate700
+                )
+            }
+            if (isStaff) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Mute", style = MaterialTheme.typography.labelSmall, color = Slate700)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Switch(
+                        checked = classroom.muteStudentChat,
+                        onCheckedChange = onToggleMuteStudentChat,
+                        modifier = Modifier.testTag("in_meeting_mute_chat_switch")
+                    )
+                }
+            }
+            IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Rounded.Close, contentDescription = "Close live chat sheet")
+            }
+        }
+
+        if (classroom.pinnedAnnouncementText.isNotBlank()) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Surface(
+                color = EmeraldContainer.copy(alpha = 0.6f),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(10.dp)) {
+                    Icon(Icons.Rounded.PushPin, contentDescription = null, tint = EmeraldDeep, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = classroom.pinnedAnnouncementText,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = EmeraldDeep
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            if (messages.isEmpty()) {
+                Text(
+                    text = "No messages yet. Ask a question or greet the class!",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Slate700,
+                    modifier = Modifier.align(Alignment.Center)
+                )
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(messages, key = { it.id }) { msg ->
+                        Surface(
+                            color = if (msg.pinned) EmeraldContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, if (msg.pinned) EmeraldPrimary.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = msg.senderName,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    RoleBadgeChip(role = msg.parsedRole)
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    if (isStaff) {
+                                        IconButton(onClick = { onTogglePin(msg) }, modifier = Modifier.size(36.dp)) {
+                                            Icon(
+                                                Icons.Rounded.PushPin,
+                                                contentDescription = if (msg.pinned) "Unpin" else "Pin",
+                                                tint = if (msg.pinned) EmeraldPrimary else Slate400,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(text = msg.text, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        if (isStudentMuted) {
+            Surface(
+                color = AmberContainer,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Student chat is currently muted by the teacher.",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = AmberWarning,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        } else {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                items(listOf("Assalamu alaikum!", "Ready to recite", "Question", "JazakAllahu khayran")) { chip ->
+                    AssistChip(
+                        onClick = { draft = if (draft.isBlank()) chip else "$draft $chip" },
+                        label = { Text(chip, style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    placeholder = { Text("Message live class...") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f).testTag("in_meeting_chat_input")
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                FilledIconButton(
+                    onClick = {
+                        if (draft.isNotBlank()) {
+                            onSendMessage(draft)
+                            draft = ""
+                        }
+                    },
+                    enabled = draft.isNotBlank(),
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                    modifier = Modifier.size(48.dp).testTag("in_meeting_chat_send")
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send live chat message")
+                }
+            }
+        }
     }
 }
 

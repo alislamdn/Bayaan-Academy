@@ -45,11 +45,20 @@ interface AcademyRepository {
         dailyProgressEnabled: Boolean
     ): Result<String>
 
+    suspend fun createMultipleCourses(
+        ownerProfile: UserProfile,
+        courses: List<Pair<String, String>>,
+        studentEmails: List<String>,
+        dailyProgressEnabled: Boolean
+    ): Result<List<String>>
+
     suspend fun toggleMuteStudentChat(classId: String, muted: Boolean): Result<Unit>
 
     suspend fun toggleProctorMode(classId: String, active: Boolean): Result<Unit>
 
     suspend fun enrollStudentEmail(classroom: Classroom, studentEmail: String): Result<Unit>
+
+    suspend fun enrollStudentEmails(classroom: Classroom, studentEmails: List<String>): Result<Int>
 
     fun observeMessages(classId: String, uid: String, email: String): Flow<List<ChatMessage>>
 
@@ -79,7 +88,8 @@ interface AcademyRepository {
         dueDateLabel: String,
         lessonContent: String = "",
         maxPoints: Long = 100L,
-        externalSource: String = ""
+        externalSource: String = "",
+        resourceCategory: String = ""
     ): Result<Unit>
 
     fun observeSubmissions(classId: String, uid: String, isStaff: Boolean): Flow<List<ClassworkSubmission>>

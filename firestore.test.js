@@ -838,7 +838,46 @@ test("Canvas Instructure join, Classwork submissions & grading, and Screen-Share
       updatedAt: pastDate(),
     })
   );
+
+  // Teacher posts a RESOURCE library item; Canvas-joined student can read pre-existing messages & resources
+  await assertSucceeds(
+    teacherDb.collection("classrooms").doc("quran_tajweed").collection("messages").doc("pre_msg").set({
+      senderId: TEACHER_UID,
+      senderName: "Ustadh Tariq",
+      senderRole: "TEACHER",
+      text: "Welcome to Quran & Tajweed!",
+      pinned: true,
+      classOwnerId: TEACHER_UID,
+      memberUids: [TEACHER_UID],
+      enrolledEmails: [],
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    teacherDb.collection("classrooms").doc("quran_tajweed").collection("classwork").doc("res_1").set({
+      title: "Makharij PDF Chart",
+      description: "Visual articulation points reference sheet.",
+      itemType: "RESOURCE",
+      resourceCategory: "PDF Guide",
+      resourceUrl: "https://quran.com",
+      authorId: TEACHER_UID,
+      authorName: "Ustadh Tariq",
+      classOwnerId: TEACHER_UID,
+      memberUids: [TEACHER_UID],
+      enrolledEmails: [],
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    canvasJoinerDb.collection("classrooms").doc("quran_tajweed").collection("messages").get()
+  );
+  await assertSucceeds(
+    canvasJoinerDb.collection("classrooms").doc("quran_tajweed").collection("classwork").get()
+  );
 });
+
 
 
 

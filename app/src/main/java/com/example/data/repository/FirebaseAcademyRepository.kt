@@ -173,7 +173,7 @@ class FirebaseAcademyRepository(
             )
 
             val batch = db.batch()
-            val defaultStudentEmail = "student.demo@bayaan.edu"
+            val emptyEmails = emptyList<String>()
             for ((meta, desc) in seeds) {
                 val (classId, title, type) = meta
                 val classRef = db.collection("classrooms").document(classId)
@@ -187,7 +187,7 @@ class FirebaseAcademyRepository(
                     "ownerId" to uid,
                     "staffUids" to listOf(uid),
                     "studentUids" to emptyList<String>(),
-                    "enrolledEmails" to listOf(defaultStudentEmail),
+                    "enrolledEmails" to emptyEmails,
                     "approvedParentUids" to emptyList<String>(),
                     "muteStudentChat" to false,
                     "proctorModeActive" to (title == "Quran & Tajweed"),
@@ -224,7 +224,7 @@ class FirebaseAcademyRepository(
                         "pinned" to pinnedText.isNotEmpty(),
                         "classOwnerId" to uid,
                         "memberUids" to listOf(uid),
-                        "enrolledEmails" to listOf(defaultStudentEmail),
+                        "enrolledEmails" to emptyEmails,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
@@ -237,14 +237,15 @@ class FirebaseAcademyRepository(
                         mapOf(
                             "title" to "$title — Week 1 Study Guide",
                             "description" to "Review key terminology and practice aloud for 15 minutes.",
-                            "itemType" to ClassworkType.STUDY_MATERIAL.name,
+                            "itemType" to ClassworkType.RESOURCE.name,
+                            "resourceCategory" to "PDF Guide",
                             "resourceUrl" to "https://quran.com",
-                            "dueDateLabel" to "This Friday",
+                            "dueDateLabel" to "Resource",
                             "authorId" to uid,
                             "authorName" to profile.name.ifBlank { "Teacher" },
                             "classOwnerId" to uid,
                             "memberUids" to listOf(uid),
-                            "enrolledEmails" to listOf(defaultStudentEmail),
+                            "enrolledEmails" to emptyEmails,
                             "createdAt" to FieldValue.serverTimestamp(),
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
@@ -283,7 +284,7 @@ class FirebaseAcademyRepository(
                             "authorId" to uid,
                             "classOwnerId" to uid,
                             "memberUids" to listOf(uid),
-                            "enrolledEmails" to listOf(defaultStudentEmail),
+                            "enrolledEmails" to emptyEmails,
                             "createdAt" to FieldValue.serverTimestamp(),
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
@@ -425,6 +426,72 @@ class FirebaseAcademyRepository(
         }
     }
 
+    override suspend fun createMultipleCourses(
+        ownerProfile: UserProfile,
+        courses: List<Pair<String, String>>,
+        studentEmails: List<String>,
+        dailyProgressEnabled: Boolean
+    ): Result<List<String>> {
+        val uid = ownerProfile.uid
+        val path = "classrooms"
+        return try {
+            requireUserId()
+            val cleanedCourses = courses.mapNotNull { (title, desc) ->
+                val t = title.trim().take(80)
+                if (t.length >= 2) t to desc.trim().take(240) else null
+            }.take(10)
+            require(cleanedCourses.isNotEmpty()) { "Enter at least one course title (2+ characters)." }
+            val validEmails = studentEmails
+                .map { it.trim().lowercase() }
+                .filter { it.contains("@") && it.length in 3..150 }
+                .distinct()
+                .take(100)
+
+            val batch = db.batch()
+            val createdIds = mutableListOf<String>()
+            for ((cleanTitle, cleanDesc) in cleanedCourses) {
+                val classId = sanitizeId("${cleanTitle.lowercase().replace(" ", "_")}_${UUID.randomUUID().toString().take(6)}")
+                createdIds.add(classId)
+                val classRef = db.collection("classrooms").document(classId)
+                batch.set(
+                    classRef,
+                    mapOf(
+                        "title" to cleanTitle,
+                        "description" to cleanDesc,
+                        "channelType" to ChannelType.CLASS.name,
+                        "ownerId" to uid,
+                        "staffUids" to listOf(uid),
+                        "studentUids" to emptyList<String>(),
+                        "enrolledEmails" to validEmails,
+                        "approvedParentUids" to emptyList<String>(),
+                        "muteStudentChat" to false,
+                        "proctorModeActive" to false,
+                        "dailyProgressEnabled" to dailyProgressEnabled,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                batch.set(
+                    db.collection("class_codes").document(classId),
+                    mapOf(
+                        "title" to cleanTitle,
+                        "classOwnerId" to uid,
+                        "staffUids" to listOf(uid),
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            batch.commit().await()
+            Result.success(createdIds)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
     override suspend fun toggleMuteStudentChat(classId: String, muted: Boolean): Result<Unit> =
         updateClassroomField(classId, "muteStudentChat", muted)
 
@@ -450,15 +517,19 @@ class FirebaseAcademyRepository(
         }
     }
 
-    override suspend fun enrollStudentEmail(classroom: Classroom, studentEmail: String): Result<Unit> {
+    override suspend fun enrollStudentEmail(classroom: Classroom, studentEmail: String): Result<Unit> =
+        enrollStudentEmails(classroom, listOf(studentEmail)).map { Unit }
+
+    override suspend fun enrollStudentEmails(classroom: Classroom, studentEmails: List<String>): Result<Int> {
         val path = "classrooms/${classroom.id}"
         return try {
             requireUserId()
-            val normalized = studentEmail.trim().lowercase()
-            require(normalized.contains("@") && normalized.length in 3..150) {
-                "Enter a valid student email address."
-            }
-            val updatedEmails = (classroom.enrolledEmails + normalized).distinct().take(100)
+            val cleaned = studentEmails
+                .map { it.trim().lowercase() }
+                .filter { it.contains("@") && it.length in 3..150 }
+                .distinct()
+            require(cleaned.isNotEmpty()) { "Enter at least one valid student email address." }
+            val updatedEmails = (classroom.enrolledEmails + cleaned).distinct().take(100)
             db.collection("classrooms").document(classroom.id).update(
                 mapOf(
                     "enrolledEmails" to updatedEmails,
@@ -466,7 +537,7 @@ class FirebaseAcademyRepository(
                 )
             ).await()
             syncSubcollectionMembership(classroom.id, classroom.allMemberUids(), updatedEmails)
-            Result.success(Unit)
+            Result.success(cleaned.size)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -517,17 +588,8 @@ class FirebaseAcademyRepository(
         requireUserId()
         val path = "classrooms/$classId/$subcollection"
         val col = db.collection("classrooms").document(classId).collection(subcollection)
-        val byUid = col.whereArrayContains("memberUids", uid).snapshots()
+        col.snapshots()
             .map { snap -> snap.documents.mapNotNull(mapper) }
-        val normalizedEmail = email.trim().lowercase()
-        val combined = if (normalizedEmail.isNotBlank()) {
-            val byEmail = col.whereArrayContains("enrolledEmails", normalizedEmail).snapshots()
-                .map { snap -> snap.documents.mapNotNull(mapper) }
-            combine(byUid, byEmail) { a, b -> (a + b) }
-        } else {
-            byUid
-        }
-        combined
             .logAndRethrow(uid, OperationType.LIST, path)
             .collect { emit(it) }
     }
@@ -637,7 +699,8 @@ class FirebaseAcademyRepository(
         dueDateLabel: String,
         lessonContent: String,
         maxPoints: Long,
-        externalSource: String
+        externalSource: String,
+        resourceCategory: String
     ): Result<Unit> {
         val path = "classrooms/${classroom.id}/classwork"
         return try {
@@ -650,6 +713,7 @@ class FirebaseAcademyRepository(
                 "title" to cleanTitle,
                 "description" to description.trim().take(1000),
                 "itemType" to itemType.name,
+                "resourceCategory" to resourceCategory.trim().take(40).ifBlank { null },
                 "resourceUrl" to resourceUrl.trim().take(500).ifBlank { null },
                 "dueDateLabel" to dueDateLabel.trim().take(60).ifBlank { null },
                 "lessonContent" to lessonContent.trim().take(3000).ifBlank { null },
@@ -1301,10 +1365,9 @@ class FirebaseAcademyRepository(
     override suspend fun muteAllLiveStudents(classroom: Classroom): Result<Unit> {
         val path = "classrooms/${classroom.id}/live_participants"
         return try {
-            val uid = requireUserId()
+            requireUserId()
             val docs = db.collection("classrooms").document(classroom.id)
                 .collection("live_participants")
-                .whereArrayContains("memberUids", uid)
                 .get()
                 .await()
             if (!docs.isEmpty) {
@@ -1518,8 +1581,19 @@ class FirebaseAcademyRepository(
     ): Result<String> {
         val uid = requireUserId()
         return try {
-            var resolvedClassId = classIdOrCode.trim().takeIf { it.isNotBlank() }?.let { sanitizeId(it) }.orEmpty()
+            val candidateCode = classIdOrCode.trim().takeIf { it.isNotBlank() }?.let { sanitizeId(it) }.orEmpty()
             val cleanCourse = canvasCourseId.trim()
+            var resolvedClassId = ""
+
+            if (candidateCode.isNotBlank()) {
+                val codeSnap = runCatching {
+                    db.collection("class_codes").document(candidateCode).get().await()
+                }.getOrNull()
+                if (codeSnap != null && codeSnap.exists()) {
+                    resolvedClassId = candidateCode
+                }
+            }
+
             if (resolvedClassId.isBlank() && cleanCourse.isNotBlank()) {
                 val safeCourseId = sanitizeId(cleanCourse)
                 val mapping = db.collection("canvas_courses").document(safeCourseId).get().await()
@@ -1530,6 +1604,11 @@ class FirebaseAcademyRepository(
                 }
                 resolvedClassId = mapping.getString("classId").orEmpty()
             }
+
+            if (resolvedClassId.isBlank()) {
+                resolvedClassId = candidateCode
+            }
+
             if (resolvedClassId.isBlank()) {
                 return Result.failure(IllegalArgumentException("Enter a valid Canvas Course URL, Course ID, or Class Code."))
             }
@@ -1593,10 +1672,9 @@ class FirebaseAcademyRepository(
     override suspend fun lowerAllHands(classroom: Classroom): Result<Unit> {
         val path = "classrooms/${classroom.id}/live_participants"
         return try {
-            val uid = requireUserId()
+            requireUserId()
             val docs = db.collection("classrooms").document(classroom.id)
                 .collection("live_participants")
-                .whereArrayContains("memberUids", uid)
                 .get()
                 .await()
             if (!docs.isEmpty) {
