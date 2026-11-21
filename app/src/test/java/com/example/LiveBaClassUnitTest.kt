@@ -1,14 +1,35 @@
 package com.example
 
 import com.example.data.bacwhw.BaCwHwClient
+import com.example.data.model.AttendanceRecord
+import com.example.data.model.AttendanceStatus
 import com.example.data.model.BucksTxType
+import com.example.data.model.ClassworkItem
+import com.example.data.model.ClassworkSubmission
 import com.example.data.model.ClassworkType
 import com.example.data.model.CourseDivision
+import com.example.data.model.ProctorSession
 import com.example.data.model.ProctorStatus
+import com.example.data.model.SubmissionStatus
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
 import com.example.data.repository.DemoAcademyRepository
 import com.example.data.repository.DemoAcademyStore
+import com.example.data.schedule.AcademyDayKind
+import com.example.data.schedule.AcademyScheduleHelper
+import com.example.game.BayaanQuestEngine
+import com.example.game.FallingToken
+import com.example.game.GamePhase
+import com.example.game.QuestDifficulty
+import com.example.game.QuestSoundEffect
+import com.example.game.TokenKind
+import com.example.ui.components.AttendanceRiskLevel
+import com.example.ui.components.computeAttendanceTrends
+import com.example.ui.components.computeStudentDashboardMetrics
+import com.example.ui.components.inferCwHwKind
+import com.example.ui.components.isClassLogEntry
+import com.example.ui.screens.BayaanCampusCatalog
+import com.example.ui.screens.CampusCategory
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -217,5 +238,233 @@ class LiveBaClassUnitTest {
             assertEquals(1L, session.screenShareViolationCount)
             assertTrue(session.screenShareProctored)
         }
+    }
+
+    @Test
+    fun attendanceTrendsGroupsWeeksAndFlagsFrequentlyLateOrAbsentStudents() {
+        val now = 1_763_600_000_000L // Fixed reference timestamp for deterministic buckets
+        val dayMs = 86_400_000L
+        val fmt = java.text.SimpleDateFormat("MMM dd, yyyy", java.util.Locale.US)
+
+        fun rec(email: String, name: String, daysAgo: Int, status: AttendanceStatus) = AttendanceRecord(
+            id = "${email}_$daysAgo",
+            studentEmail = email,
+            studentName = name,
+            dateLabel = fmt.format(java.util.Date(now - daysAgo * dayMs)),
+            status = status.name
+        )
+
+        val records = listOf(
+            rec("amina@bayaan.edu", "Amina Hassan", 0, AttendanceStatus.PRESENT),
+            rec("amina@bayaan.edu", "Amina Hassan", 7, AttendanceStatus.PRESENT),
+            rec("amina@bayaan.edu", "Amina Hassan", 14, AttendanceStatus.PRESENT),
+            rec("zayd@bayaan.edu", "Zayd Omar", 0, AttendanceStatus.LATE),
+            rec("zayd@bayaan.edu", "Zayd Omar", 7, AttendanceStatus.LATE),
+            rec("zayd@bayaan.edu", "Zayd Omar", 14, AttendanceStatus.PRESENT),
+            rec("bilal@bayaan.edu", "Bilal Siddiqui", 0, AttendanceStatus.ABSENT),
+            rec("bilal@bayaan.edu", "Bilal Siddiqui", 7, AttendanceStatus.ABSENT),
+            rec("bilal@bayaan.edu", "Bilal Siddiqui", 14, AttendanceStatus.ABSENT)
+        )
+
+        val report = computeAttendanceTrends(
+            records = records,
+            enrolledEmails = listOf("amina@bayaan.edu", "zayd@bayaan.edu", "bilal@bayaan.edu"),
+            referenceTimeMs = now,
+            weeksWindow = 4
+        )
+
+        assertEquals(4, report.weeklyBuckets.size)
+        assertEquals(9, report.totalRecords)
+        assertEquals(4, report.presentCount)
+        assertEquals(2, report.lateCount)
+        assertEquals(3, report.absentCount)
+        assertEquals(2, report.flaggedCount)
+
+        val bilal = report.studentRisks.first { it.studentEmail == "bilal@bayaan.edu" }
+        val zayd = report.studentRisks.first { it.studentEmail == "zayd@bayaan.edu" }
+        val amina = report.studentRisks.first { it.studentEmail == "amina@bayaan.edu" }
+
+        assertEquals(AttendanceRiskLevel.HIGH_RISK, bilal.riskLevel)
+        assertEquals(AttendanceRiskLevel.WATCH, zayd.riskLevel)
+        assertEquals(AttendanceRiskLevel.ON_TRACK, amina.riskLevel)
+    }
+
+    @Test
+    fun studentDashboardMetricsComputeGradesDeadlinesAndExcludeClassLogs() {
+        val logItem = ClassworkItem(
+            id = "log_1",
+            title = "Surah Al-Mulk Session Log",
+            description = "Practice verses 1-5",
+            itemType = ClassworkType.RESOURCE.name,
+            resourceCategory = "Class Log",
+            dueDateLabel = "Today",
+            maxPoints = 10L
+        )
+        val resourcePdf = ClassworkItem(
+            id = "res_1",
+            title = "Tajweed Chart PDF",
+            itemType = ClassworkType.RESOURCE.name,
+            resourceCategory = "PDF Guide",
+            maxPoints = 100L
+        )
+        val gradedHw = ClassworkItem(
+            id = "cw_1",
+            title = "HW: Surah Al-Mulk Oral Check",
+            itemType = ClassworkType.ASSIGNMENT.name,
+            dueDateLabel = "HW • Yesterday",
+            maxPoints = 100L
+        )
+        val pendingHw = ClassworkItem(
+            id = "cw_2",
+            title = "Tajweed Practice Assignment",
+            itemType = ClassworkType.ASSIGNMENT.name,
+            dueDateLabel = "Due Tomorrow",
+            maxPoints = 50L
+        )
+        val pendingLesson = ClassworkItem(
+            id = "cw_3",
+            title = "Noon Sakinah Interactive Guide",
+            itemType = ClassworkType.STUDY_MATERIAL.name,
+            dueDateLabel = "CW • Today",
+            maxPoints = 100L
+        )
+
+        val submissions = listOf(
+            ClassworkSubmission(
+                id = "sub_1",
+                classworkId = "cw_1",
+                studentUid = "stu_1",
+                status = SubmissionStatus.GRADED.name,
+                gradeScore = 90L
+            )
+        )
+        val quizzes = listOf(
+            ProctorSession(
+                id = "stu_1",
+                studentUid = "stu_1",
+                submittedScore = 100L
+            )
+        )
+
+        assertTrue(isClassLogEntry(logItem))
+        assertFalse(isClassLogEntry(resourcePdf))
+        assertEquals("HW", inferCwHwKind(pendingHw))
+        assertEquals("CW", inferCwHwKind(pendingLesson))
+
+        val metrics = computeStudentDashboardMetrics(
+            studentUid = "stu_1",
+            classworkItems = listOf(logItem, resourcePdf, gradedHw, pendingHw, pendingLesson),
+            submissions = submissions,
+            proctorSessions = quizzes
+        )
+
+        assertEquals(95, metrics.overallGradePct)
+        assertEquals("A", metrics.letterGrade)
+        assertEquals(2, metrics.gradedCount)
+        assertEquals(1, metrics.completedCount)
+        assertEquals(3, metrics.totalLearningCount)
+        assertEquals(2, metrics.upcomingDeadlines.size)
+        assertEquals("cw_2", metrics.upcomingDeadlines.first().classworkId)
+        assertEquals(1, metrics.classLogCount)
+        assertEquals("Surah Al-Mulk Session Log", metrics.latestClassLogTitle)
+    }
+
+    @Test
+    fun bayaanQuestEngineClampsDtScoresCombosAndTriggersHazardHitstop() {
+        val initial = BayaanQuestEngine.startNewGame(
+            difficulty = QuestDifficulty.ES_EXPLORER,
+            bestScore = 0,
+            isMuted = false
+        ).copy(
+            playerX = 0.5f,
+            tokens = listOf(
+                FallingToken(
+                    id = 1,
+                    label = "ش (Sheen)",
+                    kind = TokenKind.TARGET_ANSWER,
+                    x = 0.5f,
+                    y = 0.86f
+                )
+            )
+        )
+
+        val (afterCatch, catchFeedback) = BayaanQuestEngine.stepSimulation(
+            state = initial,
+            rawDtSec = 0.5f, // huge spike should clamp to 0.05s
+            targetPlayerX = 0.5f,
+            keyboardDeltaX = 0f,
+            random = kotlin.random.Random(1)
+        )
+        assertTrue(catchFeedback.caughtCorrect)
+        assertEquals(QuestSoundEffect.CATCH_GOOD, catchFeedback.soundEffect)
+        assertEquals(100, afterCatch.score)
+        assertEquals(1, afterCatch.streak)
+        assertTrue(afterCatch.particles.any { it.active })
+
+        val hazardState = afterCatch.copy(
+            tokens = listOf(
+                FallingToken(
+                    id = 2,
+                    label = "ق (Qaf)",
+                    kind = TokenKind.DISTRACTOR_OR_HAZARD,
+                    x = 0.5f,
+                    y = 0.865f
+                )
+            )
+        )
+        val (afterHazard, hazardFeedback) = BayaanQuestEngine.stepSimulation(
+            state = hazardState,
+            rawDtSec = 0.016f,
+            targetPlayerX = 0.5f,
+            keyboardDeltaX = 0f,
+            random = kotlin.random.Random(2)
+        )
+        assertTrue(hazardFeedback.hitHazard)
+        assertEquals(QuestSoundEffect.HAZARD_HIT, hazardFeedback.soundEffect)
+        assertEquals(initial.lives - 1, afterHazard.lives)
+        assertEquals(0, afterHazard.streak)
+        assertTrue(afterHazard.hitstopSec > 0f)
+        assertTrue(afterHazard.shakeIntensity > 0f)
+    }
+
+    @Test
+    fun bayaanCampusCatalogFiltersCategoriesAndValidatesMapsApiKey() {
+        assertFalse(BayaanCampusCatalog.isMapsApiKeyConfigured(""))
+        assertFalse(BayaanCampusCatalog.isMapsApiKeyConfigured("MY_MAPS_API_KEY"))
+        assertTrue(BayaanCampusCatalog.isMapsApiKeyConfigured("AIzaFakeTestKey123"))
+
+        val all = BayaanCampusCatalog.filterBy(CampusCategory.ALL)
+        val libs = BayaanCampusCatalog.filterBy(CampusCategory.LIBRARIES)
+        assertEquals(BayaanCampusCatalog.locations.size, all.size)
+        assertTrue(libs.isNotEmpty() && libs.all { it.category == CampusCategory.LIBRARIES })
+    }
+
+    @Test
+    fun academyScheduleMarksMonToThuAsLiveAndFridayAsJumuahNoClass() {
+        val monThu = listOf(
+            java.util.Calendar.MONDAY,
+            java.util.Calendar.TUESDAY,
+            java.util.Calendar.WEDNESDAY,
+            java.util.Calendar.THURSDAY
+        )
+        monThu.forEach { dow ->
+            val st = AcademyScheduleHelper.evaluateForDayOfWeek(dow)
+            assertTrue(st.isLiveClassDay)
+            assertFalse(st.isFridayNoClass)
+            assertEquals(AcademyDayKind.LIVE_SCHOOL_DAY, st.dayKind)
+        }
+
+        val friday = AcademyScheduleHelper.evaluateForDayOfWeek(java.util.Calendar.FRIDAY)
+        assertFalse(friday.isLiveClassDay)
+        assertTrue(friday.isFridayNoClass)
+        assertEquals(AcademyDayKind.JUMUAH_OFF_DAY, friday.dayKind)
+        assertEquals("Monday", friday.nextLiveClassDay)
+        assertTrue(friday.bannerTitle.contains("No Live Class", ignoreCase = true))
+
+        val saturday = AcademyScheduleHelper.evaluateForDayOfWeek(java.util.Calendar.SATURDAY)
+        assertFalse(saturday.isLiveClassDay)
+        assertFalse(saturday.isFridayNoClass)
+        assertEquals(AcademyDayKind.WEEKEND_OFF_DAY, saturday.dayKind)
+        assertEquals("Monday", saturday.nextLiveClassDay)
     }
 }

@@ -32,10 +32,13 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
@@ -69,6 +72,7 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,8 +93,13 @@ import com.example.data.model.LivePoll
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
+import com.example.data.schedule.AcademyScheduleHelper
+import com.example.data.schedule.AcademyScheduleStatus
 import com.example.ui.components.DivisionBadgeChip
+import com.example.ui.components.JumuahScheduleBanner
 import com.example.ui.components.RoleBadgeChip
+import com.example.ui.components.StudentDashboardCard
+import com.example.ui.components.computeStudentDashboardMetrics
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.EmeraldContainer
@@ -137,6 +146,12 @@ fun AcademyWorkspaceScreen(
     var showWorkspaceControlsDialog by remember { mutableStateOf(false) }
     var showAllCoursesView by remember { mutableStateOf(false) }
     var showBucksCenter by remember { mutableStateOf(false) }
+    var showAiTutor by remember { mutableStateOf(false) }
+    var aiTutorInitialTab by remember { mutableIntStateOf(0) }
+    var showQuestGame by remember { mutableStateOf(false) }
+    var showMapsExplorer by remember { mutableStateOf(false) }
+    var classworkSubTab by remember { mutableIntStateOf(0) }
+    val scheduleStatus = remember { AcademyScheduleHelper.evaluate() }
 
     val bucksTransactions = (bucksTransactionsState as? UiState.Success)?.data.orEmpty()
     val currentBucksBalance = viewModel.calculateBalance(profile.uid, profile.email, bucksTransactions)
@@ -255,6 +270,9 @@ fun AcademyWorkspaceScreen(
                 onSelectClass = { id ->
                     showAllCoursesView = false
                     showBucksCenter = false
+                    showAiTutor = false
+                    showQuestGame = false
+                    showMapsExplorer = false
                     viewModel.selectClass(id)
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
@@ -262,16 +280,25 @@ fun AcademyWorkspaceScreen(
                 onOpenAllCourses = {
                     showAllCoursesView = true
                     showBucksCenter = false
+                    showAiTutor = false
+                    showQuestGame = false
+                    showMapsExplorer = false
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
                 onOpenBucksCenter = {
                     showBucksCenter = true
                     showAllCoursesView = false
+                    showAiTutor = false
+                    showQuestGame = false
+                    showMapsExplorer = false
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
                 onJoinLiveForClass = { id ->
                     showAllCoursesView = false
                     showBucksCenter = false
+                    showAiTutor = false
+                    showQuestGame = false
+                    showMapsExplorer = false
                     viewModel.enterLiveClassroomFor(id)
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
@@ -294,8 +321,69 @@ fun AcademyWorkspaceScreen(
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
                 onSwitchDemoRole = onSwitchDemoRole,
-                onSignOut = onSignOut
+                onSignOut = onSignOut,
+                showAiTutor = showAiTutor,
+                showQuestGame = showQuestGame,
+                showMapsExplorer = showMapsExplorer,
+                onOpenAiTutor = {
+                    aiTutorInitialTab = 0
+                    showAiTutor = true
+                    showQuestGame = false
+                    showMapsExplorer = false
+                    showBucksCenter = false
+                    showAllCoursesView = false
+                    if (!isExpandedWidth) scope.launch { drawerState.close() }
+                },
+                onOpenLiveVoice = {
+                    aiTutorInitialTab = 1
+                    showAiTutor = true
+                    showQuestGame = false
+                    showMapsExplorer = false
+                    showBucksCenter = false
+                    showAllCoursesView = false
+                    if (!isExpandedWidth) scope.launch { drawerState.close() }
+                },
+                onOpenQuestGame = {
+                    showQuestGame = true
+                    showAiTutor = false
+                    showMapsExplorer = false
+                    showBucksCenter = false
+                    showAllCoursesView = false
+                    if (!isExpandedWidth) scope.launch { drawerState.close() }
+                },
+                onOpenMapsExplorer = {
+                    showMapsExplorer = true
+                    showAiTutor = false
+                    showQuestGame = false
+                    showBucksCenter = false
+                    showAllCoursesView = false
+                    if (!isExpandedWidth) scope.launch { drawerState.close() }
+                }
             )
+        }
+
+        if (showAiTutor) {
+            BayaanAiTutorScreen(
+                selectedClassroom = currentClass,
+                initialModeTab = aiTutorInitialTab,
+                onClose = { showAiTutor = false }
+            )
+            return@BoxWithConstraints
+        }
+
+        if (showQuestGame) {
+            BayaanQuestGameScreen(
+                studentName = profile.name,
+                onClose = { showQuestGame = false }
+            )
+            return@BoxWithConstraints
+        }
+
+        if (showMapsExplorer) {
+            BayaanMapsScreen(
+                onClose = { showMapsExplorer = false }
+            )
+            return@BoxWithConstraints
         }
 
         if (showBucksCenter) {
@@ -359,6 +447,39 @@ fun AcademyWorkspaceScreen(
                             }
                         },
                         actions = {
+                            IconButton(
+                                onClick = {
+                                    aiTutorInitialTab = 0
+                                    showAiTutor = true
+                                },
+                                modifier = Modifier.size(48.dp).testTag("topbar_ai_tutor_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = "Open Bayaan AI & Live Voice",
+                                    tint = EmeraldPrimary
+                                )
+                            }
+                            IconButton(
+                                onClick = { showQuestGame = true },
+                                modifier = Modifier.size(48.dp).testTag("topbar_quest_game_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SportsEsports,
+                                    contentDescription = "Play Noor Quest Game",
+                                    tint = EmeraldDeep
+                                )
+                            }
+                            IconButton(
+                                onClick = { showMapsExplorer = true },
+                                modifier = Modifier.size(48.dp).testTag("topbar_maps_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Map,
+                                    contentDescription = "Open Campus & World Map",
+                                    tint = EmeraldDeep
+                                )
+                            }
                             Surface(
                                 onClick = { showBucksCenter = true },
                                 color = AmberContainer,
@@ -428,6 +549,7 @@ fun AcademyWorkspaceScreen(
                                         text = when {
                                             isEntryLocked -> "Locked"
                                             currentClass.liveSessionActive -> "Live"
+                                            scheduleStatus.isFridayNoClass -> if (profile.parsedRole.isStaff) "Extra" else "No Class"
                                             else -> "Video"
                                         },
                                         style = MaterialTheme.typography.labelLarge,
@@ -519,6 +641,7 @@ fun AcademyWorkspaceScreen(
                             selectedDivisionFilter = selectedDivisionFilter,
                             onSelectDivisionFilter = viewModel::setDivisionFilter,
                             profile = profile,
+                            scheduleStatus = scheduleStatus,
                             onOpenCourse = { id ->
                                 showAllCoursesView = false
                                 viewModel.selectClass(id)
@@ -677,11 +800,53 @@ fun AcademyWorkspaceScreen(
                             }
                         }
 
+                        if (scheduleStatus.isFridayNoClass) {
+                            JumuahScheduleBanner(
+                                scheduleStatus = scheduleStatus,
+                                onOpenAsyncCwHw = {
+                                    classworkSubTab = 0
+                                    viewModel.selectTab(1)
+                                }
+                            )
+                        }
+
+                        if (profile.parsedRole == UserRole.STUDENT) {
+                            val classworkList = (classworkState as? UiState.Success)?.data.orEmpty()
+                            val submissionsList = (submissionsState as? UiState.Success)?.data.orEmpty()
+                            val proctorList = (proctorSessionsState as? UiState.Success)?.data.orEmpty()
+                            val dashboardMetrics = remember(profile.uid, classworkList, submissionsList, proctorList) {
+                                computeStudentDashboardMetrics(
+                                    studentUid = profile.uid,
+                                    classworkItems = classworkList,
+                                    submissions = submissionsList,
+                                    proctorSessions = proctorList
+                                )
+                            }
+                            StudentDashboardCard(
+                                classroom = currentClass,
+                                metrics = dashboardMetrics,
+                                bayaanBucksBalance = currentBucksBalance,
+                                scheduleStatus = scheduleStatus,
+                                onOpenBucksCenter = { showBucksCenter = true },
+                                onOpenCwHw = {
+                                    classworkSubTab = 0
+                                    viewModel.selectTab(1)
+                                },
+                                onOpenClassLog = {
+                                    classworkSubTab = 3
+                                    viewModel.selectTab(1)
+                                }
+                            )
+                        }
+
                         ClassroomTabsContent(
                             classroom = currentClass,
                             profile = profile,
+                            scheduleStatus = scheduleStatus,
                             selectedTabIndex = selectedTabIndex,
                             onSelectTab = viewModel::selectTab,
+                            classworkSubTab = classworkSubTab,
+                            onSelectClassworkSubTab = { classworkSubTab = it },
                             messagesState = messagesState,
                             classworkState = classworkState,
                             submissionsState = submissionsState,
@@ -744,8 +909,11 @@ fun AcademyWorkspaceScreen(
 private fun ClassroomTabsContent(
     classroom: Classroom,
     profile: UserProfile,
+    scheduleStatus: AcademyScheduleStatus,
     selectedTabIndex: Int,
     onSelectTab: (Int) -> Unit,
+    classworkSubTab: Int,
+    onSelectClassworkSubTab: (Int) -> Unit,
     messagesState: UiState<List<com.example.data.model.ChatMessage>>,
     classworkState: UiState<List<com.example.data.model.ClassworkItem>>,
     submissionsState: UiState<List<com.example.data.model.ClassworkSubmission>>,
@@ -808,7 +976,12 @@ private fun ClassroomTabsContent(
             onUpdateBaCourseLink = viewModel::updateBaCourseLink,
             onImportBaCwHwPack = viewModel::importBaCwHwPack,
             onSaveDailyProgress = viewModel::saveDailyProgress,
-            onFeedback = viewModel::showFeedback
+            onFeedback = viewModel::showFeedback,
+            selectedSubTab = classworkSubTab,
+            onSelectSubTab = onSelectClassworkSubTab,
+            onAwardBucks = { toUid, toName, toEmail, amount, reason ->
+                viewModel.awardBayaanBucks(classroom, toUid, toName, toEmail, amount, reason)
+            }
         )
         2 -> ProctorAssessmentsTab(
             classroom = classroom,
@@ -825,6 +998,7 @@ private fun ClassroomTabsContent(
         else -> RosterEnrollmentTab(
             classroom = classroom,
             profile = profile,
+            scheduleStatus = scheduleStatus,
             parentRequestsState = parentRequestsState,
             attendanceState = attendanceState,
             onEnrollStudentEmails = viewModel::enrollStudentEmailsBulk,
@@ -850,6 +1024,7 @@ private fun AllCoursesOverview(
     selectedDivisionFilter: CourseDivision,
     onSelectDivisionFilter: (CourseDivision) -> Unit,
     profile: UserProfile,
+    scheduleStatus: AcademyScheduleStatus,
     onOpenCourse: (String) -> Unit,
     onJoinLiveForClass: (String) -> Unit,
     onCreateStarterDivision: (CourseDivision) -> Unit
@@ -865,6 +1040,14 @@ private fun AllCoursesOverview(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize()
     ) {
+        if (scheduleStatus.isFridayNoClass) {
+            item {
+                JumuahScheduleBanner(
+                    scheduleStatus = scheduleStatus,
+                    modifier = Modifier.padding(horizontal = 0.dp)
+                )
+            }
+        }
         item {
             Surface(
                 color = EmeraldContainer.copy(alpha = 0.45f),
@@ -884,7 +1067,7 @@ private fun AllCoursesOverview(
                                 color = EmeraldDeep
                             )
                             Text(
-                                text = "${visibleCourses.size} course${if (visibleCourses.size == 1) "" else "s"} • Tap Join Live on any class",
+                                text = "${visibleCourses.size} course${if (visibleCourses.size == 1) "" else "s"} • Mon–Thu live schedule (Fri Jumu'ah off)",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Slate600
                             )

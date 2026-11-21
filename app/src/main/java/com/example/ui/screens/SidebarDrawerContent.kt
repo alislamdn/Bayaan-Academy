@@ -26,11 +26,15 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MonetizationOn
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.AlertDialog
@@ -98,6 +102,13 @@ fun SidebarDrawerContent(
     onJoinFromBaCode: (String) -> Unit,
     onSwitchDemoRole: ((UserRole) -> Unit)?,
     onSignOut: () -> Unit,
+    showAiTutor: Boolean = false,
+    showQuestGame: Boolean = false,
+    showMapsExplorer: Boolean = false,
+    onOpenAiTutor: () -> Unit = {},
+    onOpenLiveVoice: () -> Unit = {},
+    onOpenQuestGame: () -> Unit = {},
+    onOpenMapsExplorer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -235,6 +246,64 @@ fun SidebarDrawerContent(
         }
         Spacer(modifier = Modifier.height(12.dp))
 
+        // Interactive Studio: Gemini AI, Live Voice, 2D Arcade Game & Google Maps
+        Text(
+            text = "BAYAAN AI, GAME & MAPS",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = Slate600,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        )
+        NavigationDrawerItem(
+            label = { Text("Bayaan AI & Search", fontWeight = FontWeight.SemiBold) },
+            icon = { Icon(Icons.Rounded.Psychology, contentDescription = null) },
+            selected = showAiTutor,
+            onClick = onOpenAiTutor,
+            colors = NavigationDrawerItemDefaults.colors(
+                selectedContainerColor = EmeraldContainer.copy(alpha = 0.6f),
+                selectedIconColor = EmeraldDeep,
+                selectedTextColor = EmeraldDeep
+            ),
+            modifier = Modifier.padding(vertical = 1.dp).testTag("sidebar_ai_tutor_button")
+        )
+        NavigationDrawerItem(
+            label = { Text("Gemini Live Voice", fontWeight = FontWeight.SemiBold) },
+            icon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null) },
+            selected = false,
+            onClick = onOpenLiveVoice,
+            colors = NavigationDrawerItemDefaults.colors(
+                selectedContainerColor = EmeraldContainer.copy(alpha = 0.6f),
+                selectedIconColor = EmeraldDeep,
+                selectedTextColor = EmeraldDeep
+            ),
+            modifier = Modifier.padding(vertical = 1.dp).testTag("sidebar_live_voice_button")
+        )
+        NavigationDrawerItem(
+            label = { Text("Noor Quest Game", fontWeight = FontWeight.SemiBold) },
+            icon = { Icon(Icons.Rounded.SportsEsports, contentDescription = null) },
+            selected = showQuestGame,
+            onClick = onOpenQuestGame,
+            colors = NavigationDrawerItemDefaults.colors(
+                selectedContainerColor = EmeraldContainer.copy(alpha = 0.6f),
+                selectedIconColor = EmeraldDeep,
+                selectedTextColor = EmeraldDeep
+            ),
+            modifier = Modifier.padding(vertical = 1.dp).testTag("sidebar_quest_game_button")
+        )
+        NavigationDrawerItem(
+            label = { Text("Campus & World Map", fontWeight = FontWeight.SemiBold) },
+            icon = { Icon(Icons.Rounded.Map, contentDescription = null) },
+            selected = showMapsExplorer,
+            onClick = onOpenMapsExplorer,
+            colors = NavigationDrawerItemDefaults.colors(
+                selectedContainerColor = EmeraldContainer.copy(alpha = 0.6f),
+                selectedIconColor = EmeraldDeep,
+                selectedTextColor = EmeraldDeep
+            ),
+            modifier = Modifier.padding(vertical = 1.dp).testTag("sidebar_maps_button")
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+
         // ES / MS / HS Division Filter Chips
         Text(
             text = "DIVISIONS (ES / MS / HS)",
@@ -272,10 +341,12 @@ fun SidebarDrawerContent(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
         )
 
+        val anyStudioOverlay = showBucksCenter || showAiTutor || showQuestGame || showMapsExplorer
+
         NavigationDrawerItem(
             label = { Text("All Courses (${allClassItems.size})", fontWeight = FontWeight.SemiBold) },
             icon = { Icon(Icons.Rounded.GridView, contentDescription = null) },
-            selected = showAllCoursesView && !showBucksCenter,
+            selected = showAllCoursesView && !anyStudioOverlay,
             onClick = onOpenAllCourses,
             colors = NavigationDrawerItemDefaults.colors(
                 selectedContainerColor = EmeraldContainer.copy(alpha = 0.6f),
@@ -335,7 +406,7 @@ fun SidebarDrawerContent(
                             }
                         },
                         icon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null) },
-                        selected = !showAllCoursesView && !showBucksCenter && classroom.id == selectedClassId,
+                        selected = !showAllCoursesView && !anyStudioOverlay && classroom.id == selectedClassId,
                         onClick = { onSelectClass(classroom.id) },
                         colors = NavigationDrawerItemDefaults.colors(
                             selectedContainerColor = EmeraldContainer.copy(alpha = 0.6f),
@@ -391,7 +462,7 @@ fun SidebarDrawerContent(
                         )
                     },
                     icon = { Icon(icon, contentDescription = null) },
-                    selected = !showAllCoursesView && !showBucksCenter && channel.id == selectedClassId,
+                    selected = !showAllCoursesView && !anyStudioOverlay && channel.id == selectedClassId,
                     onClick = { onSelectClass(channel.id) },
                     colors = NavigationDrawerItemDefaults.colors(
                         selectedContainerColor = EmeraldContainer.copy(alpha = 0.6f),

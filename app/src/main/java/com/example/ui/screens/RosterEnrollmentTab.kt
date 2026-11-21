@@ -56,6 +56,7 @@ import androidx.compose.material.icons.rounded.VideocamOff
 import androidx.compose.material3.FilterChip
 import com.example.data.bacwhw.BaCwHwClient
 import com.example.data.model.AttendanceRecord
+import com.example.ui.components.AttendanceTrendsCard
 import com.example.data.model.AttendanceStatus
 import com.example.data.model.Classroom
 import com.example.data.model.LinkRequestStatus
@@ -63,6 +64,9 @@ import com.example.data.model.ParentLinkRequest
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
+import com.example.data.schedule.AcademyScheduleHelper
+import com.example.data.schedule.AcademyScheduleStatus
+import com.example.ui.components.AcademySchedulePill
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.EmeraldContainer
@@ -92,6 +96,7 @@ fun RosterEnrollmentTab(
     onMarkAllPresent: () -> Unit,
     onSetStudentCameraForced: (studentUid: String, forced: Boolean) -> Unit = { _, _ -> },
     onAwardStudentBucks: (toUid: String, toName: String, toEmail: String, amount: Long, reason: String) -> Unit = { _, _, _, _, _ -> },
+    scheduleStatus: AcademyScheduleStatus = remember { AcademyScheduleHelper.evaluate() },
     modifier: Modifier = Modifier
 ) {
     val isStaff = profile.parsedRole.isStaff
@@ -149,11 +154,25 @@ fun RosterEnrollmentTab(
             }
         }
 
+        // Weekly Attendance Trends Dashboard (Teachers & Admins)
+        if (isStaff) {
+            item {
+                val allRecords = (attendanceState as? UiState.Success)?.data.orEmpty()
+                AttendanceTrendsCard(
+                    classTitle = classroom.title,
+                    records = allRecords,
+                    enrolledEmails = classroom.enrolledEmails
+                )
+            }
+        }
+
         // Today's Attendance Check-In & Roll
         item {
             val todayLabel = remember { SimpleDateFormat("MMM dd, yyyy", Locale.US).format(Date()) }
             val records = (attendanceState as? UiState.Success)?.data.orEmpty()
-            val todayRecords = records.filter { it.dateLabel == todayLabel }
+            val todayRecords = records.filter {
+                it.dateLabel == todayLabel || it.dateLabel.equals("Today", ignoreCase = true)
+            }
             val presentCount = todayRecords.count { it.parsedStatus == AttendanceStatus.PRESENT }
             val lateCount = todayRecords.count { it.parsedStatus == AttendanceStatus.LATE }
 
@@ -168,13 +187,22 @@ fun RosterEnrollmentTab(
                         Icon(Icons.Rounded.EventAvailable, contentDescription = null, tint = EmeraldPrimary)
                         Spacer(modifier = Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = if (scheduleStatus.isFridayNoClass) "Friday (Jumu'ah — No Class)" else "Today's Attendance",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                AcademySchedulePill(scheduleStatus = scheduleStatus)
+                            }
                             Text(
-                                text = "Today's Attendance",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "$todayLabel • $presentCount Present, $lateCount Late of ${classroom.enrolledEmails.size} enrolled",
+                                text = if (scheduleStatus.isFridayNoClass) {
+                                    "$todayLabel • Regular live classes run Mon–Thu (optional roll for extra sessions)"
+                                } else {
+                                    "$todayLabel • $presentCount Present, $lateCount Late of ${classroom.enrolledEmails.size} enrolled"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Slate600
                             )

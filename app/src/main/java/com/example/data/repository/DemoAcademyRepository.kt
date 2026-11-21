@@ -29,7 +29,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -45,6 +48,37 @@ object DemoAcademyStore {
 
     private fun tsOffset(minutesAgo: Int): Timestamp =
         Timestamp(Date(System.currentTimeMillis() - minutesAgo * 60_000L))
+
+    private fun dateOffsetLabel(daysAgo: Int): String {
+        val cal = Calendar.getInstance(Locale.US).apply {
+            add(Calendar.DAY_OF_MONTH, -daysAgo)
+        }
+        return SimpleDateFormat("MMM dd, yyyy", Locale.US).format(cal.time)
+    }
+
+    private fun demoAtt(
+        id: String,
+        email: String,
+        name: String,
+        uid: String,
+        daysAgo: Int,
+        status: AttendanceStatus,
+        ownerId: String = TEACHER_UID
+    ): AttendanceRecord {
+        val ts = tsOffset(daysAgo * 1440 + 30)
+        return AttendanceRecord(
+            id = id,
+            studentEmail = email,
+            studentName = name,
+            studentUid = uid,
+            dateLabel = dateOffsetLabel(daysAgo),
+            status = status.name,
+            markedByUid = TEACHER_UID,
+            classOwnerId = ownerId,
+            createdAt = ts,
+            updatedAt = ts
+        )
+    }
 
     val profiles = MutableStateFlow(
         mapOf(
@@ -349,18 +383,47 @@ object DemoAcademyStore {
         mapOf(
             "quran_tajweed" to listOf(
                 ClassworkItem(
+                    id = "log_qt_1",
+                    title = "Surah Al-Mulk (1–5) — Noon Sakinah & Madd Review",
+                    description = "Tajweed Practice Assignment: Surah Al-Mulk 1–5 (Due Tomorrow)",
+                    itemType = ClassworkType.RESOURCE.name,
+                    resourceCategory = "Class Log",
+                    resourceUrl = "",
+                    dueDateLabel = "Today",
+                    lessonContent = "Attendance: 2/2 present (Amina, Zayd). Practiced Izhar Halqi and 2-count Madd Munfasil recitation.",
+                    maxPoints = 10L,
+                    externalSource = "BA_CW_HW",
+                    authorId = TEACHER_UID,
+                    authorName = "Ustadha Maryam Aziz",
+                    createdAt = tsOffset(15)
+                ),
+                ClassworkItem(
                     id = "cw_qt_1",
                     title = "Noon Sakinah & Tanween Interactive Guide",
                     description = "Visual guide covering Idgham, Ikhfa, Izhar, and Iqlab with Surah examples.",
                     itemType = ClassworkType.STUDY_MATERIAL.name,
                     resourceUrl = "https://quran.com/67",
-                    dueDateLabel = "Review Daily",
+                    dueDateLabel = "CW • Review Daily",
                     lessonContent = "Lesson Focus — Four Rules of Noon Sakinah (نْ) & Tanween:\n\n1. Izhar Halqi (Clear Pronunciation): Before throat letters ء هـ ع ح غ خ.\n2. Idgham (Merging): Before ي ر م ل و ن (with Ghunnah on ي ن م و, without Ghunnah on ل ر).\n3. Iqlab (Conversion): Before ب — pronounce as hidden Meem with 2-count Ghunnah.\n4. Ikhfa Haqiqi (Concealment): Before the remaining 15 letters with gentle nasalization.\n\nPractice Activity: Read Surah Al-Mulk verses 1–5 aloud and highlight every Noon Sakinah rule.",
                     maxPoints = 100L,
                     externalSource = "BA_CW_HW",
                     authorId = TEACHER_UID,
                     authorName = "Ustadha Maryam Aziz",
                     createdAt = tsOffset(120)
+                ),
+                ClassworkItem(
+                    id = "cw_qt_4",
+                    title = "HW: Surah Al-Mulk 1–3 Oral Tajweed Check",
+                    description = "Submit recitation notes highlighting Qalqalah and Ghunnah counts.",
+                    itemType = ClassworkType.ASSIGNMENT.name,
+                    resourceUrl = "",
+                    dueDateLabel = "HW • Completed",
+                    lessonContent = "Record your 2-count Ghunnah markers across verses 1–3.",
+                    maxPoints = 100L,
+                    externalSource = "BA_CW_HW",
+                    authorId = TEACHER_UID,
+                    authorName = "Ustadha Maryam Aziz",
+                    createdAt = tsOffset(140)
                 ),
                 ClassworkItem(
                     id = "cw_qt_3",
@@ -392,6 +455,21 @@ object DemoAcademyStore {
             ),
             "islamic_studies" to listOf(
                 ClassworkItem(
+                    id = "log_is_1",
+                    title = "Seerah Chapter 4 — Makkan Perseverance & Adab",
+                    description = "Reflection Essay: Patience in Makkah (Due Friday)",
+                    itemType = ClassworkType.RESOURCE.name,
+                    resourceCategory = "Class Log",
+                    resourceUrl = "",
+                    dueDateLabel = "Yesterday",
+                    lessonContent = "Covered Dar al-Arqam lessons and early community support.",
+                    maxPoints = 10L,
+                    externalSource = "BA_CW_HW",
+                    authorId = TEACHER_UID,
+                    authorName = "Ustadha Maryam Aziz",
+                    createdAt = tsOffset(110)
+                ),
+                ClassworkItem(
                     id = "cw_is_1",
                     title = "Reflection Essay: Patience in Makkah",
                     description = "Write 150 words summarizing 3 lessons from early Makkan perseverance.",
@@ -418,6 +496,20 @@ object DemoAcademyStore {
                     authorId = TEACHER_UID,
                     authorName = "Ustadha Maryam Aziz",
                     createdAt = tsOffset(150)
+                ),
+                ClassworkItem(
+                    id = "cw_ar_2",
+                    title = "HW: Connecting Jim, Ha, and Kha Practice",
+                    description = "Write 6 vocabulary words in initial, medial, and final positions.",
+                    itemType = ClassworkType.ASSIGNMENT.name,
+                    resourceUrl = "",
+                    dueDateLabel = "HW • Graded",
+                    lessonContent = "Focus on baseline alignment and dot placement for ج ح خ.",
+                    maxPoints = 100L,
+                    externalSource = "BA_CW_HW",
+                    authorId = TEACHER_UID,
+                    authorName = "Ustadha Maryam Aziz",
+                    createdAt = tsOffset(170)
                 )
             )
         )
@@ -426,6 +518,22 @@ object DemoAcademyStore {
     val submissionsByClass = MutableStateFlow(
         mapOf(
             "quran_tajweed" to listOf(
+                ClassworkSubmission(
+                    id = "cw_qt_4_${STUDENT_UID}",
+                    classworkId = "cw_qt_4",
+                    classworkTitle = "HW: Surah Al-Mulk 1–3 Oral Tajweed Check",
+                    studentUid = STUDENT_UID,
+                    studentName = "Amina Hassan",
+                    studentEmail = DEMO_STUDENT_EMAIL,
+                    responseText = "Practiced verses 1-3 with 2-count Ghunnah and clear Qalqalah on Tabaraka/Khalaqa.",
+                    attachmentUrl = "",
+                    status = SubmissionStatus.GRADED.name,
+                    gradeScore = 95L,
+                    teacherFeedback = "MashaAllah! Crisp Qalqalah and consistent Ghunnah timing.",
+                    classOwnerId = TEACHER_UID,
+                    createdAt = tsOffset(100),
+                    updatedAt = tsOffset(50)
+                ),
                 ClassworkSubmission(
                     id = "cw_qt_3_demo_zayd_uid",
                     classworkId = "cw_qt_3",
@@ -457,6 +565,24 @@ object DemoAcademyStore {
                     classOwnerId = TEACHER_UID,
                     createdAt = tsOffset(35),
                     updatedAt = tsOffset(35)
+                )
+            ),
+            "arabic_level_1" to listOf(
+                ClassworkSubmission(
+                    id = "cw_ar_2_${STUDENT_UID}",
+                    classworkId = "cw_ar_2",
+                    classworkTitle = "HW: Connecting Jim, Ha, and Kha Practice",
+                    studentUid = STUDENT_UID,
+                    studentName = "Amina Hassan",
+                    studentEmail = DEMO_STUDENT_EMAIL,
+                    responseText = "Completed all 6 connecting letter forms neatly.",
+                    attachmentUrl = "",
+                    status = SubmissionStatus.GRADED.name,
+                    gradeScore = 92L,
+                    teacherFeedback = "Very neat letter joins, keep up the neatness!",
+                    classOwnerId = TEACHER_UID,
+                    createdAt = tsOffset(130),
+                    updatedAt = tsOffset(90)
                 )
             )
         )
@@ -701,42 +827,35 @@ object DemoAcademyStore {
     val attendanceByClass = MutableStateFlow(
         mapOf(
             "quran_tajweed" to listOf(
-                AttendanceRecord(
-                    id = "att_amina_today",
-                    studentEmail = DEMO_STUDENT_EMAIL,
-                    studentName = "Amina Hassan",
-                    studentUid = STUDENT_UID,
-                    dateLabel = "Today",
-                    status = AttendanceStatus.PRESENT.name,
-                    markedByUid = STUDENT_UID,
-                    classOwnerId = TEACHER_UID,
-                    createdAt = tsOffset(14),
-                    updatedAt = tsOffset(14)
-                ),
-                AttendanceRecord(
-                    id = "att_zayd_today",
-                    studentEmail = "zayd@bayaan.edu",
-                    studentName = "Zayd Omar",
-                    studentUid = "demo_zayd_uid",
-                    dateLabel = "Today",
-                    status = AttendanceStatus.PRESENT.name,
-                    markedByUid = TEACHER_UID,
-                    classOwnerId = TEACHER_UID,
-                    createdAt = tsOffset(12),
-                    updatedAt = tsOffset(12)
-                ),
-                AttendanceRecord(
-                    id = "att_bilal_today",
-                    studentEmail = "bilal.new@bayaan.edu",
-                    studentName = "Bilal Siddiqui",
-                    studentUid = "demo_bilal_uid",
-                    dateLabel = "Today",
-                    status = AttendanceStatus.LATE.name,
-                    markedByUid = TEACHER_UID,
-                    classOwnerId = TEACHER_UID,
-                    createdAt = tsOffset(8),
-                    updatedAt = tsOffset(8)
-                )
+                // Today (daysAgo = 0)
+                demoAtt("att_qt_amina_0", DEMO_STUDENT_EMAIL, "Amina Hassan", STUDENT_UID, 0, AttendanceStatus.PRESENT),
+                demoAtt("att_qt_zayd_0", "zayd@bayaan.edu", "Zayd Omar", "demo_zayd_uid", 0, AttendanceStatus.LATE),
+                demoAtt("att_qt_bilal_0", "bilal.new@bayaan.edu", "Bilal Siddiqui", "demo_bilal_uid", 0, AttendanceStatus.ABSENT),
+                // 2-4 days ago
+                demoAtt("att_qt_amina_2", DEMO_STUDENT_EMAIL, "Amina Hassan", STUDENT_UID, 2, AttendanceStatus.PRESENT),
+                demoAtt("att_qt_zayd_2", "zayd@bayaan.edu", "Zayd Omar", "demo_zayd_uid", 2, AttendanceStatus.LATE),
+                demoAtt("att_qt_bilal_2", "bilal.new@bayaan.edu", "Bilal Siddiqui", "demo_bilal_uid", 2, AttendanceStatus.ABSENT),
+                // 1 week ago
+                demoAtt("att_qt_amina_7", DEMO_STUDENT_EMAIL, "Amina Hassan", STUDENT_UID, 7, AttendanceStatus.PRESENT),
+                demoAtt("att_qt_zayd_7", "zayd@bayaan.edu", "Zayd Omar", "demo_zayd_uid", 7, AttendanceStatus.LATE),
+                demoAtt("att_qt_bilal_7", "bilal.new@bayaan.edu", "Bilal Siddiqui", "demo_bilal_uid", 7, AttendanceStatus.ABSENT),
+                demoAtt("att_qt_amina_9", DEMO_STUDENT_EMAIL, "Amina Hassan", STUDENT_UID, 9, AttendanceStatus.PRESENT),
+                demoAtt("att_qt_zayd_9", "zayd@bayaan.edu", "Zayd Omar", "demo_zayd_uid", 9, AttendanceStatus.PRESENT),
+                demoAtt("att_qt_bilal_9", "bilal.new@bayaan.edu", "Bilal Siddiqui", "demo_bilal_uid", 9, AttendanceStatus.LATE),
+                // 2 weeks ago
+                demoAtt("att_qt_amina_14", DEMO_STUDENT_EMAIL, "Amina Hassan", STUDENT_UID, 14, AttendanceStatus.PRESENT),
+                demoAtt("att_qt_zayd_14", "zayd@bayaan.edu", "Zayd Omar", "demo_zayd_uid", 14, AttendanceStatus.LATE),
+                demoAtt("att_qt_bilal_14", "bilal.new@bayaan.edu", "Bilal Siddiqui", "demo_bilal_uid", 14, AttendanceStatus.PRESENT),
+                // 3 weeks ago
+                demoAtt("att_qt_amina_21", DEMO_STUDENT_EMAIL, "Amina Hassan", STUDENT_UID, 21, AttendanceStatus.PRESENT),
+                demoAtt("att_qt_zayd_21", "zayd@bayaan.edu", "Zayd Omar", "demo_zayd_uid", 21, AttendanceStatus.PRESENT),
+                demoAtt("att_qt_bilal_21", "bilal.new@bayaan.edu", "Bilal Siddiqui", "demo_bilal_uid", 21, AttendanceStatus.ABSENT)
+            ),
+            "islamic_studies" to listOf(
+                demoAtt("att_is_amina_1", DEMO_STUDENT_EMAIL, "Amina Hassan", STUDENT_UID, 1, AttendanceStatus.PRESENT, ADMIN_UID),
+                demoAtt("att_is_zayd_1", "zayd@bayaan.edu", "Zayd Omar", "demo_zayd_uid", 1, AttendanceStatus.LATE, ADMIN_UID),
+                demoAtt("att_is_amina_8", DEMO_STUDENT_EMAIL, "Amina Hassan", STUDENT_UID, 8, AttendanceStatus.PRESENT, ADMIN_UID),
+                demoAtt("att_is_zayd_8", "zayd@bayaan.edu", "Zayd Omar", "demo_zayd_uid", 8, AttendanceStatus.ABSENT, ADMIN_UID)
             )
         )
     )
@@ -1717,18 +1836,22 @@ class DemoAcademyRepository : AcademyRepository {
         markedByUid: String
     ): Result<Unit> {
         val cleanEmail = studentEmail.trim().lowercase()
-        val id = "att_${cleanEmail.hashCode()}"
+        val todayLabel = SimpleDateFormat("MMM dd, yyyy", Locale.US).format(Date())
+        val id = "att_${cleanEmail.hashCode()}_${todayLabel.hashCode()}"
         val cleanName = studentName.trim().ifBlank { cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() } }
         DemoAcademyStore.attendanceByClass.update { map ->
             val list = map[classroom.id].orEmpty().toMutableList()
-            val idx = list.indexOfFirst { it.studentEmail.equals(cleanEmail, ignoreCase = true) }
+            val idx = list.indexOfFirst {
+                it.studentEmail.equals(cleanEmail, ignoreCase = true) &&
+                    (it.dateLabel == todayLabel || it.dateLabel.equals("Today", ignoreCase = true))
+            }
             val existing = if (idx >= 0) list[idx] else null
             val next = AttendanceRecord(
                 id = existing?.id ?: id,
                 studentEmail = cleanEmail,
                 studentName = cleanName,
                 studentUid = studentUid.ifBlank { existing?.studentUid.orEmpty() },
-                dateLabel = "Today",
+                dateLabel = todayLabel,
                 status = status.name,
                 markedByUid = markedByUid,
                 classOwnerId = classroom.ownerId,

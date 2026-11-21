@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -33,7 +34,9 @@ import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.Grade
+import androidx.compose.material.icons.rounded.HistoryEdu
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.UploadFile
@@ -82,17 +85,24 @@ import com.example.data.model.SubmissionStatus
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
 import com.example.ui.components.DivisionBadgeChip
+import com.example.ui.components.inferCwHwKind
+import com.example.ui.components.isClassLogEntry
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.EmeraldContainer
 import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.IndigoAccent
+import com.example.ui.theme.IndigoContainer
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.RoseDanger
 import com.example.ui.theme.SkyContainer
 import com.example.ui.theme.SkyInfo
 import com.example.ui.theme.Slate600
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun ClassworkProgressTab(
@@ -109,15 +119,27 @@ fun ClassworkProgressTab(
     onImportBaCwHwPack: (division: CourseDivision, baCourseCode: String) -> Unit,
     onSaveDailyProgress: (DailyProgressEntry) -> Unit,
     onFeedback: (String) -> Unit,
+    selectedSubTab: Int? = null,
+    onSelectSubTab: ((Int) -> Unit)? = null,
+    onAwardBucks: (toUid: String, toName: String, toEmail: String, amount: Long, reason: String) -> Unit = { _, _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val isStaff = profile.parsedRole.isStaff
-    var subTab by remember { mutableIntStateOf(0) }
+    var internalSubTab by remember { mutableIntStateOf(0) }
+    val subTab = selectedSubTab ?: internalSubTab
+    fun updateSubTab(nextTab: Int) {
+        internalSubTab = nextTab
+        onSelectSubTab?.invoke(nextTab)
+    }
+
     var filterType by remember { mutableStateOf<ClassworkType?>(null) }
+    var cwHwFilter by remember { mutableStateOf("ALL") }
     var resourceCategoryFilter by remember { mutableStateOf("All") }
     var resourceSearch by remember { mutableStateOf("") }
+    var classLogSearch by remember { mutableStateOf("") }
     var bookmarkedIds by remember(profile.uid) { mutableStateOf(setOf<String>()) }
     var showAddClassworkDialog by remember { mutableStateOf(false) }
+    var showAddClassLogDialog by remember { mutableStateOf(false) }
     var defaultAddType by remember { mutableStateOf(ClassworkType.ASSIGNMENT) }
     var showBaCwHwDialog by remember { mutableStateOf(false) }
     var readingLessonItem by remember { mutableStateOf<ClassworkItem?>(null) }
@@ -125,11 +147,12 @@ fun ClassworkProgressTab(
     var gradingClassworkItem by remember { mutableStateOf<ClassworkItem?>(null) }
     var editingProgressTarget by remember { mutableStateOf<DailyProgressEntry?>(null) }
     val uriHandler = LocalUriHandler.current
+    val clipboardManager = LocalClipboardManager.current
 
     val submissions = (submissionsState as? UiState.Success)?.data.orEmpty()
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Sub-navigation Pills: Classwork & Grades | Resource Library | Daily Progress Sheet
+        // Sub-navigation Pills: BA CW/HW | Resource Library | Daily Progress Sheet | Class Log
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
@@ -138,9 +161,9 @@ fun ClassworkProgressTab(
             item {
                 FilterChip(
                     selected = subTab == 0,
-                    onClick = { subTab = 0 },
+                    onClick = { updateSubTab(0) },
                     leadingIcon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    label = { Text("Learning & Work") },
+                    label = { Text("BA CW/HW") },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = EmeraldContainer,
                         selectedLabelColor = EmeraldDeep
@@ -151,7 +174,7 @@ fun ClassworkProgressTab(
             item {
                 FilterChip(
                     selected = subTab == 1,
-                    onClick = { subTab = 1 },
+                    onClick = { updateSubTab(1) },
                     leadingIcon = { Icon(Icons.Rounded.FolderCopy, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     label = { Text("Resource Library") },
                     colors = FilterChipDefaults.filterChipColors(
@@ -164,7 +187,7 @@ fun ClassworkProgressTab(
             item {
                 FilterChip(
                     selected = subTab == 2,
-                    onClick = { subTab = 2 },
+                    onClick = { updateSubTab(2) },
                     leadingIcon = { Icon(Icons.Rounded.Checklist, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     label = { Text("Daily Progress Sheet") },
                     colors = FilterChipDefaults.filterChipColors(
@@ -172,6 +195,19 @@ fun ClassworkProgressTab(
                         selectedLabelColor = EmeraldDeep
                     ),
                     modifier = Modifier.testTag("subtab_daily_progress")
+                )
+            }
+            item {
+                FilterChip(
+                    selected = subTab == 3,
+                    onClick = { updateSubTab(3) },
+                    leadingIcon = { Icon(Icons.Rounded.HistoryEdu, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    label = { Text("Class Log") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = EmeraldContainer,
+                        selectedLabelColor = EmeraldDeep
+                    ),
+                    modifier = Modifier.testTag("subtab_class_log")
                 )
             }
         }
@@ -220,7 +256,7 @@ fun ClassworkProgressTab(
                     is UiState.Loading -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
                     is UiState.Error -> Text(classworkState.message, color = RoseDanger, modifier = Modifier.align(Alignment.Center).padding(16.dp))
                     is UiState.Success -> {
-                        val items = classworkState.data
+                        val items = classworkState.data.filter { !isClassLogEntry(it) }
                         val myDoneIds = submissions.filter { it.studentUid == profile.uid }.map { it.classworkId }.toSet()
                         val completedCount = items.count { it.id in myDoneIds }
                         val pendingToGradeCount = submissions.count { it.parsedStatus == SubmissionStatus.SUBMITTED }
@@ -251,40 +287,97 @@ fun ClassworkProgressTab(
 
                             if (items.isNotEmpty()) {
                                 item {
-                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        item {
-                                            FilterChip(
-                                                selected = filterType == null,
-                                                onClick = { filterType = null },
-                                                label = { Text("All (${items.size})") },
-                                                colors = FilterChipDefaults.filterChipColors(
-                                                    selectedContainerColor = EmeraldContainer,
-                                                    selectedLabelColor = EmeraldDeep
-                                                )
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            val cwCount = items.count { inferCwHwKind(it) == "CW" }
+                                            val hwCount = items.count { inferCwHwKind(it) == "HW" }
+                                            val pendingCount = items.count { item ->
+                                                if (isStaff) {
+                                                    submissions.any { it.classworkId == item.id && it.parsedStatus == SubmissionStatus.SUBMITTED }
+                                                } else {
+                                                    item.id !in myDoneIds && item.parsedType != ClassworkType.RESOURCE
+                                                }
+                                            }
+                                            val gradedCount = items.count { item ->
+                                                submissions.any {
+                                                    it.classworkId == item.id &&
+                                                        (isStaff || it.studentUid == profile.uid) &&
+                                                        it.parsedStatus == SubmissionStatus.GRADED
+                                                }
+                                            }
+                                            val chips = listOf(
+                                                "ALL" to "All (${items.size})",
+                                                "CW" to "CW ($cwCount)",
+                                                "HW" to "HW ($hwCount)",
+                                                "PENDING" to "Pending ($pendingCount)",
+                                                "GRADED" to "Graded ($gradedCount)"
                                             )
+                                            items(chips) { (key, label) ->
+                                                FilterChip(
+                                                    selected = cwHwFilter == key,
+                                                    onClick = { cwHwFilter = key },
+                                                    label = { Text(label) },
+                                                    colors = FilterChipDefaults.filterChipColors(
+                                                        selectedContainerColor = EmeraldContainer,
+                                                        selectedLabelColor = EmeraldDeep
+                                                    ),
+                                                    modifier = Modifier.testTag("cwhw_filter_${key.lowercase()}")
+                                                )
+                                            }
                                         }
-                                        items(ClassworkType.entries) { cType ->
-                                            val count = items.count { it.parsedType == cType }
-                                            FilterChip(
-                                                selected = filterType == cType,
-                                                onClick = { filterType = if (filterType == cType) null else cType },
-                                                label = { Text("${cType.label} ($count)") },
-                                                colors = FilterChipDefaults.filterChipColors(
-                                                    selectedContainerColor = EmeraldContainer,
-                                                    selectedLabelColor = EmeraldDeep
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            item {
+                                                FilterChip(
+                                                    selected = filterType == null,
+                                                    onClick = { filterType = null },
+                                                    label = { Text("All Types") },
+                                                    colors = FilterChipDefaults.filterChipColors(
+                                                        selectedContainerColor = SkyContainer,
+                                                        selectedLabelColor = SkyInfo
+                                                    )
                                                 )
-                                            )
+                                            }
+                                            items(ClassworkType.entries) { cType ->
+                                                val count = items.count { it.parsedType == cType }
+                                                FilterChip(
+                                                    selected = filterType == cType,
+                                                    onClick = { filterType = if (filterType == cType) null else cType },
+                                                    label = { Text("${cType.label} ($count)") },
+                                                    colors = FilterChipDefaults.filterChipColors(
+                                                        selectedContainerColor = SkyContainer,
+                                                        selectedLabelColor = SkyInfo
+                                                    )
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
 
-                            val visibleItems = if (filterType == null) items else items.filter { it.parsedType == filterType }
+                            val visibleItems = items.filter { item ->
+                                val matchesType = filterType == null || item.parsedType == filterType
+                                val matchesMode = when (cwHwFilter) {
+                                    "CW" -> inferCwHwKind(item) == "CW"
+                                    "HW" -> inferCwHwKind(item) == "HW"
+                                    "PENDING" -> if (isStaff) {
+                                        submissions.any { it.classworkId == item.id && it.parsedStatus == SubmissionStatus.SUBMITTED }
+                                    } else {
+                                        item.id !in myDoneIds && item.parsedType != ClassworkType.RESOURCE
+                                    }
+                                    "GRADED" -> submissions.any {
+                                        it.classworkId == item.id &&
+                                            (isStaff || it.studentUid == profile.uid) &&
+                                            it.parsedStatus == SubmissionStatus.GRADED
+                                    }
+                                    else -> true
+                                }
+                                matchesType && matchesMode
+                            }
 
                             if (visibleItems.isEmpty()) {
                                 item {
                                     Text(
-                                        text = if (items.isEmpty()) "No classwork posted yet." else "No ${filterType?.label?.lowercase()} posted yet.",
+                                        text = if (items.isEmpty()) "No BA CW/HW items posted yet." else "No matching BA CW/HW items for this filter.",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = Slate600,
                                         modifier = Modifier.padding(16.dp)
@@ -380,9 +473,11 @@ fun ClassworkProgressTab(
                         is UiState.Error -> Text(classworkState.message, color = RoseDanger, modifier = Modifier.align(Alignment.Center).padding(16.dp))
                         is UiState.Success -> {
                             val libraryItems = classworkState.data.filter { item ->
-                                item.parsedType == ClassworkType.RESOURCE ||
-                                    item.parsedType == ClassworkType.STUDY_MATERIAL ||
-                                    item.parsedType == ClassworkType.LESSON_LINK
+                                !isClassLogEntry(item) && (
+                                    item.parsedType == ClassworkType.RESOURCE ||
+                                        item.parsedType == ClassworkType.STUDY_MATERIAL ||
+                                        item.parsedType == ClassworkType.LESSON_LINK
+                                    )
                             }
                             val q = resourceSearch.trim()
                             val filtered = libraryItems.filter { item ->
@@ -491,7 +586,7 @@ fun ClassworkProgressTab(
                     }
                 }
             }
-        } else {
+        } else if (subTab == 2) {
             // Daily Progress Sheet
             if (!classroom.dailyProgressEnabled) {
                 Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
@@ -560,7 +655,180 @@ fun ClassworkProgressTab(
                     }
                 }
             }
+        } else {
+            // Class Log Sub-Tab (subTab == 3)
+            val allClasswork = (classworkState as? UiState.Success)?.data.orEmpty()
+            val classLogs = allClasswork.filter { isClassLogEntry(it) }
+            val progressCount = (progressState as? UiState.Success)?.data?.size ?: 0
+            val todayLabel = remember {
+                SimpleDateFormat("MMM dd, yyyy", Locale.US).format(Date())
+            }
+
+            Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                if (isStaff) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                    ) {
+                        Button(
+                            onClick = { showAddClassLogDialog = true },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("add_class_log_button")
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Add Class Log", fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val nonLog = allClasswork.filter { !isClassLogEntry(it) }
+                                val latestTopic = nonLog.firstOrNull()?.title ?: "${classroom.title} Session"
+                                val latestCwHw = nonLog.firstOrNull { it.parsedType == ClassworkType.ASSIGNMENT }?.title
+                                    ?: "Review class notes & practice exercises"
+                                val notes = buildString {
+                                    append("Auto-logged session for ${classroom.title}. ")
+                                    append("Enrolled: ${classroom.enrolledEmails.size} students. ")
+                                    append("Daily Progress entries recorded: $progressCount. ")
+                                    if (classroom.liveSessionActive) append("Live session active.")
+                                }
+                                onAddClasswork(
+                                    latestTopic,
+                                    latestCwHw,
+                                    ClassworkType.RESOURCE,
+                                    "",
+                                    todayLabel,
+                                    notes,
+                                    10L,
+                                    "Class Log"
+                                )
+                                onFeedback("Auto-logged session for $todayLabel")
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("auto_log_session_button")
+                        ) {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Auto-Log", maxLines = 1)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                ) {
+                    OutlinedTextField(
+                        value = classLogSearch,
+                        onValueChange = { classLogSearch = it },
+                        placeholder = { Text("Search topics, dates, CW/HW...") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("class_log_search_input")
+                    )
+                    if (classLogs.isNotEmpty()) {
+                        OutlinedButton(
+                            onClick = {
+                                val summary = classLogs.joinToString("\n\n") { log ->
+                                    "[${log.dueDateLabel.ifBlank { "Session" }}] ${log.title}\n" +
+                                        "CW/HW: ${log.description.ifBlank { "None" }}\n" +
+                                        "Notes: ${log.lessonContent.ifBlank { "—" }}"
+                                }
+                                clipboardManager.setText(AnnotatedString(summary))
+                                onFeedback("Copied ${classLogs.size} Class Log entries!")
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("copy_class_log_summary_button")
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy Class Log Summary", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    when (classworkState) {
+                        is UiState.Loading -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                        is UiState.Error -> Text(classworkState.message, color = RoseDanger, modifier = Modifier.align(Alignment.Center).padding(16.dp))
+                        is UiState.Success -> {
+                            val q = classLogSearch.trim()
+                            val filteredLogs = if (q.isEmpty()) classLogs else {
+                                classLogs.filter {
+                                    it.title.contains(q, ignoreCase = true) ||
+                                        it.description.contains(q, ignoreCase = true) ||
+                                        it.lessonContent.contains(q, ignoreCase = true) ||
+                                        it.dueDateLabel.contains(q, ignoreCase = true)
+                                }
+                            }
+                            if (filteredLogs.isEmpty()) {
+                                Text(
+                                    text = if (isStaff) {
+                                        "No Class Log entries yet. Tap Add Class Log or Auto-Log to record today's session."
+                                    } else {
+                                        "No Class Log entries recorded yet for this class."
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Slate600,
+                                    modifier = Modifier.align(Alignment.Center).padding(24.dp)
+                                )
+                            } else {
+                                LazyColumn(
+                                    contentPadding = PaddingValues(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    items(filteredLogs, key = { "log_${it.id}" }) { log ->
+                                        ClassLogCard(
+                                            item = log,
+                                            onCopy = {
+                                                val txt = "[${log.dueDateLabel.ifBlank { "Session" }}] ${log.title}\nCW/HW: ${log.description}\nNotes: ${log.lessonContent}"
+                                                clipboardManager.setText(AnnotatedString(txt))
+                                                onFeedback("Copied log entry!")
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    if (showAddClassLogDialog) {
+        AddClassLogDialog(
+            onDismiss = { showAddClassLogDialog = false },
+            onConfirm = { dateLabel, topic, cwHwAssigned, notes ->
+                onAddClasswork(
+                    topic,
+                    cwHwAssigned,
+                    ClassworkType.RESOURCE,
+                    "",
+                    dateLabel,
+                    notes,
+                    10L,
+                    "Class Log"
+                )
+                showAddClassLogDialog = false
+            }
+        )
     }
 
     if (showAddClassworkDialog) {
@@ -631,6 +899,15 @@ fun ClassworkProgressTab(
             onDismiss = { gradingClassworkItem = null },
             onSaveGrade = { subId, score, feedback ->
                 onGradeSubmission(subId, score, feedback)
+            },
+            onAwardBonusBucks = { sub ->
+                onAwardBucks(
+                    sub.studentUid,
+                    sub.studentName,
+                    sub.studentEmail,
+                    5L,
+                    "BA CW/HW Bonus: ${item.title}"
+                )
             }
         )
     }
@@ -763,6 +1040,19 @@ private fun ClassworkCard(
                             color = badgeText
                         )
                     }
+                }
+                val cwHwKind = inferCwHwKind(item)
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (cwHwKind == "HW") IndigoContainer else SkyContainer
+                ) {
+                    Text(
+                        text = cwHwKind,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (cwHwKind == "HW") IndigoAccent else SkyInfo,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
                 }
                 if (item.externalSource == "BA_CW_HW") {
                     Surface(shape = RoundedCornerShape(8.dp), color = SkyContainer) {
@@ -1084,7 +1374,8 @@ private fun TeacherSubmissionsGradingDialog(
     item: ClassworkItem,
     submissions: List<ClassworkSubmission>,
     onDismiss: () -> Unit,
-    onSaveGrade: (submissionId: String, score: Long, feedback: String) -> Unit
+    onSaveGrade: (submissionId: String, score: Long, feedback: String) -> Unit,
+    onAwardBonusBucks: (ClassworkSubmission) -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1143,14 +1434,32 @@ private fun TeacherSubmissionsGradingDialog(
                                     maxLines = 2,
                                     modifier = Modifier.fillMaxWidth()
                                 )
-                                Button(
-                                    onClick = {
-                                        val pts = (scoreText.toLongOrNull() ?: 0L).coerceIn(0L, item.maxPoints)
-                                        onSaveGrade(sub.id, pts, feedbackText)
-                                    },
-                                    modifier = Modifier.fillMaxWidth().height(44.dp).testTag("save_grade_button_${sub.id}")
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text("Save Grade")
+                                    Button(
+                                        onClick = {
+                                            val pts = (scoreText.toLongOrNull() ?: 0L).coerceIn(0L, item.maxPoints)
+                                            onSaveGrade(sub.id, pts, feedbackText)
+                                        },
+                                        modifier = Modifier.weight(1f).height(48.dp).testTag("save_grade_button_${sub.id}")
+                                    ) {
+                                        Text("Save Grade")
+                                    }
+                                    OutlinedButton(
+                                        onClick = { onAwardBonusBucks(sub) },
+                                        modifier = Modifier.height(48.dp).testTag("grade_award_bucks_${sub.id}")
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.MonetizationOn,
+                                            contentDescription = "Award 5 Bayaan Bucks",
+                                            tint = AmberWarning,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("+5 BB", fontWeight = FontWeight.Bold, color = AmberWarning)
+                                    }
                                 }
                             }
                         }
@@ -1403,9 +1712,10 @@ private fun AddClassworkDialog(
     var desc by remember { mutableStateOf("") }
     var lessonContent by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
-    var due by remember { mutableStateOf("This Week") }
+    var due by remember { mutableStateOf("Today") }
     var pointsText by remember { mutableStateOf("100") }
     var selectedType by remember { mutableStateOf(initialType) }
+    var cwHwTag by remember { mutableStateOf("Auto") }
     var resourceCategory by remember { mutableStateOf("PDF Guide") }
 
     AlertDialog(
@@ -1423,6 +1733,26 @@ private fun AddClassworkDialog(
                             onClick = { selectedType = t },
                             label = { Text(t.label) }
                         )
+                    }
+                }
+                if (selectedType != ClassworkType.RESOURCE) {
+                    Text("CW / HW Tag", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Slate600)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Auto", "CW", "HW").forEach { tag ->
+                            FilterChip(
+                                selected = cwHwTag == tag,
+                                onClick = { cwHwTag = tag },
+                                label = {
+                                    Text(
+                                        when (tag) {
+                                            "CW" -> "CW (Classwork)"
+                                            "HW" -> "HW (Homework)"
+                                            else -> "Auto"
+                                        }
+                                    )
+                                }
+                            )
+                        }
                     }
                 }
                 if (selectedType == ClassworkType.RESOURCE) {
@@ -1465,6 +1795,20 @@ private fun AddClassworkDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Today", "Tomorrow", "Due Friday", "Next Monday").forEach { preset ->
+                        FilterChip(
+                            selected = due.equals(preset, ignoreCase = true),
+                            onClick = { due = preset },
+                            label = { Text(preset) }
+                        )
+                    }
+                }
+                Text(
+                    text = "Live classes run Mon–Thu. Friday is kept available for optional async homework due dates.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Slate600
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = due,
@@ -1489,12 +1833,18 @@ private fun AddClassworkDialog(
             Button(
                 onClick = {
                     val pts = (pointsText.toLongOrNull() ?: 100L).coerceIn(1L, 1000L)
+                    val finalDue = when {
+                        selectedType == ClassworkType.RESOURCE || cwHwTag == "Auto" -> due.trim()
+                        due.trim().startsWith(cwHwTag, ignoreCase = true) -> due.trim()
+                        due.isBlank() -> cwHwTag
+                        else -> "$cwHwTag • ${due.trim()}"
+                    }
                     onConfirm(
                         title,
                         desc,
                         selectedType,
                         url,
-                        due,
+                        finalDue,
                         lessonContent,
                         pts,
                         if (selectedType == ClassworkType.RESOURCE) resourceCategory else ""
@@ -1503,6 +1853,166 @@ private fun AddClassworkDialog(
                 enabled = title.isNotBlank(),
                 modifier = Modifier.testTag("confirm_post_classwork_button")
             ) { Text("Post") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
+private fun ClassLogCard(
+    item: ClassworkItem,
+    onCopy: () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(color = SkyContainer, shape = RoundedCornerShape(8.dp)) {
+                    Text(
+                        text = item.dueDateLabel.ifBlank { "Session Log" },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = SkyInfo,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = item.authorName.ifBlank { "Instructor" },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Slate600,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                TextButton(
+                    onClick = onCopy,
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy Class Log", modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Copy")
+                }
+            }
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            if (item.description.isNotBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Surface(
+                    color = AmberContainer.copy(alpha = 0.5f),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "CW/HW Assigned: ${item.description}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = AmberWarning,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            }
+            if (item.lessonContent.isNotBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Surface(
+                    color = EmeraldContainer.copy(alpha = 0.35f),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = item.lessonContent,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = EmeraldDeep,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AddClassLogDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (dateLabel: String, topic: String, cwHwAssigned: String, notes: String) -> Unit
+) {
+    val defaultDate = remember { SimpleDateFormat("MMM dd, yyyy", Locale.US).format(Date()) }
+    var dateLabel by remember { mutableStateOf(defaultDate) }
+    var topic by remember { mutableStateOf("") }
+    var cwHwAssigned by remember { mutableStateOf("") }
+    var notes by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add Class Log Entry") },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(defaultDate, "Yesterday", "Monday Session", "Thursday Session").forEach { preset ->
+                        FilterChip(
+                            selected = dateLabel == preset,
+                            onClick = { dateLabel = preset },
+                            label = { Text(preset) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = dateLabel,
+                    onValueChange = { dateLabel = it },
+                    label = { Text("Session Date") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = topic,
+                    onValueChange = { topic = it },
+                    label = { Text("Topic / Surah / Pages Covered") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("class_log_topic_input")
+                )
+                OutlinedTextField(
+                    value = cwHwAssigned,
+                    onValueChange = { cwHwAssigned = it },
+                    label = { Text("CW / HW Assigned") },
+                    maxLines = 2,
+                    modifier = Modifier.fillMaxWidth().testTag("class_log_cwhw_input")
+                )
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text("Attendance & Teacher Notes") },
+                    minLines = 3,
+                    maxLines = 5,
+                    modifier = Modifier.fillMaxWidth().testTag("class_log_notes_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onConfirm(
+                        dateLabel.ifBlank { defaultDate },
+                        topic.trim(),
+                        cwHwAssigned.trim(),
+                        notes.trim()
+                    )
+                },
+                enabled = topic.isNotBlank(),
+                modifier = Modifier.testTag("confirm_add_class_log_button")
+            ) { Text("Save Log") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }

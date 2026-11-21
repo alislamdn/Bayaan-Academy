@@ -23,6 +23,9 @@
   </script>
   <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js"></script>
+  <script src="https://unpkg.com/react-is@18.2.0/umd/react-is.production.min.js"></script>
+  <script src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
   <style>
     body { font-family: 'Inter', system-ui, sans-serif; }
@@ -151,6 +154,60 @@
 
     const isStaffRole = (role) => role === 'ADMIN' || role === 'TEACHER';
 
+    const getAcademyScheduleStatus = (date = new Date()) => {
+      const dow = date.getDay(); // 0=Sun, 1=Mon ... 5=Fri, 6=Sat
+      const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+      const dayName = dayNames[dow] || 'Today';
+      const isLiveClassDay = dow >= 1 && dow <= 4; // Mon-Thu only
+      const isFridayNoClass = dow === 5;
+      return {
+        dow,
+        dayName,
+        isLiveClassDay,
+        isFridayNoClass,
+        nextLiveDay: isLiveClassDay ? `Today (${dayName})` : 'Monday',
+        scheduleLabel: isFridayNoClass ? 'Fri Off • Mon–Thu Live' : 'Mon–Thu Live Classes',
+        bannerTitle: isFridayNoClass ? 'Jumu’ah — No Live Class Today' : `${dayName} — Mon–Thu Schedule`,
+        bannerSubtitle: isFridayNoClass
+          ? 'Regular Bayaan Academy live classes run Monday through Thursday and resume Monday. Optional async BA CW/HW homework, Class Logs, and study tools remain open.'
+          : 'Regular live classes run Monday through Thursday.',
+      };
+    };
+
+    function JumuahScheduleBanner({ schedule, onOpenCwHw }) {
+      if (!schedule?.isFridayNoClass) return null;
+      return (
+        <div
+          role="region"
+          aria-label="Jumuah No Class Banner"
+          className="mb-4 p-4 rounded-2xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 shadow-sm flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="space-y-1 flex-1 min-w-[220px]">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-base" aria-hidden="true">🌙</span>
+              <h4 className="font-bold text-sm text-emerald-950 dark:text-amber-100">
+                {schedule.bannerTitle}
+              </h4>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 dark:bg-emerald-900/70 dark:text-emerald-100 text-[10px] font-extrabold">
+                Mon–Thu Schedule • Next: {schedule.nextLiveDay}
+              </span>
+            </div>
+            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+              {schedule.bannerSubtitle}
+            </p>
+          </div>
+          {onOpenCwHw && (
+            <button
+              onClick={onOpenCwHw}
+              className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 text-xs font-bold hover:bg-emerald-50"
+            >
+              📚 Open Async BA CW/HW
+            </button>
+          )}
+        </div>
+      );
+    }
+
     const fmtTime = (ts) => {
       try {
         return new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -159,8 +216,397 @@
       }
     };
 
-    const fmtToday = () => {
-      return new Date().toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
+    const fmtDateLabel = (dateObj) => {
+      return dateObj.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
+    };
+
+    const fmtToday = () => fmtDateLabel(new Date());
+
+    const fmtDateOffset = (daysAgo = 0) => {
+      const d = new Date();
+      d.setHours(12, 0, 0, 0);
+      d.setDate(d.getDate() - daysAgo);
+      return fmtDateLabel(d);
+    };
+
+    const formatDateInputToLabel = (isoDate) => {
+      if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return fmtToday();
+      const [y, m, day] = isoDate.split('-').map(Number);
+      return fmtDateLabel(new Date(y, m - 1, day, 12, 0, 0));
+    };
+
+    const formatLabelToDateInput = (label) => {
+      const d = parseAttendanceDate(label);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    };
+
+    const parseAttendanceDate = (dateLabel, fallbackTs = Date.now()) => {
+      const raw = (dateLabel || '').trim();
+      if (!raw || raw.toLowerCase() === 'today') {
+        const d = new Date();
+        d.setHours(12, 0, 0, 0);
+        return d;
+      }
+      if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+        const [y, m, day] = raw.split('-').map(Number);
+        return new Date(y, m - 1, day, 12, 0, 0);
+      }
+      const parsed = new Date(raw);
+      if (!Number.isNaN(parsed.getTime())) {
+        parsed.setHours(12, 0, 0, 0);
+        return parsed;
+      }
+      const fb = new Date(fallbackTs || Date.now());
+      fb.setHours(12, 0, 0, 0);
+      return fb;
+    };
+
+    const getWeekStartDate = (dateObj) => {
+      const d = new Date(dateObj.getTime());
+      d.setHours(0, 0, 0, 0);
+      const day = d.getDay(); // 0=Sun..6=Sat
+      const diff = day === 0 ? -6 : 1 - day; // Monday start
+      d.setDate(d.getDate() + diff);
+      return d;
+    };
+
+    const formatWeekShort = (mondayDate) => {
+      return mondayDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    };
+
+    const computeAttendanceAnalytics = ({
+      classrooms = [],
+      attendanceMap = {},
+      classFilterId = 'ALL',
+      weeksWindow = 4,
+      users = [],
+    }) => {
+      const scopedClasses = classrooms.filter(
+        (c) => c.channelType === 'CLASS' && (classFilterId === 'ALL' || c.id === classFilterId)
+      );
+      const scopedClassIds = new Set(scopedClasses.map((c) => c.id));
+      const classTitleMap = new Map(scopedClasses.map((c) => [c.id, c.title]));
+
+      const now = new Date();
+      const currentWeekStart = getWeekStartDate(now);
+      const windowWeeks = Math.max(1, Number(weeksWindow) || 4);
+      const windowStart = new Date(currentWeekStart.getTime());
+      windowStart.setDate(windowStart.getDate() - (windowWeeks - 1) * 7);
+
+      const weekBuckets = [];
+      const weekBucketMap = new Map();
+      for (let i = windowWeeks - 1; i >= 0; i--) {
+        const ws = new Date(currentWeekStart.getTime());
+        ws.setDate(ws.getDate() - i * 7);
+        const key = `${ws.getFullYear()}-${String(ws.getMonth() + 1).padStart(2, '0')}-${String(ws.getDate()).padStart(2, '0')}`;
+        const bucket = {
+          weekKey: key,
+          weekLabel: i === 0 ? `Wk ${formatWeekShort(ws)} (Now)` : `Wk ${formatWeekShort(ws)}`,
+          shortLabel: formatWeekShort(ws),
+          present: 0,
+          late: 0,
+          absent: 0,
+          total: 0,
+          onTimeRate: 0,
+          attendedRate: 0,
+        };
+        weekBuckets.push(bucket);
+        weekBucketMap.set(key, bucket);
+      }
+
+      const weekdayOrder = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      const weekdayMap = new Map(
+        weekdayOrder.map((d) => [d, { day: d, present: 0, late: 0, absent: 0, total: 0 }])
+      );
+
+      const userByEmail = new Map();
+      (users || []).forEach((u) => {
+        if (u.email) userByEmail.set(u.email.trim().toLowerCase(), u);
+      });
+
+      const studentMap = new Map();
+      const ensureStudent = (emailRaw, fallbackName, classObj) => {
+        const email = (emailRaw || '').trim().toLowerCase();
+        if (!email) return null;
+        if (!studentMap.has(email)) {
+          const matchedUser = userByEmail.get(email);
+          studentMap.set(email, {
+            email,
+            uid: matchedUser?.uid || `email_${email}`,
+            name: matchedUser?.name || fallbackName || email.split('@')[0],
+            present: 0,
+            late: 0,
+            absent: 0,
+            total: 0,
+            recentEvents: [],
+            classMap: new Map(),
+          });
+        }
+        const entry = studentMap.get(email);
+        if (classObj) {
+          entry.classMap.set(classObj.id, classObj.title);
+        }
+        return entry;
+      };
+
+      scopedClasses.forEach((cls) => {
+        (cls.enrolledEmails || []).forEach((em) => ensureStudent(em, em.split('@')[0], cls));
+      });
+
+      let presentCount = 0;
+      let lateCount = 0;
+      let absentCount = 0;
+
+      Object.entries(attendanceMap || {}).forEach(([cid, list]) => {
+        if (!scopedClassIds.has(cid)) return;
+        const clsObj = scopedClasses.find((c) => c.id === cid);
+        (list || []).forEach((rec) => {
+          const dt = parseAttendanceDate(rec.dateLabel, rec.recordedAt);
+          if (dt < windowStart) return;
+          const ws = getWeekStartDate(dt);
+          const wkKey = `${ws.getFullYear()}-${String(ws.getMonth() + 1).padStart(2, '0')}-${String(ws.getDate()).padStart(2, '0')}`;
+          const status = (rec.status || 'PRESENT').toUpperCase();
+
+          if (status === 'PRESENT') presentCount += 1;
+          else if (status === 'LATE') lateCount += 1;
+          else if (status === 'ABSENT') absentCount += 1;
+
+          const wkBucket = weekBucketMap.get(wkKey);
+          if (wkBucket) {
+            if (status === 'PRESENT') wkBucket.present += 1;
+            else if (status === 'LATE') wkBucket.late += 1;
+            else if (status === 'ABSENT') wkBucket.absent += 1;
+            wkBucket.total += 1;
+          }
+
+          const jsDay = dt.getDay(); // 0=Sun..6=Sat
+          const dayName = jsDay === 0 ? 'Sun' : weekdayOrder[jsDay - 1];
+          const wd = weekdayMap.get(dayName);
+          if (wd) {
+            if (status === 'PRESENT') wd.present += 1;
+            else if (status === 'LATE') wd.late += 1;
+            else if (status === 'ABSENT') wd.absent += 1;
+            wd.total += 1;
+          }
+
+          const st = ensureStudent(rec.studentEmail, rec.studentName, clsObj);
+          if (st) {
+            if (status === 'PRESENT') st.present += 1;
+            else if (status === 'LATE') st.late += 1;
+            else if (status === 'ABSENT') st.absent += 1;
+            st.total += 1;
+            st.recentEvents.push({
+              dateLabel: fmtDateLabel(dt),
+              ts: dt.getTime(),
+              status,
+              classTitle: classTitleMap.get(cid) || cid,
+            });
+          }
+        });
+      });
+
+      weekBuckets.forEach((b) => {
+        b.onTimeRate = b.total > 0 ? Math.round((b.present / b.total) * 100) : 0;
+        b.attendedRate = b.total > 0 ? Math.round(((b.present + b.late) / b.total) * 100) : 0;
+      });
+
+      const studentProfiles = Array.from(studentMap.values())
+        .map((st) => {
+          const onTimeRate = st.total > 0 ? Math.round((st.present / st.total) * 100) : 100;
+          const issueCount = st.late + st.absent;
+          const issueRate = st.total > 0 ? Math.round((issueCount / st.total) * 100) : 0;
+          let riskLevel = 'ON_TRACK';
+          if (st.absent >= 3 || (st.late + st.absent >= 4 && issueRate >= 40) || (st.absent >= 1 && st.total >= 3 && issueRate >= 50)) {
+            riskLevel = 'HIGH';
+          } else if (st.late >= 2 || st.absent >= 1 || (st.total >= 2 && issueRate >= 25)) {
+            riskLevel = 'WATCH';
+          }
+          const sortedEvents = [...st.recentEvents].sort((a, b) => b.ts - a.ts);
+          return {
+            uid: st.uid,
+            name: st.name,
+            email: st.email,
+            present: st.present,
+            late: st.late,
+            absent: st.absent,
+            total: st.total,
+            issueCount,
+            onTimeRate,
+            issueRate,
+            riskLevel,
+            classes: Array.from(st.classMap.entries()).map(([classId, classTitle]) => ({ classId, classTitle })),
+            recentIssues: sortedEvents.filter((ev) => ev.status !== 'PRESENT').slice(0, 4),
+          };
+        })
+        .sort((a, b) => {
+          const rank = { HIGH: 0, WATCH: 1, ON_TRACK: 2 };
+          if (rank[a.riskLevel] !== rank[b.riskLevel]) return rank[a.riskLevel] - rank[b.riskLevel];
+          if (b.absent !== a.absent) return b.absent - a.absent;
+          if (b.late !== a.late) return b.late - a.late;
+          return a.name.localeCompare(b.name);
+        });
+
+      const totalRecords = presentCount + lateCount + absentCount;
+      const flaggedCount = studentProfiles.filter((s) => s.riskLevel === 'HIGH' || s.riskLevel === 'WATCH').length;
+
+      return {
+        summary: {
+          totalRecords,
+          presentCount,
+          lateCount,
+          absentCount,
+          onTimeRatePct: totalRecords > 0 ? Math.round((presentCount / totalRecords) * 100) : 0,
+          attendedRatePct: totalRecords > 0 ? Math.round(((presentCount + lateCount) / totalRecords) * 100) : 0,
+          flaggedCount,
+          highRiskCount: studentProfiles.filter((s) => s.riskLevel === 'HIGH').length,
+        },
+        weeklyTrend: weekBuckets,
+        weekdayPattern: weekdayOrder.map((d) => weekdayMap.get(d)),
+        studentProfiles,
+      };
+    };
+
+    const inferCwHwKind = (item) => {
+      if (!item) return 'CW/HW';
+      if (item.cwHwKind) return item.cwHwKind;
+      if (item.itemType === 'ASSIGNMENT') return 'HW';
+      if (item.itemType === 'LESSON') return 'CW';
+      return 'CW/HW';
+    };
+
+    const gradeLetterFromPct = (pct) => {
+      if (pct === null || pct === undefined) return '—';
+      if (pct >= 93) return 'A';
+      if (pct >= 90) return 'A-';
+      if (pct >= 87) return 'B+';
+      if (pct >= 83) return 'B';
+      if (pct >= 80) return 'B-';
+      if (pct >= 75) return 'C+';
+      if (pct >= 70) return 'C';
+      return 'Needs Review';
+    };
+
+    const computeStudentDashboardMetrics = ({
+      currentUser,
+      classrooms = [],
+      classworkMap = {},
+      submissionsMap = {},
+      proctorSessionsMap = {},
+      classLogsMap = {},
+      activeClassroom = null,
+    }) => {
+      if (!currentUser) {
+        return {
+          overallGradePct: null,
+          overallLetter: '—',
+          activeClassGradePct: null,
+          gradedCount: 0,
+          completedCount: 0,
+          totalLearningCount: 0,
+          upcomingDeadlines: [],
+          latestClassLog: null,
+        };
+      }
+      const studentClasses = classrooms.filter((c) => c.channelType === 'CLASS');
+      let totalEarned = 0;
+      let totalPossible = 0;
+      let gradedCount = 0;
+      let activeEarned = 0;
+      let activePossible = 0;
+      let completedCount = 0;
+      let totalLearningCount = 0;
+      const upcomingDeadlines = [];
+
+      const orderedClasses = activeClassroom
+        ? [activeClassroom, ...studentClasses.filter((c) => c.id !== activeClassroom.id)]
+        : studentClasses;
+
+      orderedClasses.forEach((cls) => {
+        if (cls.channelType !== 'CLASS') return;
+        const cwList = (classworkMap[cls.id] || []).filter((i) => i.itemType !== 'RESOURCE');
+        const subList = (submissionsMap[cls.id] || []).filter(
+          (s) =>
+            s.studentUid === currentUser.uid ||
+            (currentUser.email && (s.studentEmail || '').toLowerCase() === currentUser.email.toLowerCase())
+        );
+        const subByCwId = new Map(subList.map((s) => [s.classworkId, s]));
+
+        cwList.forEach((item) => {
+          totalLearningCount += 1;
+          const mySub = subByCwId.get(item.id);
+          if (mySub) {
+            completedCount += 1;
+            if ((mySub.status === 'GRADED' || mySub.status === 'COMPLETED') && mySub.gradeScore !== null && mySub.gradeScore !== undefined) {
+              const pts = Number(mySub.gradeScore || 0);
+              const max = Math.max(1, Number(item.maxPoints || 100));
+              totalEarned += pts;
+              totalPossible += max;
+              gradedCount += 1;
+              if (activeClassroom && cls.id === activeClassroom.id) {
+                activeEarned += pts;
+                activePossible += max;
+              }
+            }
+          } else if (item.itemType === 'ASSIGNMENT' || item.itemType === 'LESSON' || item.dueDateLabel) {
+            upcomingDeadlines.push({
+              id: item.id,
+              classId: cls.id,
+              classTitle: cls.title,
+              baCourseCode: cls.baCourseCode || '',
+              title: item.title,
+              itemType: item.itemType,
+              cwHwKind: inferCwHwKind(item),
+              dueDateLabel: item.dueDateLabel || 'Upcoming • BA CW/HW',
+              maxPoints: item.maxPoints || 100,
+              isActiveClass: activeClassroom ? cls.id === activeClassroom.id : false,
+            });
+          }
+        });
+
+        // Include submitted proctor quiz scores into overall grade when available
+        (proctorSessionsMap[cls.id] || []).forEach((ps) => {
+          const matchesUser =
+            ps.studentUid === currentUser.uid ||
+            (currentUser.email && (ps.studentEmail || '').toLowerCase() === currentUser.email.toLowerCase());
+          if (matchesUser && ps.submittedScore !== null && ps.submittedScore !== undefined) {
+            const score = Number(ps.submittedScore);
+            totalEarned += score;
+            totalPossible += 100;
+            gradedCount += 1;
+            if (activeClassroom && cls.id === activeClassroom.id) {
+              activeEarned += score;
+              activePossible += 100;
+            }
+          }
+        });
+      });
+
+      const overallGradePct = totalPossible > 0 ? Math.round((totalEarned / totalPossible) * 100) : null;
+      const activeClassGradePct = activePossible > 0 ? Math.round((activeEarned / activePossible) * 100) : null;
+      upcomingDeadlines.sort((a, b) => {
+        if (a.isActiveClass !== b.isActiveClass) return a.isActiveClass ? -1 : 1;
+        const aHw = a.itemType === 'ASSIGNMENT' ? 0 : 1;
+        const bHw = b.itemType === 'ASSIGNMENT' ? 0 : 1;
+        return aHw - bHw;
+      });
+
+      const activeLogs = activeClassroom ? (classLogsMap[activeClassroom.id] || []) : [];
+      const latestClassLog = activeLogs.length > 0 ? activeLogs[0] : null;
+
+      return {
+        overallGradePct,
+        overallLetter: gradeLetterFromPct(overallGradePct),
+        activeClassGradePct,
+        gradedCount,
+        completedCount,
+        totalLearningCount,
+        upcomingDeadlines: upcomingDeadlines.slice(0, 4),
+        totalPendingDeadlines: upcomingDeadlines.length,
+        latestClassLog,
+      };
     };
 
     const uidGen = (prefix = 'id') => `${prefix}_${Math.random().toString(36).slice(2, 9)}_${Date.now().toString(36)}`;
@@ -596,6 +1042,22 @@
               updatedAt: tAgo(35),
             },
           ],
+          arabic_level_1: [
+            {
+              id: 'sub_amina_ar_1',
+              classworkId: 'cw_ar_1',
+              classworkTitle: 'Al-Huruf Al-Shamsiyyah Worksheet',
+              studentUid: DEMO_UIDS.STUDENT,
+              studentName: 'Amina Hassan',
+              studentEmail: demoStudentEmail,
+              responseText: 'Sorted all 12 Sun & Moon letter nouns with harakat markings.',
+              attachmentUrl: '',
+              status: 'GRADED',
+              gradeScore: 94,
+              teacherFeedback: 'Excellent neatness and accurate assimilation!',
+              updatedAt: tAgo(120),
+            },
+          ],
         },
         dailyProgress: {
           quran_tajweed: [
@@ -689,8 +1151,65 @@
         ],
         attendance: {
           quran_tajweed: [
+            // Today
             { studentEmail: demoStudentEmail, studentName: 'Amina Hassan', dateLabel: fmtToday(), status: 'PRESENT' },
             { studentEmail: 'zayd@bayaan.edu', studentName: 'Zayd Al-Mansoor', dateLabel: fmtToday(), status: 'LATE' },
+            { studentEmail: 'bilal.new@bayaan.edu', studentName: 'Bilal Siddiqui', dateLabel: fmtToday(), status: 'ABSENT' },
+            { studentEmail: 'mariam.k@bayaan.edu', studentName: 'Mariam Khan', dateLabel: fmtToday(), status: 'PRESENT' },
+            // 2-5 days ago (Current/Previous Week)
+            { studentEmail: demoStudentEmail, studentName: 'Amina Hassan', dateLabel: fmtDateOffset(2), status: 'PRESENT' },
+            { studentEmail: 'zayd@bayaan.edu', studentName: 'Zayd Al-Mansoor', dateLabel: fmtDateOffset(2), status: 'LATE' },
+            { studentEmail: 'bilal.new@bayaan.edu', studentName: 'Bilal Siddiqui', dateLabel: fmtDateOffset(2), status: 'ABSENT' },
+            { studentEmail: 'mariam.k@bayaan.edu', studentName: 'Mariam Khan', dateLabel: fmtDateOffset(2), status: 'PRESENT' },
+            { studentEmail: demoStudentEmail, studentName: 'Amina Hassan', dateLabel: fmtDateOffset(4), status: 'PRESENT' },
+            { studentEmail: 'zayd@bayaan.edu', studentName: 'Zayd Al-Mansoor', dateLabel: fmtDateOffset(4), status: 'PRESENT' },
+            { studentEmail: 'bilal.new@bayaan.edu', studentName: 'Bilal Siddiqui', dateLabel: fmtDateOffset(4), status: 'LATE' },
+            { studentEmail: 'mariam.k@bayaan.edu', studentName: 'Mariam Khan', dateLabel: fmtDateOffset(4), status: 'PRESENT' },
+            // 1 week ago
+            { studentEmail: demoStudentEmail, studentName: 'Amina Hassan', dateLabel: fmtDateOffset(7), status: 'PRESENT' },
+            { studentEmail: 'zayd@bayaan.edu', studentName: 'Zayd Al-Mansoor', dateLabel: fmtDateOffset(7), status: 'LATE' },
+            { studentEmail: 'bilal.new@bayaan.edu', studentName: 'Bilal Siddiqui', dateLabel: fmtDateOffset(7), status: 'ABSENT' },
+            { studentEmail: 'mariam.k@bayaan.edu', studentName: 'Mariam Khan', dateLabel: fmtDateOffset(7), status: 'PRESENT' },
+            { studentEmail: demoStudentEmail, studentName: 'Amina Hassan', dateLabel: fmtDateOffset(9), status: 'PRESENT' },
+            { studentEmail: 'zayd@bayaan.edu', studentName: 'Zayd Al-Mansoor', dateLabel: fmtDateOffset(9), status: 'LATE' },
+            { studentEmail: 'bilal.new@bayaan.edu', studentName: 'Bilal Siddiqui', dateLabel: fmtDateOffset(9), status: 'ABSENT' },
+            { studentEmail: 'mariam.k@bayaan.edu', studentName: 'Mariam Khan', dateLabel: fmtDateOffset(9), status: 'PRESENT' },
+            // 2 weeks ago
+            { studentEmail: demoStudentEmail, studentName: 'Amina Hassan', dateLabel: fmtDateOffset(14), status: 'PRESENT' },
+            { studentEmail: 'zayd@bayaan.edu', studentName: 'Zayd Al-Mansoor', dateLabel: fmtDateOffset(14), status: 'PRESENT' },
+            { studentEmail: 'bilal.new@bayaan.edu', studentName: 'Bilal Siddiqui', dateLabel: fmtDateOffset(14), status: 'LATE' },
+            { studentEmail: 'mariam.k@bayaan.edu', studentName: 'Mariam Khan', dateLabel: fmtDateOffset(14), status: 'PRESENT' },
+            { studentEmail: demoStudentEmail, studentName: 'Amina Hassan', dateLabel: fmtDateOffset(16), status: 'PRESENT' },
+            { studentEmail: 'zayd@bayaan.edu', studentName: 'Zayd Al-Mansoor', dateLabel: fmtDateOffset(16), status: 'LATE' },
+            { studentEmail: 'bilal.new@bayaan.edu', studentName: 'Bilal Siddiqui', dateLabel: fmtDateOffset(16), status: 'PRESENT' },
+            { studentEmail: 'mariam.k@bayaan.edu', studentName: 'Mariam Khan', dateLabel: fmtDateOffset(16), status: 'PRESENT' },
+            // 3 weeks ago
+            { studentEmail: demoStudentEmail, studentName: 'Amina Hassan', dateLabel: fmtDateOffset(21), status: 'PRESENT' },
+            { studentEmail: 'zayd@bayaan.edu', studentName: 'Zayd Al-Mansoor', dateLabel: fmtDateOffset(21), status: 'PRESENT' },
+            { studentEmail: 'bilal.new@bayaan.edu', studentName: 'Bilal Siddiqui', dateLabel: fmtDateOffset(21), status: 'ABSENT' },
+            { studentEmail: 'mariam.k@bayaan.edu', studentName: 'Mariam Khan', dateLabel: fmtDateOffset(21), status: 'PRESENT' },
+            { studentEmail: demoStudentEmail, studentName: 'Amina Hassan', dateLabel: fmtDateOffset(23), status: 'LATE' },
+            { studentEmail: 'zayd@bayaan.edu', studentName: 'Zayd Al-Mansoor', dateLabel: fmtDateOffset(23), status: 'PRESENT' },
+            { studentEmail: 'bilal.new@bayaan.edu', studentName: 'Bilal Siddiqui', dateLabel: fmtDateOffset(23), status: 'LATE' },
+            { studentEmail: 'mariam.k@bayaan.edu', studentName: 'Mariam Khan', dateLabel: fmtDateOffset(23), status: 'PRESENT' },
+          ],
+          islamic_studies: [
+            { studentEmail: demoStudentEmail, studentName: 'Amina Hassan', dateLabel: fmtDateOffset(1), status: 'PRESENT' },
+            { studentEmail: 'zayd@bayaan.edu', studentName: 'Zayd Al-Mansoor', dateLabel: fmtDateOffset(1), status: 'LATE' },
+            { studentEmail: demoStudentEmail, studentName: 'Amina Hassan', dateLabel: fmtDateOffset(8), status: 'PRESENT' },
+            { studentEmail: 'zayd@bayaan.edu', studentName: 'Zayd Al-Mansoor', dateLabel: fmtDateOffset(8), status: 'PRESENT' },
+            { studentEmail: demoStudentEmail, studentName: 'Amina Hassan', dateLabel: fmtDateOffset(15), status: 'PRESENT' },
+            { studentEmail: 'zayd@bayaan.edu', studentName: 'Zayd Al-Mansoor', dateLabel: fmtDateOffset(15), status: 'ABSENT' },
+            { studentEmail: demoStudentEmail, studentName: 'Amina Hassan', dateLabel: fmtDateOffset(22), status: 'PRESENT' },
+            { studentEmail: 'zayd@bayaan.edu', studentName: 'Zayd Al-Mansoor', dateLabel: fmtDateOffset(22), status: 'PRESENT' },
+          ],
+          arabic_1: [
+            { studentEmail: demoStudentEmail, studentName: 'Amina Hassan', dateLabel: fmtDateOffset(3), status: 'PRESENT' },
+            { studentEmail: 'bilal.new@bayaan.edu', studentName: 'Bilal Siddiqui', dateLabel: fmtDateOffset(3), status: 'ABSENT' },
+            { studentEmail: demoStudentEmail, studentName: 'Amina Hassan', dateLabel: fmtDateOffset(10), status: 'PRESENT' },
+            { studentEmail: 'bilal.new@bayaan.edu', studentName: 'Bilal Siddiqui', dateLabel: fmtDateOffset(10), status: 'LATE' },
+            { studentEmail: demoStudentEmail, studentName: 'Amina Hassan', dateLabel: fmtDateOffset(17), status: 'PRESENT' },
+            { studentEmail: 'bilal.new@bayaan.edu', studentName: 'Bilal Siddiqui', dateLabel: fmtDateOffset(17), status: 'ABSENT' },
           ],
         },
         polls: {
@@ -702,6 +1221,51 @@
               optionCounts: [5, 2, 1],
               votedUids: [DEMO_UIDS.TEACHER],
               active: true,
+            },
+          ],
+        },
+        classLogs: {
+          quran_tajweed: [
+            {
+              id: 'clog_qt_1',
+              dateLabel: fmtToday(),
+              sessionType: 'LIVE_LESSON',
+              topicCovered: 'Surah Al-Mulk (Ayat 1–5) & Noon Sakinah Ikhfa Practice',
+              pagesOrVerses: 'Juz 29 • Surah Al-Mulk vv. 1–5',
+              homeworkAssigned: 'Record 90-sec Recitation of Surah Al-Mulk 1–5 (BA CW/HW)',
+              attendanceSummary: '2 Present, 1 Late, 1 Absent',
+              teacherNotes: 'Reviewed nasal Ghunnah length (2 counts) before Daa and Taa. Great focus!',
+              loggedByName: 'Ustadha Maryam Aziz',
+              isDemoOnly: true,
+              createdAt: tAgo(40),
+            },
+            {
+              id: 'clog_qt_2',
+              dateLabel: fmtDateOffset(2),
+              sessionType: 'RECITATION',
+              topicCovered: 'Idhar & Idgham Comparison Drill',
+              pagesOrVerses: 'Tajweed Workbook pp. 14–16',
+              homeworkAssigned: 'Noon Sakinah & Tanween Interactive Guide',
+              attendanceSummary: '2 Present, 1 Late, 1 Absent',
+              teacherNotes: 'Students practiced throat letters (ء هـ ع ح غ خ) in breakout recitation pairs.',
+              loggedByName: 'Ustadha Maryam Aziz',
+              isDemoOnly: true,
+              createdAt: tAgo(2900),
+            },
+          ],
+          islamic_studies: [
+            {
+              id: 'clog_is_1',
+              dateLabel: fmtDateOffset(1),
+              sessionType: 'BA_CW_HW',
+              topicCovered: 'Early Makkan Period & Dar al-Arqam Lessons',
+              pagesOrVerses: 'Seerah Unit 2 • Lesson 4',
+              homeworkAssigned: 'Makkan Period Timeline & Reflections (BA CW/HW)',
+              attendanceSummary: '1 Present, 1 Late',
+              teacherNotes: 'Discussed steadfastness (Sabr) and honesty in daily school life.',
+              loggedByName: 'Ustadha Maryam Aziz',
+              isDemoOnly: true,
+              createdAt: tAgo(1440),
             },
           ],
         },
@@ -820,6 +1384,7 @@
       parentRequests: parsed.parentRequests || [],
       attendance: parsed.attendance || {},
       polls: parsed.polls || {},
+      classLogs: parsed.classLogs || {},
       bucksTransactions: parsed.bucksTransactions || [],
     });
 
@@ -1604,6 +2169,16 @@
       const allClassItems = visibleClassrooms.filter((c) => c.channelType === 'CLASS');
       const filteredClassItems = allClassItems.filter((c) => divisionFilter === 'ALL' || (c.division || 'ALL') === divisionFilter);
       const channelItems = visibleClassrooms.filter((c) => c.channelType !== 'CLASS');
+      const staffFlaggedAttendanceCount = useMemo(() => {
+        if (!isStaff) return 0;
+        return computeAttendanceAnalytics({
+          classrooms: allClassItems,
+          attendanceMap: store.attendance,
+          classFilterId: 'ALL',
+          weeksWindow: 4,
+          users: store.users,
+        }).summary.flaggedCount;
+      }, [isStaff, allClassItems, store.attendance, store.users]);
 
       return (
         <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
@@ -1710,6 +2285,27 @@
                     {myBucksBalance} BB
                   </span>
                 </button>
+                {isStaff && (
+                  <button
+                    onClick={() => { setViewMode('ATTENDANCE_TRENDS'); setMobileSidebarOpen(false); }}
+                    className={`w-full px-3 py-2.5 rounded-xl flex items-center justify-between text-xs font-bold border transition ${
+                      viewMode === 'ATTENDANCE_TRENDS'
+                        ? 'bg-emerald-700 text-white border-emerald-700 shadow-sm'
+                        : 'bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                    }`}
+                  >
+                    <span>📊 Attendance Trends</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                      viewMode === 'ATTENDANCE_TRENDS'
+                        ? 'bg-white/20 text-white'
+                        : staffFlaggedAttendanceCount > 0
+                        ? 'bg-rose-100 text-rose-800'
+                        : 'bg-emerald-100 text-emerald-800'
+                    }`}>
+                      {staffFlaggedAttendanceCount > 0 ? `${staffFlaggedAttendanceCount} flagged` : '4w'}
+                    </span>
+                  </button>
+                )}
               </div>
 
               {/* ES / MS / HS Division Filter */}
@@ -1889,7 +2485,9 @@
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h2 className="font-bold text-lg truncate">
-                      {viewMode === 'BUCKS_CENTER'
+                      {viewMode === 'ATTENDANCE_TRENDS'
+                        ? 'Attendance Trends & Watchlist'
+                        : viewMode === 'BUCKS_CENTER'
                         ? 'Bayaan Bucks Center'
                         : viewMode === 'ALL_COURSES'
                         ? 'ES / MS / HS Courses'
@@ -1962,7 +2560,25 @@
               )}
             </header>
 
-            {viewMode === 'BUCKS_CENTER' ? (
+            {viewMode === 'ATTENDANCE_TRENDS' && isStaff ? (
+              <AttendanceTrendsScreen
+                classrooms={allClassItems}
+                attendanceMap={store.attendance}
+                users={store.users}
+                darkMode={darkMode}
+                liteMode={liteMode}
+                activeClassroomId={selectedClassId}
+                onOpenRoster={(cid) => {
+                  setSelectedClassId(cid);
+                  setActiveTab(3);
+                  setViewMode('CLASSROOM');
+                }}
+                onAwardBucks={(cls, toUid, toName, toEmail, amt, reason) =>
+                  handleAwardBayaanBucks(cls, toUid, toName, toEmail, amt, reason)
+                }
+                notify={notify}
+              />
+            ) : viewMode === 'BUCKS_CENTER' ? (
               <BayaanBucksCenterScreen
                 user={currentUser}
                 users={store.users}
@@ -1977,11 +2593,12 @@
               />
             ) : viewMode === 'ALL_COURSES' ? (
               <div className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-4">
+                <JumuahScheduleBanner schedule={getAcademyScheduleStatus()} />
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h3 className="text-lg font-bold">Bayaan Academy Courses (ES / MS / HS)</h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Open any course workspace, manage BA CW/HW, or jump straight into its Live BA class.
+                      Mon–Thu live schedule (Friday Jumu’ah off) • Open any course workspace or manage BA CW/HW.
                     </p>
                   </div>
                   {isStaff && (
@@ -2065,6 +2682,35 @@
               </div>
             ) : activeClassroom ? (
               <div className="flex-1 flex flex-col max-w-6xl w-full mx-auto px-3 sm:px-6 py-4">
+                <JumuahScheduleBanner
+                  schedule={getAcademyScheduleStatus()}
+                  onOpenCwHw={() => {
+                    setActiveTab(1);
+                    setClassworkSubTab(0);
+                  }}
+                />
+                {currentUser.role === 'STUDENT' && (
+                  <StudentDashboardCard
+                    user={currentUser}
+                    activeClassroom={activeClassroom}
+                    classrooms={allClassItems}
+                    classworkMap={store.classwork}
+                    submissionsMap={store.submissions}
+                    proctorSessionsMap={store.proctorSessions}
+                    classLogsMap={store.classLogs}
+                    bucksBalance={myBucksBalance}
+                    onOpenBucksCenter={() => setViewMode('BUCKS_CENTER')}
+                    onOpenDeadline={(classId) => {
+                      setSelectedClassId(classId);
+                      setActiveTab(1);
+                      setClassworkSubTab(0);
+                    }}
+                    onOpenClassLog={() => {
+                      setActiveTab(1);
+                      setClassworkSubTab(3);
+                    }}
+                  />
+                )}
                 <div className="grid grid-cols-4 gap-1.5 bg-slate-200/70 dark:bg-slate-800 p-1 rounded-2xl mb-4">
                   {[
                     { idx: 0, label: 'Live Chat', icon: '💬' },
@@ -2119,6 +2765,8 @@
                     items={store.classwork[activeClassroom.id] || []}
                     submissions={store.submissions[activeClassroom.id] || []}
                     progressEntries={store.dailyProgress[activeClassroom.id] || []}
+                    classLogs={store.classLogs[activeClassroom.id] || []}
+                    attendance={store.attendance[activeClassroom.id] || []}
                     onUpdateClassroom={(fn) => updateClassroom(activeClassroom.id, fn)}
                     onUpdateItems={(nextItems) =>
                       updateStore((prev) => ({
@@ -2137,6 +2785,15 @@
                         ...prev,
                         dailyProgress: { ...prev.dailyProgress, [activeClassroom.id]: nextProg },
                       }))
+                    }
+                    onUpdateClassLogs={(nextLogs) =>
+                      updateStore((prev) => ({
+                        ...prev,
+                        classLogs: { ...prev.classLogs, [activeClassroom.id]: nextLogs },
+                      }))
+                    }
+                    onAwardBucks={(toUid, toName, toEmail, amt, reason) =>
+                      handleAwardBayaanBucks(activeClassroom, toUid, toName, toEmail, amt, reason)
                     }
                     notify={notify}
                   />
@@ -2213,6 +2870,7 @@
                         attendance: { ...prev.attendance, [activeClassroom.id]: nextAtt },
                       }))
                     }
+                    onOpenTrends={() => setViewMode('ATTENDANCE_TRENDS')}
                     onUpdateParentRequests={(nextReqs, approveClassAndParentUid = null) =>
                       updateStore((prev) => ({
                         ...prev,
@@ -2928,22 +3586,231 @@
     }
 
     // =========================================================================
-    // TAB 2: BA CW/HW, RESOURCE LIBRARY, GRADING & DAILY PROGRESS
+    // STUDENT DASHBOARD SUMMARY CARD (TOP OF CLASSROOM VIEW)
+    // =========================================================================
+    function StudentDashboardCard({
+      user,
+      activeClassroom,
+      classrooms,
+      classworkMap,
+      submissionsMap,
+      proctorSessionsMap,
+      classLogsMap,
+      bucksBalance,
+      onOpenBucksCenter,
+      onOpenDeadline,
+      onOpenClassLog,
+    }) {
+      const [collapsed, setCollapsed] = useState(false);
+
+      const metrics = useMemo(
+        () =>
+          computeStudentDashboardMetrics({
+            currentUser: user,
+            classrooms,
+            classworkMap,
+            submissionsMap,
+            proctorSessionsMap,
+            classLogsMap,
+            activeClassroom,
+          }),
+        [user, classrooms, classworkMap, submissionsMap, proctorSessionsMap, classLogsMap, activeClassroom]
+      );
+
+      const completionPct = metrics.totalLearningCount > 0
+        ? Math.round((metrics.completedCount / metrics.totalLearningCount) * 100)
+        : 0;
+      const schedule = getAcademyScheduleStatus();
+
+      return (
+        <section
+          aria-label="Student Dashboard"
+          className="mb-4 rounded-2xl bg-gradient-to-br from-emerald-50 via-white to-slate-50 dark:from-emerald-950/50 dark:via-slate-900 dark:to-slate-900 border border-emerald-200 dark:border-emerald-900 shadow-sm p-4 sm:p-5 space-y-3.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="px-2.5 py-0.5 rounded-full bg-emerald-700 text-white text-[10px] font-extrabold uppercase tracking-wider">
+                Student Dashboard
+              </span>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                schedule.isFridayNoClass
+                  ? 'bg-amber-100 text-amber-900 border-amber-300'
+                  : 'bg-emerald-100 text-emerald-800 border-emerald-200'
+              }`}>
+                {schedule.scheduleLabel}
+              </span>
+              <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white">
+                Assalamu Alaikum, {user.name}
+              </h3>
+              {activeClassroom?.baCourseCode && (
+                <span className="mono px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                  {activeClassroom.baCourseCode}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={onOpenClassLog}
+                className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:border-emerald-400"
+              >
+                📓 Class Log
+              </button>
+              <button
+                onClick={() => setCollapsed((v) => !v)}
+                className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                {collapsed ? 'Expand' : 'Hide'}
+              </button>
+            </div>
+          </div>
+
+          {!collapsed && (
+            <>
+              <div className="grid md:grid-cols-3 gap-3">
+                {/* 1. Overall Grade */}
+                <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Overall Grade</span>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-extrabold">
+                      {metrics.overallLetter}
+                    </span>
+                  </div>
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-2xl font-extrabold text-emerald-700 dark:text-emerald-400">
+                      {metrics.overallGradePct !== null ? `${metrics.overallGradePct}%` : '—'}
+                    </span>
+                    <span className="text-[11px] text-slate-500">
+                      {metrics.gradedCount > 0 ? `${metrics.gradedCount} graded item(s)` : 'Awaiting graded work'}
+                    </span>
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500">
+                      <span>
+                        {metrics.activeClassGradePct !== null
+                          ? `This course: ${metrics.activeClassGradePct}%`
+                          : 'BA CW/HW Progress'}
+                      </span>
+                      <span className="font-bold text-slate-700 dark:text-slate-300">
+                        {metrics.completedCount}/{metrics.totalLearningCount} ({completionPct}%)
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                      <div className="h-full bg-emerald-600 transition-all" style={{ width: `${completionPct}%` }} />
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2. Upcoming BA CW/HW Deadlines */}
+                <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Upcoming BA CW/HW</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                      metrics.totalPendingDeadlines > 0
+                        ? 'bg-amber-100 text-amber-900'
+                        : 'bg-emerald-100 text-emerald-800'
+                    }`}>
+                      {metrics.totalPendingDeadlines > 0 ? `${metrics.totalPendingDeadlines} due` : 'All caught up'}
+                    </span>
+                  </div>
+                  {metrics.upcomingDeadlines.length === 0 ? (
+                    <p className="text-xs text-slate-500 py-1">
+                      🎉 Zero pending BA CW/HW deadlines right now.
+                    </p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {metrics.upcomingDeadlines.slice(0, 2).map((dl) => (
+                        <div
+                          key={`${dl.classId}_${dl.id}`}
+                          className="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold truncate">{dl.title}</p>
+                            <p className="text-[10px] text-slate-500 truncate">
+                              <span className="font-bold text-emerald-700 dark:text-emerald-400">{dl.cwHwKind}</span> • {dl.dueDateLabel} • {dl.classTitle}
+                            </p>
+                          </div>
+                          <button
+                            onClick={() => onOpenDeadline(dl.classId)}
+                            className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold shrink-0"
+                          >
+                            Open
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* 3. Bayaan Bucks Balance Link */}
+                <button
+                  type="button"
+                  onClick={onOpenBucksCenter}
+                  className="text-left p-3.5 rounded-xl bg-gradient-to-br from-amber-50 to-emerald-50 dark:from-amber-950/40 dark:to-emerald-950/30 border border-amber-300 dark:border-amber-800 hover:border-amber-400 transition flex flex-col justify-between gap-2 group"
+                >
+                  <div className="flex items-center justify-between w-full gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-amber-900 dark:text-amber-300">
+                      Bayaan Bucks Balance
+                    </span>
+                    <span className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 group-hover:underline">
+                      Open Center →
+                    </span>
+                  </div>
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-2xl font-extrabold text-amber-800 dark:text-amber-300">
+                      🪙 {bucksBalance} BB
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                    Tap to donate to classmates or redeem BA CW/HW passes &amp; rewards.
+                  </p>
+                </button>
+              </div>
+
+              {/* Latest Class Log Highlight Strip */}
+              <div className="px-3.5 py-2.5 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="min-w-0 flex-1">
+                  <span className="font-bold text-emerald-800 dark:text-emerald-300">📓 Latest Class Log: </span>
+                  <span className="text-slate-700 dark:text-slate-200">
+                    {metrics.latestClassLog
+                      ? `${metrics.latestClassLog.dateLabel} — ${metrics.latestClassLog.topicCovered}`
+                      : `No class log entries recorded yet for ${activeClassroom?.title || 'this course'}.`}
+                  </span>
+                </div>
+                <button
+                  onClick={onOpenClassLog}
+                  className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline shrink-0"
+                >
+                  View Class Log →
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+      );
+    }
+
+    // =========================================================================
+    // TAB 2: BA CW/HW, RESOURCE LIBRARY, DAILY PROGRESS & CLASS LOG
     // =========================================================================
     function ClassworkProgressTab({
       classroom, user, subTab, setSubTab, items, submissions, progressEntries,
-      onUpdateClassroom, onUpdateItems, onUpdateSubmissions, onUpdateProgress, notify,
+      classLogs = [], attendance = [],
+      onUpdateClassroom, onUpdateItems, onUpdateSubmissions, onUpdateProgress, onUpdateClassLogs, onAwardBucks, notify,
     }) {
       const isStaff = isStaffRole(user.role);
       const [typeFilter, setTypeFilter] = useState('ALL');
+      const [cwHwFilter, setCwHwFilter] = useState('ALL'); // 'ALL' | 'CW' | 'HW' | 'PENDING' | 'GRADED'
       const [resourceCategory, setResourceCategory] = useState('ALL');
       const [resourceSearch, setResourceSearch] = useState('');
+      const [logTypeFilter, setLogTypeFilter] = useState('ALL');
+      const [logSearch, setLogSearch] = useState('');
       const [bookmarks, setBookmarks] = useState(() => {
         try { return JSON.parse(localStorage.getItem(`bayaan_bookmarks_${user.uid}`) || '[]'); } catch { return []; }
       });
       const [showAddModal, setShowAddModal] = useState(false);
       const [addDefaultType, setAddDefaultType] = useState('ASSIGNMENT');
       const [showBaCwHwModal, setShowBaCwHwModal] = useState(false);
+      const [showAddLogModal, setShowAddLogModal] = useState(false);
       const [readingItem, setReadingItem] = useState(null);
       const [submittingItem, setSubmittingItem] = useState(null);
       const [gradingItem, setGradingItem] = useState(null);
@@ -2965,7 +3832,10 @@
       const completedCount = learningItems.filter((i) => myDoneIds.has(i.id)).length;
       const pendingGradeCount = submissions.filter((s) => s.status === 'SUBMITTED').length;
 
-      const gradedSubs = mySubs.filter((s) => s.status === 'GRADED' && s.gradeScore != null);
+      const cwItemsCount = learningItems.filter((i) => inferCwHwKind(i) === 'CW').length;
+      const hwItemsCount = learningItems.filter((i) => inferCwHwKind(i) === 'HW').length;
+
+      const gradedSubs = mySubs.filter((s) => (s.status === 'GRADED' || s.status === 'COMPLETED') && s.gradeScore != null);
       const totalEarned = gradedSubs.reduce((acc, s) => acc + Number(s.gradeScore || 0), 0);
       const totalPossible = gradedSubs.reduce((acc, s) => {
         const cw = learningItems.find((i) => i.id === s.classworkId);
@@ -2973,7 +3843,16 @@
       }, 0);
       const gradePct = totalPossible > 0 ? Math.round((totalEarned / totalPossible) * 100) : null;
 
-      const filteredLearning = typeFilter === 'ALL' ? learningItems : learningItems.filter((i) => i.itemType === typeFilter);
+      const filteredLearning = learningItems.filter((i) => {
+        if (typeFilter !== 'ALL' && i.itemType !== typeFilter) return false;
+        const kind = inferCwHwKind(i);
+        const mySub = mySubs.find((s) => s.classworkId === i.id);
+        if (cwHwFilter === 'CW' && kind !== 'CW' && kind !== 'CW/HW') return false;
+        if (cwHwFilter === 'HW' && kind !== 'HW' && kind !== 'CW/HW') return false;
+        if (cwHwFilter === 'PENDING' && mySub) return false;
+        if (cwHwFilter === 'GRADED' && (!mySub || (mySub.status !== 'GRADED' && mySub.status !== 'COMPLETED'))) return false;
+        return true;
+      });
       const filteredResources = resourceItems.filter((r) => {
         const cat = r.resourceCategory || 'PDF Guide';
         if (resourceCategory === 'BOOKMARKED' && !bookmarks.includes(r.id)) return false;
@@ -2982,6 +3861,58 @@
         if (q && !r.title.toLowerCase().includes(q) && !(r.description || '').toLowerCase().includes(q)) return false;
         return true;
       });
+
+      const filteredClassLogs = classLogs.filter((entry) => {
+        if (logTypeFilter !== 'ALL' && entry.sessionType !== logTypeFilter) return false;
+        const q = logSearch.trim().toLowerCase();
+        if (
+          q &&
+          !(entry.topicCovered || '').toLowerCase().includes(q) &&
+          !(entry.homeworkAssigned || '').toLowerCase().includes(q) &&
+          !(entry.teacherNotes || '').toLowerCase().includes(q)
+        ) {
+          return false;
+        }
+        return true;
+      });
+
+      const handleAutoLogSession = () => {
+        if (!onUpdateClassLogs) return;
+        const today = fmtToday();
+        const todayAtt = (attendance || []).filter((a) => a.dateLabel === today);
+        const present = todayAtt.filter((a) => a.status === 'PRESENT').length;
+        const late = todayAtt.filter((a) => a.status === 'LATE').length;
+        const absent = todayAtt.filter((a) => a.status === 'ABSENT').length;
+        const attText = todayAtt.length > 0
+          ? `${present} Present, ${late} Late, ${absent} Absent`
+          : `${(classroom.enrolledEmails || []).length} enrolled (attendance pending)`;
+        const latestAssignment = learningItems.find((i) => i.itemType === 'ASSIGNMENT') || learningItems[0];
+        const newEntry = {
+          id: uidGen('clog'),
+          dateLabel: today,
+          sessionType: classroom.liveSessionActive ? 'LIVE_LESSON' : 'BA_CW_HW',
+          topicCovered: `${classroom.title} Session — ${latestAssignment ? latestAssignment.title : 'Live Review & Practice'}`,
+          pagesOrVerses: classroom.baCourseCode ? `Course ${classroom.baCourseCode}` : 'Class Lesson',
+          homeworkAssigned: latestAssignment ? `${latestAssignment.title} (${latestAssignment.dueDateLabel || 'BA CW/HW'})` : 'Review today’s class notes',
+          attendanceSummary: attText,
+          teacherNotes: `Auto-logged by ${user.name} at ${fmtTime(Date.now())}.`,
+          loggedByName: user.name,
+          createdAt: Date.now(),
+        };
+        onUpdateClassLogs([newEntry, ...classLogs]);
+        notify(`Logged today's session to ${classroom.title} Class Log!`);
+      };
+
+      const copyClassLogSummary = () => {
+        const lines = [
+          `Live BA class — ${classroom.title} Class Log`,
+          ...classLogs.slice(0, 10).map(
+            (l) => `[${l.dateLabel}] (${l.sessionType}) ${l.topicCovered} | CW/HW: ${l.homeworkAssigned || 'None'} | Attendance: ${l.attendanceSummary || '—'}`
+          ),
+        ].join('\n');
+        navigator.clipboard?.writeText(lines);
+        notify('Copied Class Log summary to clipboard!');
+      };
 
       return (
         <div className="space-y-4">
@@ -3017,6 +3948,16 @@
               >
                 ✅ Daily Progress Sheet
               </button>
+              <button
+                onClick={() => setSubTab(3)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition ${
+                  subTab === 3
+                    ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                }`}
+              >
+                📓 Class Log ({classLogs.length})
+              </button>
             </div>
 
             {subTab === 0 && isStaff && (
@@ -3044,6 +3985,33 @@
                 + Add Resource
               </button>
             )}
+
+            {subTab === 3 && (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={copyClassLogSummary}
+                  className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  📋 Copy Log
+                </button>
+                {isStaff && (
+                  <>
+                    <button
+                      onClick={handleAutoLogSession}
+                      className="px-3 py-2 rounded-xl border border-emerald-300 text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 text-xs font-bold hover:bg-emerald-100"
+                    >
+                      ⚡ Auto-Log Session
+                    </button>
+                    <button
+                      onClick={() => setShowAddLogModal(true)}
+                      className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm"
+                    >
+                      + Add Class Log
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
           {subTab === 0 ? (
@@ -3057,8 +4025,8 @@
                     </h3>
                     <p className="text-xs text-slate-600 dark:text-slate-400">
                       {isStaff
-                        ? `${learningItems.length} posted • ${pendingGradeCount} submissions awaiting grade`
-                        : `${completedCount} of ${learningItems.length} lessons & assignments completed${gradePct !== null ? ` • Grade Avg: ${gradePct}% (${gradedSubs.length} graded)` : ''}`}
+                        ? `${learningItems.length} posted (${cwItemsCount} CW • ${hwItemsCount} HW) • ${pendingGradeCount} submissions awaiting grade`
+                        : `${completedCount} of ${learningItems.length} CW/HW completed${gradePct !== null ? ` • Grade Avg: ${gradePct}% (${gradedSubs.length} graded)` : ''}`}
                     </p>
                   </div>
                   <div className="flex items-center gap-2 flex-wrap">
@@ -3089,26 +4057,53 @@
                 )}
               </div>
 
-              {/* Filter Chips */}
-              <div className="flex flex-wrap gap-2">
-                {[
-                  { id: 'ALL', label: `All (${learningItems.length})` },
-                  { id: 'LESSON', label: `Lessons (${learningItems.filter((i) => i.itemType === 'LESSON').length})` },
-                  { id: 'ASSIGNMENT', label: `Assignments (${learningItems.filter((i) => i.itemType === 'ASSIGNMENT').length})` },
-                  { id: 'STUDY_MATERIAL', label: `Materials (${learningItems.filter((i) => i.itemType === 'STUDY_MATERIAL').length})` },
-                ].map((f) => (
-                  <button
-                    key={f.id}
-                    onClick={() => setTypeFilter(f.id)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border ${
-                      typeFilter === f.id
-                        ? 'bg-emerald-600 text-white border-emerald-600'
-                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                ))}
+              {/* Filter Chips: Item Type + CW / HW / Status */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { id: 'ALL', label: `All (${learningItems.length})` },
+                    { id: 'LESSON', label: `Lessons (${learningItems.filter((i) => i.itemType === 'LESSON').length})` },
+                    { id: 'ASSIGNMENT', label: `Assignments (${learningItems.filter((i) => i.itemType === 'ASSIGNMENT').length})` },
+                    { id: 'STUDY_MATERIAL', label: `Materials (${learningItems.filter((i) => i.itemType === 'STUDY_MATERIAL').length})` },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      onClick={() => setTypeFilter(f.id)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-semibold border ${
+                        typeFilter === f.id
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { id: 'ALL', label: 'All CW/HW' },
+                    { id: 'CW', label: 'CW (Classwork)' },
+                    { id: 'HW', label: 'HW (Homework)' },
+                    ...(!isStaff
+                      ? [
+                          { id: 'PENDING', label: 'Pending / Missing' },
+                          { id: 'GRADED', label: 'Graded / Done' },
+                        ]
+                      : []),
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      onClick={() => setCwHwFilter(f.id)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                        cwHwFilter === f.id
+                          ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                          : 'bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {/* Classwork Cards */}
@@ -3126,6 +4121,13 @@
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
                               {item.itemType}
+                            </span>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                              inferCwHwKind(item) === 'HW'
+                                ? 'bg-amber-50 text-amber-800 border-amber-300'
+                                : 'bg-sky-50 text-sky-800 border-sky-200'
+                            }`}>
+                              {inferCwHwKind(item)}
                             </span>
                             {item.externalSource === 'BA_CW_HW' && (
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 border border-emerald-200 text-emerald-800">
@@ -3295,7 +4297,7 @@
                 )}
               </div>
             </div>
-          ) : (
+          ) : subTab === 2 ? (
             /* Daily Progress Sheet Sub-tab */
             <div className="space-y-3">
               {!classroom.dailyProgressEnabled ? (
@@ -3375,6 +4377,122 @@
                     </p>
                   )}
                 </>
+              )}
+            </div>
+          ) : (
+            /* Class Log Sub-tab */
+            <div className="space-y-4">
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-bold text-base">📓 {classroom.title} — Class Log</h3>
+                    <p className="text-xs text-slate-500">
+                      Session-by-session record of topics, Surah/pages covered, BA CW/HW assigned, and attendance.
+                    </p>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
+                    {classLogs.length} session(s)
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="search"
+                    value={logSearch}
+                    onChange={(e) => setLogSearch(e.target.value)}
+                    placeholder="Search topic, CW/HW, or teacher notes..."
+                    className="flex-1 min-w-[180px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                  />
+                  {[
+                    { id: 'ALL', label: 'All' },
+                    { id: 'LIVE_LESSON', label: 'Live Lesson' },
+                    { id: 'BA_CW_HW', label: 'BA CW/HW' },
+                    { id: 'RECITATION', label: 'Recitation' },
+                    { id: 'ASSESSMENT', label: 'Assessment' },
+                  ].map((lt) => (
+                    <button
+                      key={lt.id}
+                      onClick={() => setLogTypeFilter(lt.id)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                        logTypeFilter === lt.id
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {lt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {filteredClassLogs.length === 0 ? (
+                <div className="p-8 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-2">
+                  <p className="text-sm font-bold text-slate-600 dark:text-slate-300">No Class Log entries yet</p>
+                  <p className="text-xs text-slate-500">
+                    {isStaff
+                      ? 'Tap "+ Add Class Log" or "⚡ Auto-Log Session" above to document today’s lesson and CW/HW.'
+                      : 'When your teacher logs a class session, topics and assigned BA CW/HW will appear here.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {filteredClassLogs.map((entry) => (
+                    <div key={entry.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">
+                            {entry.sessionType || 'LIVE_LESSON'}
+                          </span>
+                          <span className="text-xs font-bold text-slate-600 dark:text-slate-300">{entry.dateLabel}</span>
+                          {entry.pagesOrVerses && (
+                            <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                              📖 {entry.pagesOrVerses}
+                            </span>
+                          )}
+                        </div>
+                        {entry.attendanceSummary && (
+                          <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                            👥 {entry.attendanceSummary}
+                          </span>
+                        )}
+                      </div>
+
+                      <h4 className="font-bold text-base">{entry.topicCovered}</h4>
+
+                      {entry.homeworkAssigned && (
+                        <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-xs text-amber-950 dark:text-amber-200 flex items-center justify-between gap-2">
+                          <span><strong>BA CW/HW Assigned:</strong> {entry.homeworkAssigned}</span>
+                          <button
+                            onClick={() => setSubTab(0)}
+                            className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-amber-300 text-[10px] font-bold shrink-0"
+                          >
+                            View CW/HW
+                          </button>
+                        </div>
+                      )}
+
+                      {entry.teacherNotes && (
+                        <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-xl">
+                          <strong>Session Notes:</strong> {entry.teacherNotes}
+                        </p>
+                      )}
+
+                      <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
+                        <span>Logged by {entry.loggedByName || 'Instructor'}</span>
+                        {isStaff && onUpdateClassLogs && (
+                          <button
+                            onClick={() => {
+                              onUpdateClassLogs(classLogs.filter((x) => x.id !== entry.id));
+                              notify('Removed Class Log entry.');
+                            }}
+                            className="text-rose-600 font-semibold hover:underline"
+                          >
+                            Delete
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
           )}
@@ -3463,6 +4581,10 @@
               item={gradingItem}
               submissions={submissions.filter((s) => s.classworkId === gradingItem.id)}
               onClose={() => setGradingItem(null)}
+              onAwardBucks={(s) =>
+                onAwardBucks &&
+                onAwardBucks(s.studentUid, s.studentName, s.studentEmail, 5, `BA CW/HW Bonus: ${gradingItem.title}`)
+              }
               onSaveGrade={(subId, score, feedback) => {
                 onUpdateSubmissions(
                   submissions.map((s) =>
@@ -3485,6 +4607,23 @@
                 onUpdateItems([newItem, ...items]);
                 setShowAddModal(false);
                 notify(`Posted "${newItem.title}".`);
+              }}
+              authorName={user.name}
+            />
+          )}
+
+          {/* Add Class Log Entry Modal */}
+          {showAddLogModal && (
+            <AddClassLogModal
+              classroom={classroom}
+              learningItems={learningItems}
+              onClose={() => setShowAddLogModal(false)}
+              onSave={(newEntry) => {
+                if (onUpdateClassLogs) {
+                  onUpdateClassLogs([newEntry, ...classLogs]);
+                }
+                setShowAddLogModal(false);
+                notify('Added Class Log entry!');
               }}
               authorName={user.name}
             />
@@ -4041,7 +5180,7 @@
     // =========================================================================
     function RosterEnrollmentTab({
       classroom, user, users, attendance, parentRequests,
-      onUpdateClassroom, onUpdateAttendance, onUpdateParentRequests, onAwardBucks, notify,
+      onUpdateClassroom, onUpdateAttendance, onUpdateParentRequests, onAwardBucks, onOpenTrends, notify,
     }) {
       const isStaff = isStaffRole(user.role);
       const isApprovedParent = user.role === 'PARENT' && (classroom.approvedParentUids || []).includes(user.uid);
@@ -4049,15 +5188,17 @@
       const [emailInput, setEmailInput] = useState('');
       const [parentStudentInput, setParentStudentInput] = useState(user.linkedStudentEmail || '');
       const today = fmtToday();
-      const todayRecords = attendance.filter((a) => a.dateLabel === today);
+      const [selectedDateLabel, setSelectedDateLabel] = useState(today);
+      const activeDateLabel = isStaff ? selectedDateLabel : today;
+      const activeDateRecords = attendance.filter((a) => a.dateLabel === activeDateLabel);
 
       const copyAttendanceReport = () => {
         const lines = [
-          `Live BA class — ${classroom.title} (${today})`,
+          `Live BA class — ${classroom.title} (${activeDateLabel})`,
           classroom.baCourseCode ? `BA CW/HW Code: ${classroom.baCourseCode}` : null,
           `Enrolled Students: ${classroom.enrolledEmails.length}`,
           ...classroom.enrolledEmails.map((em) => {
-            const st = todayRecords.find((r) => r.studentEmail.toLowerCase() === em.toLowerCase())?.status || 'UNMARKED';
+            const st = activeDateRecords.find((r) => r.studentEmail.toLowerCase() === em.toLowerCase())?.status || 'UNMARKED';
             return ` - ${em}: ${st}`;
           }),
         ].filter(Boolean).join('\n');
@@ -4065,12 +5206,12 @@
         notify('Copied attendance & roster summary to clipboard!');
       };
 
-      const markAttendance = (email, status) => {
+      const markAttendance = (email, status, targetDateLabel = activeDateLabel) => {
         const lower = email.toLowerCase();
-        const others = attendance.filter((a) => !(a.dateLabel === today && a.studentEmail.toLowerCase() === lower));
+        const others = attendance.filter((a) => !(a.dateLabel === targetDateLabel && a.studentEmail.toLowerCase() === lower));
         onUpdateAttendance([
           ...others,
-          { studentEmail: lower, studentName: lower.split('@')[0], dateLabel: today, status },
+          { studentEmail: lower, studentName: lower.split('@')[0], dateLabel: targetDateLabel, status },
         ]);
       };
 
@@ -4150,49 +5291,87 @@
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="font-bold text-base">📅 Today’s Attendance ({today})</h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-bold text-base">
+                    📅 {activeDateLabel === today
+                      ? (getAcademyScheduleStatus().isFridayNoClass ? 'Friday (Jumu’ah — No Class)' : 'Today’s Attendance')
+                      : 'Session Attendance'} ({activeDateLabel})
+                  </h3>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200 text-[10px] font-bold">
+                    {getAcademyScheduleStatus().scheduleLabel}
+                  </span>
+                </div>
                 <p className="text-xs text-slate-500">
-                  {todayRecords.filter((r) => r.status === 'PRESENT').length} Present • {todayRecords.filter((r) => r.status === 'LATE').length} Late of {classroom.enrolledEmails.length} enrolled
+                  {activeDateLabel === today && getAcademyScheduleStatus().isFridayNoClass
+                    ? 'Regular live classes run Mon–Thu. Friday attendance check-in is optional for special/make-up sessions.'
+                    : `${activeDateRecords.filter((r) => r.status === 'PRESENT').length} Present • ${activeDateRecords.filter((r) => r.status === 'LATE').length} Late • ${activeDateRecords.filter((r) => r.status === 'ABSENT').length} Absent of ${classroom.enrolledEmails.length} enrolled`}
                 </p>
               </div>
-              {isStaff && classroom.enrolledEmails.length > 0 && (
-                <div className="flex gap-2">
-                  <button
-                    onClick={copyAttendanceReport}
-                    className="px-3 py-1.5 rounded-xl border text-xs font-semibold hover:bg-slate-50"
-                  >
-                    📋 Report
-                  </button>
-                  <button
-                    onClick={() => {
-                      const others = attendance.filter((a) => a.dateLabel !== today);
-                      const allPresent = classroom.enrolledEmails.map((em) => ({
-                        studentEmail: em,
-                        studentName: em.split('@')[0],
-                        dateLabel: today,
-                        status: 'PRESENT',
-                      }));
-                      onUpdateAttendance([...others, ...allPresent]);
-                      notify('Marked all enrolled students Present!');
-                    }}
-                    className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold"
-                  >
-                    All Present
-                  </button>
+              {isStaff && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="date"
+                    value={formatLabelToDateInput(selectedDateLabel)}
+                    onChange={(e) => setSelectedDateLabel(formatDateInputToLabel(e.target.value))}
+                    aria-label="Attendance session date"
+                    className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold"
+                  />
+                  {selectedDateLabel !== today && (
+                    <button
+                      onClick={() => setSelectedDateLabel(today)}
+                      className="px-2.5 py-1.5 rounded-xl border text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
+                    >
+                      Today
+                    </button>
+                  )}
+                  {onOpenTrends && (
+                    <button
+                      onClick={onOpenTrends}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-bold hover:bg-emerald-100"
+                    >
+                      📊 Trends
+                    </button>
+                  )}
+                  {classroom.enrolledEmails.length > 0 && (
+                    <>
+                      <button
+                        onClick={copyAttendanceReport}
+                        className="px-3 py-1.5 rounded-xl border text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
+                      >
+                        📋 Report
+                      </button>
+                      <button
+                        onClick={() => {
+                          const others = attendance.filter((a) => a.dateLabel !== activeDateLabel);
+                          const allPresent = classroom.enrolledEmails.map((em) => ({
+                            studentEmail: em,
+                            studentName: em.split('@')[0],
+                            dateLabel: activeDateLabel,
+                            status: 'PRESENT',
+                          }));
+                          onUpdateAttendance([...others, ...allPresent]);
+                          notify(`Marked all enrolled students Present for ${activeDateLabel}!`);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                      >
+                        All Present
+                      </button>
+                    </>
+                  )}
                 </div>
               )}
             </div>
 
             {user.role === 'STUDENT' && (
               <div>
-                {todayRecords.find((r) => r.studentEmail.toLowerCase() === user.email.toLowerCase()) ? (
+                {activeDateRecords.find((r) => r.studentEmail.toLowerCase() === user.email.toLowerCase()) ? (
                   <div className="p-3 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-bold">
-                    ✅ Checked In Today ({todayRecords.find((r) => r.studentEmail.toLowerCase() === user.email.toLowerCase()).status})
+                    ✅ Checked In Today ({activeDateRecords.find((r) => r.studentEmail.toLowerCase() === user.email.toLowerCase()).status})
                   </div>
                 ) : (
                   <button
                     onClick={() => {
-                      markAttendance(user.email, 'PRESENT');
+                      markAttendance(user.email, 'PRESENT', today);
                       notify('Checked in Present!');
                     }}
                     className="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold"
@@ -4206,7 +5385,7 @@
             {isStaff && (
               <div className="space-y-2">
                 {classroom.enrolledEmails.map((em) => {
-                  const rec = todayRecords.find((r) => r.studentEmail.toLowerCase() === em.toLowerCase());
+                  const rec = activeDateRecords.find((r) => r.studentEmail.toLowerCase() === em.toLowerCase());
                   return (
                     <div key={em} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-semibold">{em}</span>
@@ -4214,10 +5393,14 @@
                         {['PRESENT', 'LATE', 'ABSENT'].map((st) => (
                           <button
                             key={st}
-                            onClick={() => markAttendance(em, st)}
+                            onClick={() => markAttendance(em, st, activeDateLabel)}
                             className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
                               rec?.status === st
-                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                ? st === 'PRESENT'
+                                  ? 'bg-emerald-600 text-white border-emerald-600'
+                                  : st === 'LATE'
+                                  ? 'bg-amber-500 text-amber-950 border-amber-500'
+                                  : 'bg-rose-600 text-white border-rose-600'
                                 : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                             }`}
                           >
@@ -5666,6 +6849,428 @@
     }
 
     // =========================================================================
+    // ATTENDANCE TRENDS DASHBOARD (RECHARTS + STUDENT LATE/ABSENT WATCHLIST)
+    // =========================================================================
+    function AttendanceTrendsScreen({
+      classrooms, attendanceMap, users, darkMode, liteMode,
+      activeClassroomId, onOpenRoster, onAwardBucks, notify,
+    }) {
+      const [classFilterId, setClassFilterId] = useState('ALL');
+      const [weeksWindow, setWeeksWindow] = useState(4);
+      const [riskFilter, setRiskFilter] = useState('AT_RISK');
+      const [searchQuery, setSearchQuery] = useState('');
+
+      const analytics = useMemo(
+        () =>
+          computeAttendanceAnalytics({
+            classrooms,
+            attendanceMap,
+            classFilterId,
+            weeksWindow,
+            users,
+          }),
+        [classrooms, attendanceMap, classFilterId, weeksWindow, users]
+      );
+
+      const filteredStudents = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        return analytics.studentProfiles.filter((st) => {
+          if (riskFilter === 'AT_RISK' && st.riskLevel === 'ON_TRACK') return false;
+          if (riskFilter === 'LATE' && st.late === 0) return false;
+          if (riskFilter === 'ABSENT' && st.absent === 0) return false;
+          if (q && !st.name.toLowerCase().includes(q) && !st.email.toLowerCase().includes(q)) return false;
+          return true;
+        });
+      }, [analytics.studentProfiles, riskFilter, searchQuery]);
+
+      const RechartsLib = typeof window !== 'undefined' ? window.Recharts : null;
+      const hasRecharts = !!(
+        RechartsLib &&
+        RechartsLib.ResponsiveContainer &&
+        RechartsLib.ComposedChart &&
+        RechartsLib.BarChart &&
+        RechartsLib.Bar &&
+        RechartsLib.Line &&
+        RechartsLib.XAxis &&
+        RechartsLib.YAxis
+      );
+
+      const gridColor = darkMode ? '#334155' : '#e2e8f0';
+      const tickColor = darkMode ? '#94a3b8' : '#64748b';
+      const tooltipStyle = {
+        backgroundColor: darkMode ? '#0f172a' : '#ffffff',
+        borderColor: darkMode ? '#334155' : '#e2e8f0',
+        borderRadius: '12px',
+        fontSize: '12px',
+        color: darkMode ? '#f8fafc' : '#0f172a',
+      };
+
+      const copyWatchlistSummary = () => {
+        const flagged = analytics.studentProfiles.filter((s) => s.riskLevel !== 'ON_TRACK');
+        const clsLabel = classFilterId === 'ALL'
+          ? 'All Classes'
+          : (classrooms.find((c) => c.id === classFilterId)?.title || classFilterId);
+        const lines = [
+          `Live BA class — Attendance Trends (${clsLabel}, Last ${weeksWindow} Weeks)`,
+          `On-Time Rate: ${analytics.summary.onTimeRatePct}% | Total Check-Ins: ${analytics.summary.totalRecords}`,
+          `Present: ${analytics.summary.presentCount} | Late: ${analytics.summary.lateCount} | Absent: ${analytics.summary.absentCount}`,
+          flagged.length === 0
+            ? 'No students flagged for frequent late/absent patterns.'
+            : `Flagged Watchlist (${flagged.length}):`,
+          ...flagged.map(
+            (s) => ` - ${s.name} (${s.email}) [${s.riskLevel}]: ${s.absent} Absent, ${s.late} Late, ${s.present} Present`
+          ),
+        ].join('\n');
+        navigator.clipboard?.writeText(lines);
+        notify('Copied attendance trends & flagged student summary!');
+      };
+
+      return (
+        <div className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
+          {/* Header & Filters */}
+          <div className="rounded-3xl bg-gradient-to-br from-emerald-800 via-emerald-900 to-slate-900 text-white p-5 sm:p-6 shadow-md flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200 text-[10px] font-extrabold uppercase tracking-wider border border-emerald-400/30">
+                  Teacher &amp; Admin Analytics
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-white text-[10px] font-bold">
+                  {hasRecharts ? 'Recharts Interactive' : 'Lightweight SVG'}
+                </span>
+              </div>
+              <h2 className="text-2xl font-extrabold">📊 Weekly Attendance Trends</h2>
+              <p className="text-xs text-emerald-100">
+                Spot weekly attendance shifts and identify students frequently LATE or ABSENT for early parent &amp; teacher outreach.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={classFilterId}
+                onChange={(e) => setClassFilterId(e.target.value)}
+                aria-label="Filter attendance trends by class"
+                className="px-3 py-2 rounded-xl bg-white/10 border border-white/20 text-white text-xs font-bold [&>option]:text-slate-900"
+              >
+                <option value="ALL">All Classes ({classrooms.length})</option>
+                {classrooms.map((c) => (
+                  <option key={c.id} value={c.id}>{c.title}</option>
+                ))}
+              </select>
+              <div className="flex bg-white/10 rounded-xl p-1 border border-white/15">
+                {[4, 8, 12].map((w) => (
+                  <button
+                    key={w}
+                    onClick={() => setWeeksWindow(w)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition ${
+                      weeksWindow === w ? 'bg-white text-emerald-950 shadow-sm' : 'text-emerald-100 hover:bg-white/10'
+                    }`}
+                  >
+                    {w}W
+                  </button>
+                ))}
+              </div>
+              <button
+                onClick={copyWatchlistSummary}
+                className="px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-emerald-950 text-xs font-extrabold"
+              >
+                📋 Export Summary
+              </button>
+            </div>
+          </div>
+
+          {/* KPI Summary Strip */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+              <p className="text-[11px] font-bold uppercase text-slate-500">On-Time Rate</p>
+              <p className="text-2xl font-extrabold text-emerald-600 mt-1">{analytics.summary.onTimeRatePct}%</p>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                {analytics.summary.attendedRatePct}% attended incl. late
+              </p>
+            </div>
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+              <p className="text-[11px] font-bold uppercase text-slate-500">Logged Sessions</p>
+              <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">{analytics.summary.totalRecords}</p>
+              <p className="text-[11px] text-emerald-600 font-semibold mt-0.5">
+                {analytics.summary.presentCount} on-time check-ins
+              </p>
+            </div>
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+              <p className="text-[11px] font-bold uppercase text-slate-500">Late &amp; Absent Marks</p>
+              <p className="text-2xl font-extrabold text-amber-600 mt-1">
+                {analytics.summary.lateCount} <span className="text-sm font-bold text-slate-400">/</span>{' '}
+                <span className="text-rose-600">{analytics.summary.absentCount}</span>
+              </p>
+              <p className="text-[11px] text-slate-500 mt-0.5">Late marks / Absent marks</p>
+            </div>
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+              <p className="text-[11px] font-bold uppercase text-slate-500">Watchlist Alerts</p>
+              <p className={`text-2xl font-extrabold mt-1 ${analytics.summary.flaggedCount > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                {analytics.summary.flaggedCount}
+              </p>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                {analytics.summary.highRiskCount} high risk • {Math.max(0, analytics.summary.flaggedCount - analytics.summary.highRiskCount)} watch
+              </p>
+            </div>
+          </div>
+
+          {classrooms.length === 0 ? (
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 text-center space-y-2">
+              <p className="text-sm font-bold">No courses available yet.</p>
+              <p className="text-xs text-slate-500">
+                Create a course and mark student attendance in its Roster tab to populate weekly Recharts analytics.
+              </p>
+            </div>
+          ) : (
+            <div className="grid lg:grid-cols-3 gap-5">
+              {/* Weekly Attendance Pattern Chart (Recharts ComposedChart) */}
+              <div className="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-bold text-base">Weekly Attendance Pattern ({weeksWindow}-Week Trend)</h3>
+                    <p className="text-xs text-slate-500">Stacked Present, Late, and Absent counts overlaid with On-Time %</p>
+                  </div>
+                  <div className="flex items-center gap-3 text-[11px] font-bold">
+                    <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-600 inline-block" /> Present</span>
+                    <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-amber-500 inline-block" /> Late</span>
+                    <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-rose-600 inline-block" /> Absent</span>
+                    <span className="flex items-center gap-1"><span className="w-2.5 h-0.5 bg-sky-600 inline-block" /> On-Time %</span>
+                  </div>
+                </div>
+
+                {analytics.summary.totalRecords === 0 ? (
+                  <div className="h-64 flex flex-col items-center justify-center rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-300 dark:border-slate-700 text-center px-4">
+                    <p className="text-sm font-bold text-slate-600 dark:text-slate-300">No attendance logged in this timeframe</p>
+                    <p className="text-xs text-slate-500 mt-1">
+                      Open any class’s Roster tab and mark Present, Late, or Absent to build weekly trends.
+                    </p>
+                  </div>
+                ) : hasRecharts ? (
+                  <div className="h-72 w-full">
+                    <RechartsLib.ResponsiveContainer width="100%" height="100%">
+                      <RechartsLib.ComposedChart data={analytics.weeklyTrend} margin={{ top: 10, right: 12, left: -12, bottom: 4 }}>
+                        <RechartsLib.CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
+                        <RechartsLib.XAxis dataKey="shortLabel" tick={{ fill: tickColor, fontSize: 11 }} />
+                        <RechartsLib.YAxis yAxisId="left" allowDecimals={false} tick={{ fill: tickColor, fontSize: 11 }} />
+                        <RechartsLib.YAxis yAxisId="right" orientation="right" domain={[0, 100]} unit="%" tick={{ fill: tickColor, fontSize: 11 }} />
+                        <RechartsLib.Tooltip contentStyle={tooltipStyle} />
+                        <RechartsLib.Legend wrapperStyle={{ fontSize: '12px' }} />
+                        <RechartsLib.Bar yAxisId="left" dataKey="present" name="Present" stackId="att" fill="#059669" radius={[0, 0, 0, 0]} isAnimationActive={!liteMode} />
+                        <RechartsLib.Bar yAxisId="left" dataKey="late" name="Late" stackId="att" fill="#d97706" radius={[0, 0, 0, 0]} isAnimationActive={!liteMode} />
+                        <RechartsLib.Bar yAxisId="left" dataKey="absent" name="Absent" stackId="att" fill="#e11d48" radius={[6, 6, 0, 0]} isAnimationActive={!liteMode} />
+                        <RechartsLib.Line yAxisId="right" type="monotone" dataKey="onTimeRate" name="On-Time %" stroke="#0284c7" strokeWidth={2.5} dot={{ r: 4 }} isAnimationActive={!liteMode} />
+                      </RechartsLib.ComposedChart>
+                    </RechartsLib.ResponsiveContainer>
+                  </div>
+                ) : (
+                  <div className="h-64 flex items-end gap-3 px-4 pt-6 pb-3 bg-slate-50 dark:bg-slate-800/40 rounded-2xl">
+                    {analytics.weeklyTrend.map((wk) => {
+                      const maxVal = Math.max(1, ...analytics.weeklyTrend.map((x) => x.total));
+                      const pH = Math.round((wk.present / maxVal) * 150);
+                      const lH = Math.round((wk.late / maxVal) * 150);
+                      const aH = Math.round((wk.absent / maxVal) * 150);
+                      return (
+                        <div key={wk.weekKey} className="flex-1 flex flex-col items-center gap-1.5">
+                          <span className="text-[10px] font-bold text-sky-600">{wk.onTimeRate}%</span>
+                          <div className="w-full max-w-[40px] flex flex-col-reverse rounded-t-md overflow-hidden bg-slate-200 dark:bg-slate-700" style={{ height: '150px' }}>
+                            <div style={{ height: `${pH}px` }} className="bg-emerald-600" />
+                            <div style={{ height: `${lH}px` }} className="bg-amber-500" />
+                            <div style={{ height: `${aH}px` }} className="bg-rose-600" />
+                          </div>
+                          <span className="text-[10px] font-semibold text-slate-500 truncate">{wk.shortLabel}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Day-of-Week Late/Absent Hotspots (Recharts BarChart) */}
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-3">
+                <div>
+                  <h3 className="font-bold text-base">Day-of-Week Pattern</h3>
+                  <p className="text-xs text-slate-500">Detect which days see higher Late or Absent counts</p>
+                </div>
+
+                {analytics.summary.totalRecords === 0 ? (
+                  <div className="h-64 flex items-center justify-center rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-300 dark:border-slate-700 text-xs text-slate-500">
+                    Waiting for session logs…
+                  </div>
+                ) : hasRecharts ? (
+                  <div className="h-72 w-full">
+                    <RechartsLib.ResponsiveContainer width="100%" height="100%">
+                      <RechartsLib.BarChart data={analytics.weekdayPattern} margin={{ top: 10, right: 8, left: -18, bottom: 4 }}>
+                        <RechartsLib.CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
+                        <RechartsLib.XAxis dataKey="day" tick={{ fill: tickColor, fontSize: 11 }} />
+                        <RechartsLib.YAxis allowDecimals={false} tick={{ fill: tickColor, fontSize: 11 }} />
+                        <RechartsLib.Tooltip contentStyle={tooltipStyle} />
+                        <RechartsLib.Bar dataKey="present" name="Present" stackId="wd" fill="#059669" isAnimationActive={!liteMode} />
+                        <RechartsLib.Bar dataKey="late" name="Late" stackId="wd" fill="#d97706" isAnimationActive={!liteMode} />
+                        <RechartsLib.Bar dataKey="absent" name="Absent" stackId="wd" fill="#e11d48" radius={[5, 5, 0, 0]} isAnimationActive={!liteMode} />
+                      </RechartsLib.BarChart>
+                    </RechartsLib.ResponsiveContainer>
+                  </div>
+                ) : (
+                  <div className="space-y-2 pt-2">
+                    {analytics.weekdayPattern.map((wd) => (
+                      <div key={wd.day} className="flex items-center gap-2 text-xs">
+                        <span className="w-8 font-bold text-slate-500">{wd.day}</span>
+                        <div className="flex-1 h-3 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex">
+                          {wd.total > 0 && (
+                            <>
+                              <div style={{ width: `${(wd.present / wd.total) * 100}%` }} className="bg-emerald-600" />
+                              <div style={{ width: `${(wd.late / wd.total) * 100}%` }} className="bg-amber-500" />
+                              <div style={{ width: `${(wd.absent / wd.total) * 100}%` }} className="bg-rose-600" />
+                            </>
+                          )}
+                        </div>
+                        <span className="w-10 text-right font-semibold text-slate-500">{wd.total}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Frequently LATE / ABSENT Student Watchlist */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-bold text-base">🚨 Student Attendance Watchlist (Frequently LATE or ABSENT)</h3>
+                <p className="text-xs text-slate-500">
+                  Ranked by absence &amp; tardy frequency over the last {weeksWindow} weeks. Copy parent alerts or open roster directly.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search student..."
+                  className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
+                />
+                {[
+                  { key: 'AT_RISK', label: `Flagged (${analytics.summary.flaggedCount})` },
+                  { key: 'LATE', label: 'Freq. Late' },
+                  { key: 'ABSENT', label: 'Freq. Absent' },
+                  { key: 'ALL', label: `All (${analytics.studentProfiles.length})` },
+                ].map((f) => (
+                  <button
+                    key={f.key}
+                    onClick={() => setRiskFilter(f.key)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                      riskFilter === f.key
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredStudents.length === 0 ? (
+              <div className="p-6 rounded-2xl bg-slate-50 dark:bg-slate-800/40 text-center text-xs text-slate-500">
+                {riskFilter === 'AT_RISK'
+                  ? 'Great news — no students match the High Risk or Watchlist thresholds in this filter!'
+                  : 'No students match your current filter.'}
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {filteredStudents.map((st) => {
+                  const totalSafe = Math.max(1, st.total);
+                  const presentPct = (st.present / totalSafe) * 100;
+                  const latePct = (st.late / totalSafe) * 100;
+                  const absentPct = (st.absent / totalSafe) * 100;
+                  const targetClassId = st.classes[0]?.classId || activeClassroomId || classrooms[0]?.id || '';
+                  const targetClass = classrooms.find((c) => c.id === targetClassId) || null;
+                  return (
+                    <div
+                      key={st.email}
+                      className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+                    >
+                      <div className="space-y-1.5 min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                            st.riskLevel === 'HIGH'
+                              ? 'bg-rose-100 text-rose-800 border-rose-300'
+                              : st.riskLevel === 'WATCH'
+                              ? 'bg-amber-100 text-amber-900 border-amber-300'
+                              : 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                          }`}>
+                            {st.riskLevel === 'HIGH' ? 'HIGH RISK' : st.riskLevel === 'WATCH' ? 'WATCH' : 'ON TRACK'}
+                          </span>
+                          <span className="font-bold text-sm truncate">{st.name}</span>
+                          <span className="text-xs text-slate-500 truncate">({st.email})</span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                          <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800">{st.present} Present</span>
+                          <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900">{st.late} Late</span>
+                          <span className="px-2 py-0.5 rounded-md bg-rose-100 text-rose-800">{st.absent} Absent</span>
+                          <span className="text-slate-500 font-semibold">• On-Time {st.onTimeRate}%</span>
+                          {st.classes.length > 0 && (
+                            <span className="text-slate-500 font-medium truncate">
+                              • {st.classes.map((c) => c.classTitle).join(', ')}
+                            </span>
+                          )}
+                        </div>
+
+                        {st.total > 0 && (
+                          <div className="w-full max-w-md h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden flex">
+                            <div style={{ width: `${presentPct}%` }} className="bg-emerald-600" />
+                            <div style={{ width: `${latePct}%` }} className="bg-amber-500" />
+                            <div style={{ width: `${absentPct}%` }} className="bg-rose-600" />
+                          </div>
+                        )}
+
+                        {st.recentIssues.length > 0 && (
+                          <p className="text-[11px] text-slate-500">
+                            Recent issues: {st.recentIssues.map((ev) => `${ev.dateLabel} (${ev.status})`).join(' • ')}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          onClick={() => {
+                            const note = `Assalamu Alaikum — Attendance check-in from Bayaan Academy (${targetClass?.title || 'Live BA class'}): Over the last ${weeksWindow} weeks, ${st.name} has ${st.absent} Absent and ${st.late} Late mark(s) (${st.present} Present). Please reply if we can support your family with on-time check-ins.`;
+                            navigator.clipboard?.writeText(note);
+                            notify(`Copied parent attendance alert for ${st.name}!`);
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-bold hover:border-emerald-400"
+                        >
+                          📋 Copy Parent Alert
+                        </button>
+                        {st.riskLevel === 'ON_TRACK' && (
+                          <button
+                            onClick={() => onAwardBucks(targetClass, st.uid, st.name, st.email, 5, 'Consistent On-Time Attendance')}
+                            className="px-3 py-1.5 rounded-xl bg-amber-100 text-amber-950 border border-amber-300 text-xs font-extrabold hover:bg-amber-200"
+                          >
+                            🪙 +5 BB
+                          </button>
+                        )}
+                        {targetClassId && (
+                          <button
+                            onClick={() => onOpenRoster(targetClassId)}
+                            className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                          >
+                            Open Roster
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
     // REUSABLE MODALS
     // =========================================================================
     function ModalShell({ title, onClose, children }) {
@@ -5913,7 +7518,7 @@
       );
     }
 
-    function TeacherGradingModal({ item, submissions, onClose, onSaveGrade }) {
+    function TeacherGradingModal({ item, submissions, onClose, onSaveGrade, onAwardBucks }) {
       const [scores, setScores] = useState({});
       const [feedbacks, setFeedbacks] = useState({});
       return (
@@ -5922,9 +7527,20 @@
             {submissions.length === 0 && <p className="text-xs text-slate-500">No student submissions yet.</p>}
             {submissions.map((s) => (
               <div key={s.id} className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
-                <div className="flex justify-between text-xs font-bold">
+                <div className="flex justify-between items-center gap-2 text-xs font-bold">
                   <span>{s.studentName} ({s.studentEmail})</span>
-                  <span className="text-emerald-700">{s.status}</span>
+                  <div className="flex items-center gap-2">
+                    {onAwardBucks && (
+                      <button
+                        type="button"
+                        onClick={() => onAwardBucks(s)}
+                        className="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-950 border border-amber-300 text-[10px] font-extrabold hover:bg-amber-200"
+                      >
+                        🪙 +5 BB
+                      </button>
+                    )}
+                    <span className="text-emerald-700">{s.status}</span>
+                  </div>
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 p-2 rounded-lg">{s.responseText}</p>
                 <div className="flex gap-2">
@@ -5960,13 +7576,14 @@
       const [title, setTitle] = useState('');
       const [desc, setDesc] = useState('');
       const [itemType, setItemType] = useState(defaultType);
+      const [cwHwKind, setCwHwKind] = useState(defaultType === 'ASSIGNMENT' ? 'HW' : 'CW');
       const [resCat, setResCat] = useState('PDF Guide');
       const [due, setDue] = useState(defaultType === 'RESOURCE' ? 'Reference' : 'Due Friday');
       const [lessonContent, setLessonContent] = useState('');
       const [maxPoints, setMaxPoints] = useState(defaultType === 'RESOURCE' ? '0' : '100');
       const [url, setUrl] = useState('');
       return (
-        <ModalShell title={itemType === 'RESOURCE' ? 'Add to Resource Library' : 'Post Lesson or Assignment'} onClose={onClose}>
+        <ModalShell title={itemType === 'RESOURCE' ? 'Add to Resource Library' : 'Post BA CW/HW Item'} onClose={onClose}>
           <div className="space-y-3">
             <select value={itemType} onChange={(e) => setItemType(e.target.value)} className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700">
               <option value="ASSIGNMENT">Assignment</option>
@@ -5974,6 +7591,28 @@
               <option value="STUDY_MATERIAL">Study Material</option>
               <option value="RESOURCE">Resource Library Item</option>
             </select>
+            {itemType !== 'RESOURCE' && (
+              <div className="grid grid-cols-3 gap-1.5">
+                {[
+                  ['CW', 'CW (Classwork)'],
+                  ['HW', 'HW (Homework)'],
+                  ['CW/HW', 'Both CW/HW'],
+                ].map(([val, lbl]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setCwHwKind(val)}
+                    className={`py-1.5 px-2 rounded-lg text-xs font-bold border ${
+                      cwHwKind === val
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            )}
             {itemType === 'RESOURCE' && (
               <select value={resCat} onChange={(e) => setResCat(e.target.value)} className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700">
                 {['PDF Guide', 'Audio', 'Worksheet', 'Slides', 'Video'].map((cat) => (
@@ -5984,6 +7623,25 @@
             <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
             <input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Short Description" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
             <textarea rows={3} value={lessonContent} onChange={(e) => setLessonContent(e.target.value)} placeholder="Full notes, instructions, or study guide" className="w-full p-3 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+            {itemType !== 'RESOURCE' && (
+              <div className="space-y-1">
+                <div className="flex flex-wrap gap-1.5">
+                  {['Today', 'Tomorrow', 'Due Friday', 'Next Monday'].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setDue(`${preset} • BA CW/HW`)}
+                      className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold hover:border-emerald-400"
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Regular live classes run Mon–Thu • Friday is kept available as an optional async homework due date.
+                </p>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <input value={due} onChange={(e) => setDue(e.target.value)} placeholder="Due Date / Label" className="px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
               <input value={maxPoints} onChange={(e) => setMaxPoints(e.target.value)} placeholder="Points" className="px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
@@ -5999,18 +7657,100 @@
                     title: title.trim(),
                     description: desc.trim(),
                     itemType,
+                    cwHwKind: itemType === 'RESOURCE' ? '' : cwHwKind,
                     resourceCategory: itemType === 'RESOURCE' ? resCat : '',
                     resourceUrl: url.trim(),
                     dueDateLabel: due.trim(),
                     lessonContent: lessonContent.trim(),
                     maxPoints: Number(maxPoints) || 0,
-                    externalSource: '',
+                    externalSource: 'BA_CW_HW',
                     authorName,
                   })
                 }
                 className="px-4 py-2 rounded-xl bg-emerald-600 disabled:opacity-40 text-white text-xs font-bold"
               >
                 Post
+              </button>
+            </div>
+          </div>
+        </ModalShell>
+      );
+    }
+
+    function AddClassLogModal({ classroom, learningItems = [], onClose, onSave, authorName }) {
+      const [dateLabel, setDateLabel] = useState(fmtToday());
+      const [sessionType, setSessionType] = useState('LIVE_LESSON');
+      const [topicCovered, setTopicCovered] = useState('');
+      const [pagesOrVerses, setPagesOrVerses] = useState('');
+      const [homeworkAssigned, setHomeworkAssigned] = useState(learningItems[0]?.title || '');
+      const [teacherNotes, setTeacherNotes] = useState('');
+      return (
+        <ModalShell title={`Add Class Log — ${classroom.title}`} onClose={onClose}>
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="date"
+                value={formatLabelToDateInput(dateLabel)}
+                onChange={(e) => setDateLabel(formatDateInputToLabel(e.target.value))}
+                className="px-3 py-2 rounded-xl border text-xs font-semibold dark:bg-slate-800 dark:border-slate-700"
+              />
+              <select
+                value={sessionType}
+                onChange={(e) => setSessionType(e.target.value)}
+                className="px-3 py-2 rounded-xl border text-xs font-semibold dark:bg-slate-800 dark:border-slate-700"
+              >
+                <option value="LIVE_LESSON">Live Lesson</option>
+                <option value="BA_CW_HW">BA CW/HW</option>
+                <option value="RECITATION">Recitation</option>
+                <option value="ASSESSMENT">Assessment</option>
+              </select>
+            </div>
+            <input
+              value={topicCovered}
+              onChange={(e) => setTopicCovered(e.target.value)}
+              placeholder="Topic Covered (e.g., Surah Al-Mulk 1–10 & Madd Rules)"
+              className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700"
+            />
+            <input
+              value={pagesOrVerses}
+              onChange={(e) => setPagesOrVerses(e.target.value)}
+              placeholder="Pages / Surah / Unit Covered (optional)"
+              className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700"
+            />
+            <input
+              value={homeworkAssigned}
+              onChange={(e) => setHomeworkAssigned(e.target.value)}
+              placeholder="BA CW/HW Assigned (optional)"
+              className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700"
+            />
+            <textarea
+              rows={3}
+              value={teacherNotes}
+              onChange={(e) => setTeacherNotes(e.target.value)}
+              placeholder="Session highlights, student reminders, or parent notes"
+              className="w-full p-3 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700"
+            />
+            <div className="flex justify-end gap-2">
+              <button onClick={onClose} className="px-4 py-2 rounded-xl border text-xs font-semibold">Cancel</button>
+              <button
+                disabled={!topicCovered.trim()}
+                onClick={() =>
+                  onSave({
+                    id: uidGen('clog'),
+                    dateLabel,
+                    sessionType,
+                    topicCovered: topicCovered.trim(),
+                    pagesOrVerses: pagesOrVerses.trim(),
+                    homeworkAssigned: homeworkAssigned.trim(),
+                    attendanceSummary: '',
+                    teacherNotes: teacherNotes.trim(),
+                    loggedByName: authorName,
+                    createdAt: Date.now(),
+                  })
+                }
+                className="px-4 py-2 rounded-xl bg-emerald-600 disabled:opacity-40 text-white text-xs font-bold"
+              >
+                Save Class Log
               </button>
             </div>
           </div>
