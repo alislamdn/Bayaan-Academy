@@ -50,6 +50,91 @@
   <script type="text/babel">
     const { useState, useEffect, useMemo, useRef, useCallback } = React;
 
+    const copyToClipboard = (text) => {
+      if (!text) return;
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(text).catch(() => fallbackCopyText(text));
+        return;
+      }
+      fallbackCopyText(text);
+    };
+
+    const fallbackCopyText = (text) => {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {}
+    };
+
+    class PortalErrorBoundary extends React.Component {
+      constructor(props) {
+        super(props);
+        this.state = { hasError: false, errorMessage: '' };
+      }
+      static getDerivedStateFromError(error) {
+        return { hasError: true, errorMessage: error?.message || 'Unexpected portal rendering error' };
+      }
+      render() {
+        if (this.state.hasError) {
+          return (
+            <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex items-center justify-center p-6">
+              <div className="max-w-md w-full bg-white dark:bg-slate-900 rounded-3xl border border-rose-200 dark:border-rose-900 p-6 shadow-xl space-y-4 text-center">
+                <div className="text-4xl">🌿</div>
+                <h2 className="text-xl font-extrabold">Live BA class — Recovery Mode</h2>
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  Something unexpected interrupted this view: <span className="mono">{this.state.errorMessage}</span>
+                </p>
+                <div className="flex flex-wrap gap-2 justify-center">
+                  <button
+                    onClick={() => window.location.reload()}
+                    className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                  >
+                    Reload Portal
+                  </button>
+                  <button
+                    onClick={() => {
+                      try {
+                        localStorage.removeItem('live_ba_class_portal_v3');
+                        localStorage.removeItem('bayaan_active_uid');
+                      } catch {}
+                      window.location.reload();
+                    }}
+                    className="px-4 py-2 rounded-xl border border-rose-300 text-rose-700 text-xs font-bold"
+                  >
+                    Reset Local Data
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        }
+        return this.props.children;
+      }
+    }
+
+    class ChartErrorBoundary extends React.Component {
+      constructor(props) {
+        super(props);
+        this.state = { hasError: false };
+      }
+      static getDerivedStateFromError() {
+        return { hasError: true };
+      }
+      render() {
+        if (this.state.hasError) {
+          return this.props.fallback || null;
+        }
+        return this.props.children;
+      }
+    }
+
     // =========================================================================
     // CONSTANTS, STORAGE & CROSS-TAB REALTIME SYNC
     // =========================================================================
@@ -1203,7 +1288,7 @@
             { studentEmail: demoStudentEmail, studentName: 'Amina Hassan', dateLabel: fmtDateOffset(22), status: 'PRESENT' },
             { studentEmail: 'zayd@bayaan.edu', studentName: 'Zayd Al-Mansoor', dateLabel: fmtDateOffset(22), status: 'PRESENT' },
           ],
-          arabic_1: [
+          arabic_level_1: [
             { studentEmail: demoStudentEmail, studentName: 'Amina Hassan', dateLabel: fmtDateOffset(3), status: 'PRESENT' },
             { studentEmail: 'bilal.new@bayaan.edu', studentName: 'Bilal Siddiqui', dateLabel: fmtDateOffset(3), status: 'ABSENT' },
             { studentEmail: demoStudentEmail, studentName: 'Amina Hassan', dateLabel: fmtDateOffset(10), status: 'PRESENT' },
@@ -1340,11 +1425,8 @@
 
     const normalizeStore = (parsed) => ({
       ...parsed,
-      classrooms: (parsed.classrooms || []).map((c) => ({
-        staffUids: [],
-        studentUids: [],
-        enrolledEmails: [],
-        approvedParentUids: [],
+      users: Array.isArray(parsed.users) ? parsed.users : [],
+      classrooms: (Array.isArray(parsed.classrooms) ? parsed.classrooms : []).map((c) => ({
         muteStudentChat: false,
         proctorModeActive: false,
         screenShareProctorRequired: false,
@@ -1366,14 +1448,18 @@
         division: 'ALL',
         baCourseCode: '',
         forceStudentCamerasOn: false,
-        forceCameraStudentUids: [],
-        mutedChatStudentUids: [],
-        kickedLiveUids: [],
         reactionsLocked: false,
         autoMuteOnJoin: false,
-        liveParticipants: [],
         isDemoOnly: false,
         ...c,
+        staffUids: Array.isArray(c?.staffUids) ? c.staffUids : [],
+        studentUids: Array.isArray(c?.studentUids) ? c.studentUids : [],
+        enrolledEmails: Array.isArray(c?.enrolledEmails) ? c.enrolledEmails : [],
+        approvedParentUids: Array.isArray(c?.approvedParentUids) ? c.approvedParentUids : [],
+        forceCameraStudentUids: Array.isArray(c?.forceCameraStudentUids) ? c.forceCameraStudentUids : [],
+        mutedChatStudentUids: Array.isArray(c?.mutedChatStudentUids) ? c.mutedChatStudentUids : [],
+        kickedLiveUids: Array.isArray(c?.kickedLiveUids) ? c.kickedLiveUids : [],
+        liveParticipants: Array.isArray(c?.liveParticipants) ? c.liveParticipants : [],
       })),
       messages: parsed.messages || {},
       classwork: parsed.classwork || {},
@@ -1381,11 +1467,11 @@
       dailyProgress: parsed.dailyProgress || {},
       assessments: parsed.assessments || {},
       proctorSessions: parsed.proctorSessions || {},
-      parentRequests: parsed.parentRequests || [],
+      parentRequests: Array.isArray(parsed.parentRequests) ? parsed.parentRequests : [],
       attendance: parsed.attendance || {},
       polls: parsed.polls || {},
       classLogs: parsed.classLogs || {},
-      bucksTransactions: parsed.bucksTransactions || [],
+      bucksTransactions: Array.isArray(parsed.bucksTransactions) ? parsed.bucksTransactions : [],
     });
 
     const loadStore = () => {
@@ -1565,6 +1651,30 @@
         [visibleClassrooms, liveClassId]
       );
 
+      const isStaff = !!(currentUser && isStaffRole(currentUser.role));
+      const allClassItems = useMemo(
+        () => visibleClassrooms.filter((c) => c.channelType === 'CLASS'),
+        [visibleClassrooms]
+      );
+      const filteredClassItems = useMemo(
+        () => allClassItems.filter((c) => divisionFilter === 'ALL' || (c.division || 'ALL') === divisionFilter),
+        [allClassItems, divisionFilter]
+      );
+      const channelItems = useMemo(
+        () => visibleClassrooms.filter((c) => c.channelType !== 'CLASS'),
+        [visibleClassrooms]
+      );
+      const staffFlaggedAttendanceCount = useMemo(() => {
+        if (!isStaff) return 0;
+        return computeAttendanceAnalytics({
+          classrooms: allClassItems,
+          attendanceMap: store.attendance,
+          classFilterId: 'ALL',
+          weeksWindow: 4,
+          users: store.users,
+        }).summary.flaggedCount;
+      }, [isStaff, allClassItems, store.attendance, store.users]);
+
       // Auto-sync Student UID onto non-demo classrooms where their email was pre-enrolled
       useEffect(() => {
         if (!currentUser || currentUser.role !== 'STUDENT') return;
@@ -1573,7 +1683,7 @@
         const needsClaim = store.classrooms.some(
           (c) =>
             (isDemoSession || !c.isDemoOnly) &&
-            (c.enrolledEmails || []).includes(emailLower) &&
+            (c.enrolledEmails || []).some((e) => e.toLowerCase() === emailLower) &&
             !(c.studentUids || []).includes(currentUser.uid)
         );
         if (needsClaim) {
@@ -1581,7 +1691,7 @@
             ...prev,
             classrooms: prev.classrooms.map((c) =>
               (isDemoSession || !c.isDemoOnly) &&
-              (c.enrolledEmails || []).includes(emailLower) &&
+              (c.enrolledEmails || []).some((e) => e.toLowerCase() === emailLower) &&
               !(c.studentUids || []).includes(currentUser.uid)
                 ? { ...c, studentUids: [...(c.studentUids || []), currentUser.uid] }
                 : c
@@ -1759,6 +1869,27 @@
           return;
         }
         const existing = store.users.find((u) => u.email.toLowerCase() === emailClean);
+        const targetIsDemo = existing ? Object.values(DEMO_UIDS).includes(existing.uid) : false;
+        const parsed = parseBaJoinInput(input);
+        if (!parsed.classIdOrCode && !parsed.baCourseCode) {
+          notify('Enter a valid BA CW/HW Code (e.g., BA-MS-101), Class Code, or Live BA join link.');
+          return;
+        }
+        const matched = store.classrooms.find((c) => {
+          if (!targetIsDemo && c.isDemoOnly) return false;
+          if (parsed.baCourseCode && (c.baCourseCode || '').toUpperCase() === parsed.baCourseCode) return true;
+          if (parsed.classIdOrCode && c.id.toLowerCase() === parsed.classIdOrCode.toLowerCase()) return true;
+          return false;
+        });
+        if (!matched) {
+          const hasRealClasses = store.classrooms.some((c) => !c.isDemoOnly && c.channelType === 'CLASS');
+          notify(
+            hasRealClasses
+              ? 'No active course matched that BA CW/HW Code or invite link.'
+              : 'No teacher-created courses exist yet. Sign in as Teacher/Admin to create a course, or use 1-Click Demo Sandbox above.'
+          );
+          return;
+        }
         let targetUser = existing;
         if (!targetUser) {
           const newUid = uidGen('user');
@@ -2111,74 +2242,6 @@
           />
         );
       }
-
-      if (liveClassId && liveClassroom && !liveMinimized) {
-        return (
-          <LiveClassroomRoom
-            classroom={liveClassroom}
-            user={currentUser}
-            users={store.users}
-            messages={store.messages[liveClassroom.id] || []}
-            polls={store.polls[liveClassroom.id] || []}
-            liteMode={liteMode}
-            onUpdateClassroom={(fn) => updateClassroom(liveClassroom.id, fn)}
-            onUpdateMessages={(nextMsgs) =>
-              updateStore((prev) => ({
-                ...prev,
-                messages: { ...prev.messages, [liveClassroom.id]: nextMsgs },
-              }))
-            }
-            onUpdatePolls={(nextPolls) =>
-              updateStore((prev) => ({
-                ...prev,
-                polls: { ...prev.polls, [liveClassroom.id]: nextPolls },
-              }))
-            }
-            onAwardBucks={(toUid, toName, toEmail, amt, reason) =>
-              handleAwardBayaanBucks(liveClassroom, toUid, toName, toEmail, amt, reason)
-            }
-            onMinimize={() => setLiveMinimized(true)}
-            onLeave={() => {
-              updateClassroom(liveClassroom.id, (c) => ({
-                ...c,
-                liveParticipants: (c.liveParticipants || []).filter((p) => p.uid !== currentUser.uid),
-              }));
-              setLiveClassId('');
-              setLiveMinimized(false);
-            }}
-            onEndForAll={() => {
-              updateClassroom(liveClassroom.id, (c) => ({
-                ...c,
-                liveSessionActive: false,
-                liveHostName: '',
-                screenShareActive: false,
-                screenSharePresenterUid: '',
-                screenSharePresenterName: '',
-                liveParticipants: [],
-              }));
-              setLiveClassId('');
-              setLiveMinimized(false);
-              notify('Ended live classroom session for all.');
-            }}
-            notify={notify}
-          />
-        );
-      }
-
-      const isStaff = isStaffRole(currentUser.role);
-      const allClassItems = visibleClassrooms.filter((c) => c.channelType === 'CLASS');
-      const filteredClassItems = allClassItems.filter((c) => divisionFilter === 'ALL' || (c.division || 'ALL') === divisionFilter);
-      const channelItems = visibleClassrooms.filter((c) => c.channelType !== 'CLASS');
-      const staffFlaggedAttendanceCount = useMemo(() => {
-        if (!isStaff) return 0;
-        return computeAttendanceAnalytics({
-          classrooms: allClassItems,
-          attendanceMap: store.attendance,
-          classFilterId: 'ALL',
-          weeksWindow: 4,
-          users: store.users,
-        }).summary.flaggedCount;
-      }, [isStaff, allClassItems, store.attendance, store.users]);
 
       return (
         <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
@@ -2874,7 +2937,9 @@
                     onUpdateParentRequests={(nextReqs, approveClassAndParentUid = null) =>
                       updateStore((prev) => ({
                         ...prev,
-                        parentRequests: nextReqs,
+                        parentRequests: isDemoSession
+                          ? nextReqs
+                          : [...prev.parentRequests.filter((r) => r.isDemoOnly), ...nextReqs],
                         classrooms: approveClassAndParentUid
                           ? prev.classrooms.map((c) =>
                               c.id === approveClassAndParentUid.classId && !c.approvedParentUids.includes(approveClassAndParentUid.parentUid)
@@ -2956,6 +3021,60 @@
               onUpdateClassroom={(fn) => updateClassroom(activeClassroom.id, fn)}
               notify={notify}
             />
+          )}
+
+          {liveClassId && liveClassroom && (
+            <div className={liveMinimized ? 'hidden' : 'fixed inset-0 z-40 overflow-y-auto bg-slate-950'}>
+              <LiveClassroomRoom
+                key={liveClassroom.id}
+                classroom={liveClassroom}
+                user={currentUser}
+                users={store.users}
+                messages={store.messages[liveClassroom.id] || []}
+                polls={store.polls[liveClassroom.id] || []}
+                liteMode={liteMode}
+                onUpdateClassroom={(fn) => updateClassroom(liveClassroom.id, fn)}
+                onUpdateMessages={(nextMsgs) =>
+                  updateStore((prev) => ({
+                    ...prev,
+                    messages: { ...prev.messages, [liveClassroom.id]: nextMsgs },
+                  }))
+                }
+                onUpdatePolls={(nextPolls) =>
+                  updateStore((prev) => ({
+                    ...prev,
+                    polls: { ...prev.polls, [liveClassroom.id]: nextPolls },
+                  }))
+                }
+                onAwardBucks={(toUid, toName, toEmail, amt, reason) =>
+                  handleAwardBayaanBucks(liveClassroom, toUid, toName, toEmail, amt, reason)
+                }
+                onMinimize={() => setLiveMinimized(true)}
+                onLeave={() => {
+                  updateClassroom(liveClassroom.id, (c) => ({
+                    ...c,
+                    liveParticipants: (c.liveParticipants || []).filter((p) => p.uid !== currentUser.uid),
+                  }));
+                  setLiveClassId('');
+                  setLiveMinimized(false);
+                }}
+                onEndForAll={() => {
+                  updateClassroom(liveClassroom.id, (c) => ({
+                    ...c,
+                    liveSessionActive: false,
+                    liveHostName: '',
+                    screenShareActive: false,
+                    screenSharePresenterUid: '',
+                    screenSharePresenterName: '',
+                    liveParticipants: [],
+                  }));
+                  setLiveClassId('');
+                  setLiveMinimized(false);
+                  notify('Ended live classroom session for all.');
+                }}
+                notify={notify}
+              />
+            </div>
           )}
         </div>
       );
@@ -3248,6 +3367,7 @@
       const [recording, setRecording] = useState(false);
       const [recSeconds, setRecSeconds] = useState(0);
       const mediaRecorderRef = useRef(null);
+      const recStreamRef = useRef(null);
       const audioChunksRef = useRef([]);
 
       useEffect(() => {
@@ -3255,6 +3375,14 @@
         const id = setInterval(() => setRecSeconds((s) => s + 1), 1000);
         return () => clearInterval(id);
       }, [recording]);
+
+      useEffect(() => () => {
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+          mediaRecorderRef.current.onstop = null;
+          mediaRecorderRef.current.stop();
+        }
+        recStreamRef.current?.getTracks().forEach((t) => t.stop());
+      }, []);
 
       const activePoll = polls.find((p) => p.active);
 
@@ -3287,12 +3415,14 @@
         setRecSeconds(0);
         audioChunksRef.current = [];
         try {
-          if (navigator.mediaDevices?.getUserMedia) {
+          if (navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined') {
             const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            recStreamRef.current = stream;
             const mr = new MediaRecorder(stream);
             mr.ondataavailable = (ev) => { if (ev.data.size > 0) audioChunksRef.current.push(ev.data); };
             mr.onstop = () => {
               stream.getTracks().forEach((t) => t.stop());
+              recStreamRef.current = null;
               const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
               const audioUrl = URL.createObjectURL(blob);
               onUpdateMessages([
@@ -3317,6 +3447,7 @@
         } catch {}
         // Fallback timed note if browser mic permission is unavailable
         mediaRecorderRef.current = null;
+        recStreamRef.current = null;
         setRecording(true);
       };
 
@@ -3523,10 +3654,13 @@
                   <button
                     onClick={() => {
                       setRecording(false);
-                      if (mediaRecorderRef.current?.state !== 'inactive') {
+                      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
                         mediaRecorderRef.current.onstop = null;
                         mediaRecorderRef.current.stop();
                       }
+                      recStreamRef.current?.getTracks().forEach((t) => t.stop());
+                      recStreamRef.current = null;
+                      mediaRecorderRef.current = null;
                     }}
                     className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-700 border"
                   >
@@ -3827,7 +3961,11 @@
       const learningItems = items.filter((i) => i.itemType !== 'RESOURCE');
       const resourceItems = items.filter((i) => i.itemType === 'RESOURCE');
 
-      const mySubs = submissions.filter((s) => s.studentUid === user.uid);
+      const mySubs = submissions.filter(
+        (s) =>
+          s.studentUid === user.uid ||
+          (user.email && (s.studentEmail || '').toLowerCase() === user.email.toLowerCase())
+      );
       const myDoneIds = new Set(mySubs.map((s) => s.classworkId));
       const completedCount = learningItems.filter((i) => myDoneIds.has(i.id)).length;
       const pendingGradeCount = submissions.filter((s) => s.status === 'SUBMITTED').length;
@@ -3910,7 +4048,7 @@
             (l) => `[${l.dateLabel}] (${l.sessionType}) ${l.topicCovered} | CW/HW: ${l.homeworkAssigned || 'None'} | Attendance: ${l.attendanceSummary || '—'}`
           ),
         ].join('\n');
-        navigator.clipboard?.writeText(lines);
+        copyToClipboard(lines);
         notify('Copied Class Log summary to clipboard!');
       };
 
@@ -5010,6 +5148,10 @@
       useEffect(() => () => stopScreenTracks(), []);
 
       const startProctorScreenShare = async () => {
+        if (!navigator.mediaDevices?.getDisplayMedia) {
+          logEvent('Screen share unavailable in this browser context', { screenState: false });
+          return;
+        }
         try {
           const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
           streamRef.current = stream;
@@ -5202,7 +5344,7 @@
             return ` - ${em}: ${st}`;
           }),
         ].filter(Boolean).join('\n');
-        navigator.clipboard?.writeText(lines);
+        copyToClipboard(lines);
         notify('Copied attendance & roster summary to clipboard!');
       };
 
@@ -5216,27 +5358,31 @@
       };
 
       const toggleForceStudentCamera = (targetKey, emailLower, studentLabel) => {
+        const cur = classroom.forceCameraStudentUids || [];
+        const has = cur.some((x) => x.toLowerCase() === targetKey.toLowerCase() || x.toLowerCase() === emailLower);
         onUpdateClassroom((c) => {
-          const cur = c.forceCameraStudentUids || [];
-          const has = cur.some((x) => x.toLowerCase() === targetKey.toLowerCase() || x.toLowerCase() === emailLower);
-          const next = has
-            ? cur.filter((x) => x.toLowerCase() !== targetKey.toLowerCase() && x.toLowerCase() !== emailLower)
-            : [...cur, targetKey];
-          notify(has ? `Cleared camera requirement for ${studentLabel}.` : `📹 Forced camera ON for ${studentLabel}.`);
+          const list = c.forceCameraStudentUids || [];
+          const exists = list.some((x) => x.toLowerCase() === targetKey.toLowerCase() || x.toLowerCase() === emailLower);
+          const next = exists
+            ? list.filter((x) => x.toLowerCase() !== targetKey.toLowerCase() && x.toLowerCase() !== emailLower)
+            : [...list, targetKey];
           return { ...c, forceCameraStudentUids: next };
         });
+        notify(has ? `Cleared camera requirement for ${studentLabel}.` : `📹 Forced camera ON for ${studentLabel}.`);
       };
 
       const toggleStudentChatTimeout = (targetKey, emailLower, studentLabel) => {
+        const cur = classroom.mutedChatStudentUids || [];
+        const has = cur.some((x) => x.toLowerCase() === targetKey.toLowerCase() || x.toLowerCase() === emailLower);
         onUpdateClassroom((c) => {
-          const cur = c.mutedChatStudentUids || [];
-          const has = cur.some((x) => x.toLowerCase() === targetKey.toLowerCase() || x.toLowerCase() === emailLower);
-          const next = has
-            ? cur.filter((x) => x.toLowerCase() !== targetKey.toLowerCase() && x.toLowerCase() !== emailLower)
-            : [...cur, targetKey];
-          notify(has ? `Removed chat timeout for ${studentLabel}.` : `🔇 Timed out ${studentLabel} in chat.`);
+          const list = c.mutedChatStudentUids || [];
+          const exists = list.some((x) => x.toLowerCase() === targetKey.toLowerCase() || x.toLowerCase() === emailLower);
+          const next = exists
+            ? list.filter((x) => x.toLowerCase() !== targetKey.toLowerCase() && x.toLowerCase() !== emailLower)
+            : [...list, targetKey];
           return { ...c, mutedChatStudentUids: next };
         });
+        notify(has ? `Removed chat timeout for ${studentLabel}.` : `🔇 Timed out ${studentLabel} in chat.`);
       };
 
       return (
@@ -5264,7 +5410,7 @@
             <button
               onClick={() => {
                 const url = `${getBaseWebUrl()}?join=${encodeURIComponent(classroom.id)}${classroom.baCourseCode ? `&baCode=${encodeURIComponent(classroom.baCourseCode)}` : ''}`;
-                navigator.clipboard?.writeText(url);
+                copyToClipboard(url);
                 notify('Copied shareable Live BA class join URL!');
               }}
               className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-emerald-300 text-emerald-800 dark:text-emerald-300 text-xs font-bold"
@@ -5680,11 +5826,24 @@
       const canvasRef = useRef(null);
       const drawingRef = useRef(false);
       const forcedAttemptedRef = useRef(false);
+      const micUserToggledRef = useRef(false);
       const [brushColor, setBrushColor] = useState('#34d399');
 
       useEffect(() => {
         if (showChat) setSeenMsgCount(messages.length);
       }, [showChat, messages.length]);
+
+      useEffect(() => {
+        if (cameraOn && camVideoRef.current && camStreamRef.current && camVideoRef.current.srcObject !== camStreamRef.current) {
+          camVideoRef.current.srcObject = camStreamRef.current;
+        }
+      }, [cameraOn]);
+
+      useEffect(() => {
+        if (screenCapturing && screenVideoRef.current && screenStreamRef.current && screenVideoRef.current.srcObject !== screenStreamRef.current) {
+          screenVideoRef.current.srcObject = screenStreamRef.current;
+        }
+      }, [screenCapturing]);
 
       const unreadChatCount = showChat ? 0 : Math.max(0, messages.length - seenMsgCount);
 
@@ -5713,7 +5872,6 @@
         if (camStreamRef.current) {
           setCameraOn(true);
           setCamStatus('ON');
-          setTimeout(() => { if (camVideoRef.current) camVideoRef.current.srcObject = camStreamRef.current; }, 50);
           return;
         }
         try {
@@ -5726,7 +5884,6 @@
           camStreamRef.current = stream;
           setCameraOn(true);
           setCamStatus('ON');
-          setTimeout(() => { if (camVideoRef.current) camVideoRef.current.srcObject = stream; }, 50);
         } catch {
           setCameraOn(false);
           setCamStatus('PERMISSION_DENIED');
@@ -5830,11 +5987,21 @@
       // Real Mic + Live Audio Level Meter (throttled in Chromebook Lite Mode)
       useEffect(() => {
         if (!micOn || isKicked) { setMicLevel(0); return; }
+        let cancelled = false;
         let stream, ctx, raf, intervalId;
         (async () => {
           try {
+            if (!navigator.mediaDevices?.getUserMedia) {
+              throw new Error('No mediaDevices');
+            }
             stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            ctx = new (window.AudioContext || window.webkitAudioContext)();
+            if (cancelled) {
+              stream.getTracks().forEach((t) => t.stop());
+              return;
+            }
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            ctx = new AudioCtx();
             const src = ctx.createMediaStreamSource(stream);
             const analyser = ctx.createAnalyser();
             analyser.fftSize = 256;
@@ -5855,11 +6022,16 @@
               tick();
             }
           } catch {
-            notify('Microphone permission denied or unavailable.');
-            setMicOn(false);
+            if (!cancelled) {
+              if (micUserToggledRef.current) {
+                notify('Microphone permission denied or unavailable.');
+              }
+              setMicOn(false);
+            }
           }
         })();
         return () => {
+          cancelled = true;
           if (raf) cancelAnimationFrame(raf);
           if (intervalId) clearInterval(intervalId);
           stream?.getTracks().forEach((t) => t.stop());
@@ -5874,6 +6046,10 @@
 
       const startDeviceScreenShare = async () => {
         try {
+          if (!navigator.mediaDevices?.getDisplayMedia) {
+            notify('Browser screen sharing is unavailable here. Use Synced Lesson Slide below.');
+            return;
+          }
           const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
           screenStreamRef.current = stream;
           setScreenCapturing(true);
@@ -5886,7 +6062,6 @@
             screenShareTitle: `${user.name}'s Live Screen`,
             screenShareBody: 'Live browser screen broadcast active.',
           }));
-          setTimeout(() => { if (screenVideoRef.current) screenVideoRef.current.srcObject = stream; }, 50);
           stream.getVideoTracks()[0].onended = () => stopScreenShare();
         } catch {
           notify('Screen share cancelled.');
@@ -5905,13 +6080,19 @@
         }));
       };
 
-      // Whiteboard drawing handlers
+      // Whiteboard drawing handlers (DPI/responsive coordinate scaling)
       const canDraw = isStaff || !classroom.whiteboardLocked;
       const getPos = (e) => {
-        const rect = canvasRef.current.getBoundingClientRect();
+        const canvas = canvasRef.current;
+        const rect = canvas.getBoundingClientRect();
         const clientX = e.touches ? e.touches[0].clientX : e.clientX;
         const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-        return { x: clientX - rect.left, y: clientY - rect.top };
+        const scaleX = canvas.width / Math.max(1, rect.width);
+        const scaleY = canvas.height / Math.max(1, rect.height);
+        return {
+          x: (clientX - rect.left) * scaleX,
+          y: (clientY - rect.top) * scaleY,
+        };
       };
       const startDraw = (e) => {
         if (!canDraw) return;
@@ -6196,15 +6377,17 @@
                           {canForceCameras && p.role === 'STUDENT' && (
                             <button
                               onClick={() => {
+                                const cur = classroom.forceCameraStudentUids || [];
+                                const has = cur.some((x) => x.toLowerCase() === p.uid.toLowerCase() || (pEmail && x.toLowerCase() === pEmail));
                                 onUpdateClassroom((c) => {
-                                  const cur = c.forceCameraStudentUids || [];
-                                  const has = cur.some((x) => x.toLowerCase() === p.uid.toLowerCase() || (pEmail && x.toLowerCase() === pEmail));
-                                  const next = has
-                                    ? cur.filter((x) => x.toLowerCase() !== p.uid.toLowerCase() && (!pEmail || x.toLowerCase() !== pEmail))
-                                    : [...cur, p.uid];
-                                  notify(has ? `Cleared camera lock for ${p.name}` : `📹 Forced ${p.name}'s camera ON!`);
+                                  const list = c.forceCameraStudentUids || [];
+                                  const exists = list.some((x) => x.toLowerCase() === p.uid.toLowerCase() || (pEmail && x.toLowerCase() === pEmail));
+                                  const next = exists
+                                    ? list.filter((x) => x.toLowerCase() !== p.uid.toLowerCase() && (!pEmail || x.toLowerCase() !== pEmail))
+                                    : [...list, p.uid];
                                   return { ...c, forceCameraStudentUids: next };
                                 });
+                                notify(has ? `Cleared camera lock for ${p.name}` : `📹 Forced ${p.name}'s camera ON!`);
                               }}
                               className={`px-2 py-1 rounded text-[10px] font-bold ${pForced ? 'bg-rose-600 text-white' : 'bg-slate-800 text-rose-300 hover:bg-slate-700'}`}
                             >
@@ -6467,7 +6650,13 @@
 
           {/* Bottom Dock */}
           <div className="bg-slate-900 border-t border-slate-800 p-3 flex flex-wrap items-center justify-center gap-2.5">
-            <button onClick={() => setMicOn((v) => !v)} className={`px-4 py-2.5 rounded-xl text-xs font-bold ${micOn ? 'bg-emerald-600' : 'bg-rose-900/60'}`}>
+            <button
+              onClick={() => {
+                micUserToggledRef.current = true;
+                setMicOn((v) => !v);
+              }}
+              className={`px-4 py-2.5 rounded-xl text-xs font-bold ${micOn ? 'bg-emerald-600' : 'bg-rose-900/60'}`}
+            >
               {micOn ? '🎙️ Mic On' : '🔇 Muted'}
             </button>
             <button
@@ -6883,7 +7072,8 @@
         });
       }, [analytics.studentProfiles, riskFilter, searchQuery]);
 
-      const RechartsLib = typeof window !== 'undefined' ? window.Recharts : null;
+      const RawRecharts = typeof window !== 'undefined' ? window.Recharts : null;
+      const RechartsLib = RawRecharts?.ResponsiveContainer ? RawRecharts : (RawRecharts?.default || null);
       const hasRecharts = !!(
         RechartsLib &&
         RechartsLib.ResponsiveContainer &&
@@ -6921,7 +7111,7 @@
             (s) => ` - ${s.name} (${s.email}) [${s.riskLevel}]: ${s.absent} Absent, ${s.late} Late, ${s.present} Present`
           ),
         ].join('\n');
-        navigator.clipboard?.writeText(lines);
+        copyToClipboard(lines);
         notify('Copied attendance trends & flagged student summary!');
       };
 
@@ -7044,44 +7234,49 @@
                       Open any class’s Roster tab and mark Present, Late, or Absent to build weekly trends.
                     </p>
                   </div>
-                ) : hasRecharts ? (
-                  <div className="h-72 w-full">
-                    <RechartsLib.ResponsiveContainer width="100%" height="100%">
-                      <RechartsLib.ComposedChart data={analytics.weeklyTrend} margin={{ top: 10, right: 12, left: -12, bottom: 4 }}>
-                        <RechartsLib.CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
-                        <RechartsLib.XAxis dataKey="shortLabel" tick={{ fill: tickColor, fontSize: 11 }} />
-                        <RechartsLib.YAxis yAxisId="left" allowDecimals={false} tick={{ fill: tickColor, fontSize: 11 }} />
-                        <RechartsLib.YAxis yAxisId="right" orientation="right" domain={[0, 100]} unit="%" tick={{ fill: tickColor, fontSize: 11 }} />
-                        <RechartsLib.Tooltip contentStyle={tooltipStyle} />
-                        <RechartsLib.Legend wrapperStyle={{ fontSize: '12px' }} />
-                        <RechartsLib.Bar yAxisId="left" dataKey="present" name="Present" stackId="att" fill="#059669" radius={[0, 0, 0, 0]} isAnimationActive={!liteMode} />
-                        <RechartsLib.Bar yAxisId="left" dataKey="late" name="Late" stackId="att" fill="#d97706" radius={[0, 0, 0, 0]} isAnimationActive={!liteMode} />
-                        <RechartsLib.Bar yAxisId="left" dataKey="absent" name="Absent" stackId="att" fill="#e11d48" radius={[6, 6, 0, 0]} isAnimationActive={!liteMode} />
-                        <RechartsLib.Line yAxisId="right" type="monotone" dataKey="onTimeRate" name="On-Time %" stroke="#0284c7" strokeWidth={2.5} dot={{ r: 4 }} isAnimationActive={!liteMode} />
-                      </RechartsLib.ComposedChart>
-                    </RechartsLib.ResponsiveContainer>
-                  </div>
-                ) : (
-                  <div className="h-64 flex items-end gap-3 px-4 pt-6 pb-3 bg-slate-50 dark:bg-slate-800/40 rounded-2xl">
-                    {analytics.weeklyTrend.map((wk) => {
-                      const maxVal = Math.max(1, ...analytics.weeklyTrend.map((x) => x.total));
-                      const pH = Math.round((wk.present / maxVal) * 150);
-                      const lH = Math.round((wk.late / maxVal) * 150);
-                      const aH = Math.round((wk.absent / maxVal) * 150);
-                      return (
-                        <div key={wk.weekKey} className="flex-1 flex flex-col items-center gap-1.5">
-                          <span className="text-[10px] font-bold text-sky-600">{wk.onTimeRate}%</span>
-                          <div className="w-full max-w-[40px] flex flex-col-reverse rounded-t-md overflow-hidden bg-slate-200 dark:bg-slate-700" style={{ height: '150px' }}>
-                            <div style={{ height: `${pH}px` }} className="bg-emerald-600" />
-                            <div style={{ height: `${lH}px` }} className="bg-amber-500" />
-                            <div style={{ height: `${aH}px` }} className="bg-rose-600" />
+                ) : (() => {
+                  const fallbackWeeklySvg = (
+                    <div className="h-64 flex items-end gap-3 px-4 pt-6 pb-3 bg-slate-50 dark:bg-slate-800/40 rounded-2xl">
+                      {analytics.weeklyTrend.map((wk) => {
+                        const maxVal = Math.max(1, ...analytics.weeklyTrend.map((x) => x.total));
+                        const pH = Math.round((wk.present / maxVal) * 150);
+                        const lH = Math.round((wk.late / maxVal) * 150);
+                        const aH = Math.round((wk.absent / maxVal) * 150);
+                        return (
+                          <div key={wk.weekKey} className="flex-1 flex flex-col items-center gap-1.5">
+                            <span className="text-[10px] font-bold text-sky-600">{wk.onTimeRate}%</span>
+                            <div className="w-full max-w-[40px] flex flex-col-reverse rounded-t-md overflow-hidden bg-slate-200 dark:bg-slate-700" style={{ height: '150px' }}>
+                              <div style={{ height: `${pH}px` }} className="bg-emerald-600" />
+                              <div style={{ height: `${lH}px` }} className="bg-amber-500" />
+                              <div style={{ height: `${aH}px` }} className="bg-rose-600" />
+                            </div>
+                            <span className="text-[10px] font-semibold text-slate-500 truncate">{wk.shortLabel}</span>
                           </div>
-                          <span className="text-[10px] font-semibold text-slate-500 truncate">{wk.shortLabel}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                        );
+                      })}
+                    </div>
+                  );
+                  return hasRecharts ? (
+                    <ChartErrorBoundary fallback={fallbackWeeklySvg}>
+                      <div className="h-72 w-full min-w-0" style={{ minHeight: '280px' }}>
+                        <RechartsLib.ResponsiveContainer width="100%" height={280}>
+                          <RechartsLib.ComposedChart data={analytics.weeklyTrend} margin={{ top: 10, right: 12, left: -12, bottom: 4 }}>
+                            <RechartsLib.CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
+                            <RechartsLib.XAxis dataKey="shortLabel" tick={{ fill: tickColor, fontSize: 11 }} />
+                            <RechartsLib.YAxis yAxisId="left" allowDecimals={false} tick={{ fill: tickColor, fontSize: 11 }} />
+                            <RechartsLib.YAxis yAxisId="right" orientation="right" domain={[0, 100]} unit="%" tick={{ fill: tickColor, fontSize: 11 }} />
+                            <RechartsLib.Tooltip contentStyle={tooltipStyle} />
+                            <RechartsLib.Legend wrapperStyle={{ fontSize: '12px' }} />
+                            <RechartsLib.Bar yAxisId="left" dataKey="present" name="Present" stackId="att" fill="#059669" radius={[0, 0, 0, 0]} isAnimationActive={!liteMode} />
+                            <RechartsLib.Bar yAxisId="left" dataKey="late" name="Late" stackId="att" fill="#d97706" radius={[0, 0, 0, 0]} isAnimationActive={!liteMode} />
+                            <RechartsLib.Bar yAxisId="left" dataKey="absent" name="Absent" stackId="att" fill="#e11d48" radius={[6, 6, 0, 0]} isAnimationActive={!liteMode} />
+                            <RechartsLib.Line yAxisId="right" type="monotone" dataKey="onTimeRate" name="On-Time %" stroke="#0284c7" strokeWidth={2.5} dot={{ r: 4 }} isAnimationActive={!liteMode} />
+                          </RechartsLib.ComposedChart>
+                        </RechartsLib.ResponsiveContainer>
+                      </div>
+                    </ChartErrorBoundary>
+                  ) : fallbackWeeklySvg;
+                })()}
               </div>
 
               {/* Day-of-Week Late/Absent Hotspots (Recharts BarChart) */}
@@ -7095,39 +7290,44 @@
                   <div className="h-64 flex items-center justify-center rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-300 dark:border-slate-700 text-xs text-slate-500">
                     Waiting for session logs…
                   </div>
-                ) : hasRecharts ? (
-                  <div className="h-72 w-full">
-                    <RechartsLib.ResponsiveContainer width="100%" height="100%">
-                      <RechartsLib.BarChart data={analytics.weekdayPattern} margin={{ top: 10, right: 8, left: -18, bottom: 4 }}>
-                        <RechartsLib.CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
-                        <RechartsLib.XAxis dataKey="day" tick={{ fill: tickColor, fontSize: 11 }} />
-                        <RechartsLib.YAxis allowDecimals={false} tick={{ fill: tickColor, fontSize: 11 }} />
-                        <RechartsLib.Tooltip contentStyle={tooltipStyle} />
-                        <RechartsLib.Bar dataKey="present" name="Present" stackId="wd" fill="#059669" isAnimationActive={!liteMode} />
-                        <RechartsLib.Bar dataKey="late" name="Late" stackId="wd" fill="#d97706" isAnimationActive={!liteMode} />
-                        <RechartsLib.Bar dataKey="absent" name="Absent" stackId="wd" fill="#e11d48" radius={[5, 5, 0, 0]} isAnimationActive={!liteMode} />
-                      </RechartsLib.BarChart>
-                    </RechartsLib.ResponsiveContainer>
-                  </div>
-                ) : (
-                  <div className="space-y-2 pt-2">
-                    {analytics.weekdayPattern.map((wd) => (
-                      <div key={wd.day} className="flex items-center gap-2 text-xs">
-                        <span className="w-8 font-bold text-slate-500">{wd.day}</span>
-                        <div className="flex-1 h-3 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex">
-                          {wd.total > 0 && (
-                            <>
-                              <div style={{ width: `${(wd.present / wd.total) * 100}%` }} className="bg-emerald-600" />
-                              <div style={{ width: `${(wd.late / wd.total) * 100}%` }} className="bg-amber-500" />
-                              <div style={{ width: `${(wd.absent / wd.total) * 100}%` }} className="bg-rose-600" />
-                            </>
-                          )}
+                ) : (() => {
+                  const fallbackWeekdaySvg = (
+                    <div className="space-y-2 pt-2">
+                      {analytics.weekdayPattern.map((wd) => (
+                        <div key={wd.day} className="flex items-center gap-2 text-xs">
+                          <span className="w-8 font-bold text-slate-500">{wd.day}</span>
+                          <div className="flex-1 h-3 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex">
+                            {wd.total > 0 && (
+                              <>
+                                <div style={{ width: `${(wd.present / wd.total) * 100}%` }} className="bg-emerald-600" />
+                                <div style={{ width: `${(wd.late / wd.total) * 100}%` }} className="bg-amber-500" />
+                                <div style={{ width: `${(wd.absent / wd.total) * 100}%` }} className="bg-rose-600" />
+                              </>
+                            )}
+                          </div>
+                          <span className="w-10 text-right font-semibold text-slate-500">{wd.total}</span>
                         </div>
-                        <span className="w-10 text-right font-semibold text-slate-500">{wd.total}</span>
+                      ))}
+                    </div>
+                  );
+                  return hasRecharts ? (
+                    <ChartErrorBoundary fallback={fallbackWeekdaySvg}>
+                      <div className="h-72 w-full min-w-0" style={{ minHeight: '280px' }}>
+                        <RechartsLib.ResponsiveContainer width="100%" height={280}>
+                          <RechartsLib.BarChart data={analytics.weekdayPattern} margin={{ top: 10, right: 8, left: -18, bottom: 4 }}>
+                            <RechartsLib.CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
+                            <RechartsLib.XAxis dataKey="day" tick={{ fill: tickColor, fontSize: 11 }} />
+                            <RechartsLib.YAxis allowDecimals={false} tick={{ fill: tickColor, fontSize: 11 }} />
+                            <RechartsLib.Tooltip contentStyle={tooltipStyle} />
+                            <RechartsLib.Bar dataKey="present" name="Present" stackId="wd" fill="#059669" isAnimationActive={!liteMode} />
+                            <RechartsLib.Bar dataKey="late" name="Late" stackId="wd" fill="#d97706" isAnimationActive={!liteMode} />
+                            <RechartsLib.Bar dataKey="absent" name="Absent" stackId="wd" fill="#e11d48" radius={[5, 5, 0, 0]} isAnimationActive={!liteMode} />
+                          </RechartsLib.BarChart>
+                        </RechartsLib.ResponsiveContainer>
                       </div>
-                    ))}
-                  </div>
-                )}
+                    </ChartErrorBoundary>
+                  ) : fallbackWeekdaySvg;
+                })()}
               </div>
             </div>
           )}
@@ -7236,7 +7436,7 @@
                         <button
                           onClick={() => {
                             const note = `Assalamu Alaikum — Attendance check-in from Bayaan Academy (${targetClass?.title || 'Live BA class'}): Over the last ${weeksWindow} weeks, ${st.name} has ${st.absent} Absent and ${st.late} Late mark(s) (${st.present} Present). Please reply if we can support your family with on-time check-ins.`;
-                            navigator.clipboard?.writeText(note);
+                            copyToClipboard(note);
                             notify(`Copied parent attendance alert for ${st.name}!`);
                           }}
                           className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-bold hover:border-emerald-400"
@@ -7790,7 +7990,7 @@
               <p className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300">Shareable Live BA Class &amp; CW/HW Join URL</p>
               <p className="mono text-[11px] break-all">{shareWebLink}</p>
               <button
-                onClick={() => { navigator.clipboard?.writeText(shareWebLink); notify('Copied BA CW/HW invite URL!'); }}
+                onClick={() => { copyToClipboard(shareWebLink); notify('Copied BA CW/HW invite URL!'); }}
                 className="text-xs font-bold text-emerald-700 underline"
               >
                 Copy Join URL
@@ -7885,7 +8085,11 @@
     }
 
     const root = ReactDOM.createRoot(document.getElementById('root'));
-    root.render(<App />);
+    root.render(
+      <PortalErrorBoundary>
+        <App />
+      </PortalErrorBoundary>
+    );
   </script>
 </body>
 </html>
