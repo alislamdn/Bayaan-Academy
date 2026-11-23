@@ -2,7 +2,10 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -10,31 +13,39 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Assignment
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.HistoryEdu
 import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,8 +53,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.Classroom
@@ -62,6 +77,7 @@ import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.IndigoAccent
 import com.example.ui.theme.IndigoContainer
 import com.example.ui.theme.PureWhite
+import com.example.ui.theme.RoseDanger
 import com.example.ui.theme.SkyContainer
 import com.example.ui.theme.SkyInfo
 import com.example.ui.theme.Slate600
@@ -74,6 +90,15 @@ data class StudentDeadlineItem(
     val maxPoints: Long
 )
 
+data class StudentAssignmentGradePoint(
+    val classworkId: String,
+    val title: String,
+    val percentage: Int,
+    val score: Long,
+    val maxPoints: Long,
+    val updatedAtMillis: Long
+)
+
 data class StudentDashboardMetrics(
     val overallGradePct: Int?,
     val letterGrade: String,
@@ -83,8 +108,46 @@ data class StudentDashboardMetrics(
     val upcomingDeadlines: List<StudentDeadlineItem>,
     val latestClassLogTitle: String?,
     val latestClassLogDate: String?,
-    val classLogCount: Int
+    val classLogCount: Int,
+    val recentAssignmentGrades: List<StudentAssignmentGradePoint> = emptyList()
 )
+
+data class TargetGoalProgress(
+    val targetGradePct: Int,
+    val currentAvgPct: Int?,
+    val deltaFromTarget: Int?,
+    val progressFraction: Float,
+    val assignmentsMetCount: Int,
+    val totalRecentCount: Int
+)
+
+fun computeTargetGoalProgress(
+    recentAssignmentGrades: List<StudentAssignmentGradePoint>,
+    overallGradePct: Int?,
+    targetGradePct: Int?
+): TargetGoalProgress? {
+    val clampedTarget = targetGradePct?.coerceIn(50, 100) ?: return null
+    val recentAvg = if (recentAssignmentGrades.isNotEmpty()) {
+        recentAssignmentGrades.sumOf { it.percentage } / recentAssignmentGrades.size
+    } else {
+        overallGradePct
+    }
+    val delta = recentAvg?.minus(clampedTarget)
+    val fraction = if (recentAvg != null && clampedTarget > 0) {
+        (recentAvg.toFloat() / clampedTarget.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val metCount = recentAssignmentGrades.count { it.percentage >= clampedTarget }
+    return TargetGoalProgress(
+        targetGradePct = clampedTarget,
+        currentAvgPct = recentAvg,
+        deltaFromTarget = delta,
+        progressFraction = fraction,
+        assignmentsMetCount = metCount,
+        totalRecentCount = recentAssignmentGrades.size
+    )
+}
 
 fun isClassLogEntry(item: ClassworkItem): Boolean =
     item.parsedType == ClassworkType.RESOURCE &&
@@ -164,6 +227,26 @@ fun computeStudentDashboardMetrics(
 
     val latestLog = classLogs.firstOrNull()
 
+    val recentAssignmentGrades = gradedSubs
+        .mapNotNull { sub ->
+            val cwItem = learningItems.firstOrNull { it.id == sub.classworkId } ?: return@mapNotNull null
+            if (cwItem.parsedType != ClassworkType.ASSIGNMENT) return@mapNotNull null
+            val maxPts = cwItem.maxPoints.coerceAtLeast(1L)
+            val earned = sub.gradeScore ?: return@mapNotNull null
+            val pct = ((earned * 100L) / maxPts).toInt().coerceIn(0, 100)
+            val ts = sub.updatedAt?.toDate()?.time ?: sub.createdAt?.toDate()?.time ?: 0L
+            StudentAssignmentGradePoint(
+                classworkId = cwItem.id,
+                title = cwItem.title,
+                percentage = pct,
+                score = earned,
+                maxPoints = maxPts,
+                updatedAtMillis = ts
+            )
+        }
+        .sortedBy { it.updatedAtMillis }
+        .takeLast(5)
+
     return StudentDashboardMetrics(
         overallGradePct = overallPct,
         letterGrade = gradeLetterFromPct(overallPct),
@@ -173,7 +256,8 @@ fun computeStudentDashboardMetrics(
         upcomingDeadlines = pendingItems,
         latestClassLogTitle = latestLog?.title,
         latestClassLogDate = latestLog?.dueDateLabel,
-        classLogCount = classLogs.size
+        classLogCount = classLogs.size,
+        recentAssignmentGrades = recentAssignmentGrades
     )
 }
 
@@ -187,9 +271,23 @@ fun StudentDashboardCard(
     onOpenCwHw: () -> Unit,
     onOpenClassLog: () -> Unit,
     modifier: Modifier = Modifier,
+    targetGradePct: Int? = null,
+    onSetTargetGrade: ((Int?) -> Unit)? = null,
     scheduleStatus: AcademyScheduleStatus = remember { AcademyScheduleHelper.evaluate() }
 ) {
     var expanded by remember(classroom.id) { mutableStateOf(true) }
+    var editingTarget by remember { mutableStateOf(false) }
+    var targetDraft by remember(targetGradePct) {
+        mutableStateOf((targetGradePct ?: 90).toString())
+    }
+    LaunchedEffect(targetGradePct, editingTarget) {
+        if (!editingTarget) {
+            targetDraft = (targetGradePct ?: 90).toString()
+        }
+    }
+    val goalProgress = remember(metrics.recentAssignmentGrades, metrics.overallGradePct, targetGradePct) {
+        computeTargetGoalProgress(metrics.recentAssignmentGrades, metrics.overallGradePct, targetGradePct)
+    }
 
     Card(
         shape = RoundedCornerShape(16.dp),
@@ -500,6 +598,287 @@ fun StudentDashboardCard(
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1
                                         )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Academic Performance Trend (Last 5 Assignment Grades + Target Goal Indicator)
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.16f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("student_dashboard_grade_trend_chart")
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.BarChart,
+                                    contentDescription = null,
+                                    tint = EmeraldDeep,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Last ${metrics.recentAssignmentGrades.size.coerceAtLeast(1).let { if (metrics.recentAssignmentGrades.isEmpty()) 5 else it }} Assignments",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = EmeraldDeep,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (metrics.recentAssignmentGrades.size >= 2) {
+                                    val delta = metrics.recentAssignmentGrades.last().percentage -
+                                        metrics.recentAssignmentGrades.first().percentage
+                                    val badgeText = when {
+                                        delta > 0 -> "+$delta% trend"
+                                        delta < 0 -> "$delta% trend"
+                                        else -> "Steady"
+                                    }
+                                    Surface(
+                                        color = if (delta >= 0) EmeraldContainer else AmberContainer,
+                                        shape = RoundedCornerShape(50)
+                                    ) {
+                                        Text(
+                                            text = badgeText,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (delta >= 0) EmeraldDeep else AmberWarning,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                if (onSetTargetGrade != null) {
+                                    Surface(
+                                        onClick = { editingTarget = !editingTarget },
+                                        color = if (goalProgress != null) AmberContainer else MaterialTheme.colorScheme.surface,
+                                        shape = RoundedCornerShape(50),
+                                        border = BorderStroke(1.dp, AmberWarning.copy(alpha = 0.5f)),
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("student_dashboard_target_button")
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Flag,
+                                                contentDescription = "Set Target Grade",
+                                                tint = AmberWarning,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = goalProgress?.let { "Goal ${it.targetGradePct}%" } ?: "Set Goal",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = AmberWarning
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (editingTarget && onSetTargetGrade != null) {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        listOf(80, 85, 90, 95).forEach { preset ->
+                                            FilterChip(
+                                                selected = goalProgress?.targetGradePct == preset,
+                                                onClick = {
+                                                    onSetTargetGrade(preset)
+                                                    editingTarget = false
+                                                },
+                                                label = { Text("$preset%") },
+                                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                            )
+                                        }
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        OutlinedTextField(
+                                            value = targetDraft,
+                                            onValueChange = { input ->
+                                                targetDraft = input.filter { ch -> ch.isDigit() }.take(3)
+                                            },
+                                            label = { Text("Target % (50–100)") },
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("student_dashboard_target_input")
+                                        )
+                                        Button(
+                                            onClick = {
+                                                val parsed = targetDraft.toIntOrNull()
+                                                if (parsed != null && parsed in 50..100) {
+                                                    onSetTargetGrade(parsed)
+                                                    editingTarget = false
+                                                }
+                                            },
+                                            enabled = targetDraft.toIntOrNull()?.let { it in 50..100 } == true,
+                                            modifier = Modifier.height(48.dp)
+                                        ) {
+                                            Text("Save")
+                                        }
+                                        if (goalProgress != null) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    onSetTargetGrade(null)
+                                                    editingTarget = false
+                                                },
+                                                modifier = Modifier.height(48.dp)
+                                            ) {
+                                                Text("Clear")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (goalProgress != null) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = buildString {
+                                                append("Target ${goalProgress.targetGradePct}% (${gradeLetterFromPct(goalProgress.targetGradePct)})")
+                                                if (goalProgress.totalRecentCount > 0) {
+                                                    append(" • ${goalProgress.assignmentsMetCount}/${goalProgress.totalRecentCount} met")
+                                                }
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Slate600,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        val deltaText = when {
+                                            goalProgress.deltaFromTarget == null -> "Awaiting grades"
+                                            goalProgress.deltaFromTarget >= 0 -> "${goalProgress.currentAvgPct}% avg (+${goalProgress.deltaFromTarget}%)"
+                                            else -> "${goalProgress.currentAvgPct}% avg (${-goalProgress.deltaFromTarget}% to go)"
+                                        }
+                                        Text(
+                                            text = deltaText,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if ((goalProgress.deltaFromTarget ?: -1) >= 0) EmeraldDeep else AmberWarning
+                                        )
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = { goalProgress.progressFraction },
+                                        color = if ((goalProgress.deltaFromTarget ?: -1) >= 0) EmeraldPrimary else AmberWarning,
+                                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(50))
+                                    )
+                                }
+                            }
+
+                            if (metrics.recentAssignmentGrades.isEmpty()) {
+                                Text(
+                                    text = "Graded BA CW/HW assignments will appear here as a performance trend chart.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Slate600
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 4.dp)
+                                ) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.Bottom,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        metrics.recentAssignmentGrades.forEach { point ->
+                                            val barColor = when {
+                                                goalProgress != null && point.percentage >= goalProgress.targetGradePct -> EmeraldPrimary
+                                                point.percentage >= 90 -> EmeraldPrimary
+                                                point.percentage >= 80 -> SkyInfo
+                                                point.percentage >= 70 -> AmberWarning
+                                                else -> RoseDanger
+                                            }
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text(
+                                                    text = "${point.percentage}%",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = barColor
+                                                )
+                                                Spacer(modifier = Modifier.height(3.dp))
+                                                Box(
+                                                    contentAlignment = Alignment.BottomCenter,
+                                                    modifier = Modifier
+                                                        .width(26.dp)
+                                                        .height(64.dp)
+                                                        .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                                ) {
+                                                    val fillHeight = (64f * (point.percentage.coerceIn(6, 100) / 100f)).dp
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(fillHeight)
+                                                            .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                                                            .background(barColor)
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Text(
+                                                    text = point.title,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = Slate600,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    textAlign = TextAlign.Center
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    if (goalProgress != null) {
+                                        Canvas(
+                                            modifier = Modifier
+                                                .align(Alignment.TopCenter)
+                                                .padding(top = 20.dp)
+                                                .fillMaxWidth()
+                                                .height(64.dp)
+                                        ) {
+                                            val y = size.height * (1f - (goalProgress.targetGradePct / 100f))
+                                            drawLine(
+                                                color = AmberWarning,
+                                                start = Offset(0f, y),
+                                                end = Offset(size.width, y),
+                                                strokeWidth = 2.dp.toPx(),
+                                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
+                                            )
+                                        }
                                     }
                                 }
                             }

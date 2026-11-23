@@ -26,6 +26,7 @@ import com.example.game.TokenKind
 import com.example.ui.components.AttendanceRiskLevel
 import com.example.ui.components.computeAttendanceTrends
 import com.example.ui.components.computeStudentDashboardMetrics
+import com.example.ui.components.computeTargetGoalProgress
 import com.example.ui.components.inferCwHwKind
 import com.example.ui.components.isClassLogEntry
 import com.example.ui.screens.BayaanCampusCatalog
@@ -367,6 +368,57 @@ class LiveBaClassUnitTest {
         assertEquals("cw_2", metrics.upcomingDeadlines.first().classworkId)
         assertEquals(1, metrics.classLogCount)
         assertEquals("Surah Al-Mulk Session Log", metrics.latestClassLogTitle)
+        assertEquals(1, metrics.recentAssignmentGrades.size)
+        assertEquals(90, metrics.recentAssignmentGrades.first().percentage)
+
+        // Verify 6+ graded assignments returns only the last 5 chronologically
+        val manyItems = (1..6).map { idx ->
+            ClassworkItem(
+                id = "a_$idx",
+                title = "Assignment $idx",
+                itemType = ClassworkType.ASSIGNMENT.name,
+                maxPoints = 100L
+            )
+        }
+        val manySubs = (1..6).map { idx ->
+            ClassworkSubmission(
+                id = "s_$idx",
+                classworkId = "a_$idx",
+                studentUid = "stu_1",
+                status = SubmissionStatus.GRADED.name,
+                gradeScore = (70 + idx * 4).toLong(),
+                updatedAt = com.google.firebase.Timestamp(1000L * idx, 0)
+            )
+        }
+        val cappedMetrics = computeStudentDashboardMetrics(
+            studentUid = "stu_1",
+            classworkItems = manyItems,
+            submissions = manySubs
+        )
+        assertEquals(5, cappedMetrics.recentAssignmentGrades.size)
+        assertEquals(listOf("a_2", "a_3", "a_4", "a_5", "a_6"), cappedMetrics.recentAssignmentGrades.map { it.classworkId })
+        assertEquals(listOf(78, 82, 86, 90, 94), cappedMetrics.recentAssignmentGrades.map { it.percentage })
+
+        // Verify target goal progress calculation
+        val goalBehind = computeTargetGoalProgress(
+            recentAssignmentGrades = cappedMetrics.recentAssignmentGrades,
+            overallGradePct = cappedMetrics.overallGradePct,
+            targetGradePct = 90
+        )!!
+        assertEquals(90, goalBehind.targetGradePct)
+        assertEquals(86, goalBehind.currentAvgPct)
+        assertEquals(-4, goalBehind.deltaFromTarget)
+        assertEquals(2, goalBehind.assignmentsMetCount)
+        assertEquals(5, goalBehind.totalRecentCount)
+
+        val goalMet = computeTargetGoalProgress(
+            recentAssignmentGrades = cappedMetrics.recentAssignmentGrades,
+            overallGradePct = cappedMetrics.overallGradePct,
+            targetGradePct = 85
+        )!!
+        assertEquals(1, goalMet.deltaFromTarget)
+        assertEquals(1.0f, goalMet.progressFraction)
+        assertEquals(3, goalMet.assignmentsMetCount)
     }
 
     @Test

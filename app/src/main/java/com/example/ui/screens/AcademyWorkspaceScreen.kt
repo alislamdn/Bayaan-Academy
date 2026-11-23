@@ -78,8 +78,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import android.content.Context
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -811,6 +813,14 @@ fun AcademyWorkspaceScreen(
                         }
 
                         if (profile.parsedRole == UserRole.STUDENT) {
+                            val appContext = LocalContext.current
+                            val studentPrefs = remember(appContext) {
+                                appContext.getSharedPreferences("bayaan_student_prefs", Context.MODE_PRIVATE)
+                            }
+                            var targetGradePct by remember(profile.uid, studentPrefs) {
+                                val saved = studentPrefs.getInt("target_grade_${profile.uid}", -1)
+                                mutableStateOf(if (saved in 50..100) saved else null)
+                            }
                             val classworkList = (classworkState as? UiState.Success)?.data.orEmpty()
                             val submissionsList = (submissionsState as? UiState.Success)?.data.orEmpty()
                             val proctorList = (proctorSessionsState as? UiState.Success)?.data.orEmpty()
@@ -826,6 +836,15 @@ fun AcademyWorkspaceScreen(
                                 classroom = currentClass,
                                 metrics = dashboardMetrics,
                                 bayaanBucksBalance = currentBucksBalance,
+                                targetGradePct = targetGradePct,
+                                onSetTargetGrade = { nextTarget ->
+                                    targetGradePct = nextTarget
+                                    if (nextTarget != null) {
+                                        studentPrefs.edit().putInt("target_grade_${profile.uid}", nextTarget).apply()
+                                    } else {
+                                        studentPrefs.edit().remove("target_grade_${profile.uid}").apply()
+                                    }
+                                },
                                 scheduleStatus = scheduleStatus,
                                 onOpenBucksCenter = { showBucksCenter = true },
                                 onOpenCwHw = {
