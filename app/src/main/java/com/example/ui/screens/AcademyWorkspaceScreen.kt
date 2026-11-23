@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,10 +18,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.ScreenShare
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -36,18 +40,22 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MonetizationOn
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -65,6 +73,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
@@ -146,6 +155,8 @@ fun AcademyWorkspaceScreen(
     val activeQuiz by viewModel.activeQuiz.collectAsStateWithLifecycle()
 
     var showWorkspaceControlsDialog by remember { mutableStateOf(false) }
+    var showWorkspaceOptionsMenu by remember { mutableStateOf(false) }
+    var showTutorialDialog by remember { mutableStateOf(false) }
     var showAllCoursesView by remember { mutableStateOf(false) }
     var showBucksCenter by remember { mutableStateOf(false) }
     var showAiTutor by remember { mutableStateOf(false) }
@@ -449,72 +460,18 @@ fun AcademyWorkspaceScreen(
                             }
                         },
                         actions = {
-                            IconButton(
-                                onClick = {
-                                    aiTutorInitialTab = 0
-                                    showAiTutor = true
-                                },
-                                modifier = Modifier.size(48.dp).testTag("topbar_ai_tutor_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = "Open Bayaan AI & Live Voice",
-                                    tint = EmeraldPrimary
-                                )
-                            }
-                            IconButton(
-                                onClick = { showQuestGame = true },
-                                modifier = Modifier.size(48.dp).testTag("topbar_quest_game_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.SportsEsports,
-                                    contentDescription = "Play Noor Quest Game",
-                                    tint = EmeraldDeep
-                                )
-                            }
-                            IconButton(
-                                onClick = { showMapsExplorer = true },
-                                modifier = Modifier.size(48.dp).testTag("topbar_maps_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Map,
-                                    contentDescription = "Open Campus & World Map",
-                                    tint = EmeraldDeep
-                                )
-                            }
-                            Surface(
-                                onClick = { showBucksCenter = true },
-                                color = AmberContainer,
-                                shape = RoundedCornerShape(50),
-                                modifier = Modifier
-                                    .padding(end = 6.dp)
-                                    .testTag("topbar_bucks_button")
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            if (viewModel.isDemoMode) {
+                                Surface(
+                                    color = EmeraldContainer,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.padding(end = 8.dp)
                                 ) {
-                                    Icon(Icons.Rounded.MonetizationOn, contentDescription = "Bayaan Bucks Center", tint = AmberWarning, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
                                     Text(
-                                        text = if (profile.parsedRole.isStaff) "Bucks" else "$currentBucksBalance BB",
-                                        style = MaterialTheme.typography.labelMedium,
+                                        text = "DEMO",
+                                        style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = EmeraldDeep
-                                    )
-                                }
-                            }
-                            if (currentClass != null && profile.parsedRole.isStaff) {
-                                IconButton(
-                                    onClick = { showWorkspaceControlsDialog = true },
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .testTag("workspace_class_controls_button")
-                                ) {
-                                    Icon(
-                                        imageVector = if (currentClass.classLocked) Icons.Rounded.Lock else Icons.Rounded.Tune,
-                                        contentDescription = "Classroom Controls",
-                                        tint = if (currentClass.classLocked) AmberWarning else EmeraldDeep
+                                        color = EmeraldDeep,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
                             }
@@ -537,7 +494,6 @@ fun AcademyWorkspaceScreen(
                                     ),
                                     contentPadding = PaddingValues(horizontal = 12.dp),
                                     modifier = Modifier
-                                        .padding(end = 6.dp)
                                         .height(40.dp)
                                         .testTag("join_live_room_button")
                                 ) {
@@ -559,18 +515,59 @@ fun AcademyWorkspaceScreen(
                                     )
                                 }
                             }
-                            if (viewModel.isDemoMode) {
-                                Surface(
-                                    color = EmeraldContainer,
-                                    shape = RoundedCornerShape(50),
-                                    modifier = Modifier.padding(end = 10.dp)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Box {
+                                IconButton(
+                                    onClick = { showWorkspaceOptionsMenu = true },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("workspace_options_menu_button")
                                 ) {
-                                    Text(
-                                        text = "DEMO",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = EmeraldDeep,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    Icon(
+                                        imageVector = if (currentClass?.classLocked == true && profile.parsedRole.isStaff) Icons.Rounded.Lock else Icons.Rounded.MoreVert,
+                                        contentDescription = "Workspace Options",
+                                        tint = if (currentClass?.classLocked == true && profile.parsedRole.isStaff) AmberWarning else EmeraldDeep
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = showWorkspaceOptionsMenu,
+                                    onDismissRequest = { showWorkspaceOptionsMenu = false }
+                                ) {
+                                    if (currentClass != null && profile.parsedRole.isStaff) {
+                                        DropdownMenuItem(
+                                            text = { Text("Classroom Controls") },
+                                            leadingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
+                                            onClick = {
+                                                showWorkspaceOptionsMenu = false
+                                                showWorkspaceControlsDialog = true
+                                            },
+                                            modifier = Modifier.testTag("workspace_class_controls_button")
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text("All Courses") },
+                                        leadingIcon = { Icon(Icons.Rounded.GridView, contentDescription = null) },
+                                        onClick = {
+                                            showWorkspaceOptionsMenu = false
+                                            showAllCoursesView = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Portal Tutorial") },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = null) },
+                                        onClick = {
+                                            showWorkspaceOptionsMenu = false
+                                            showTutorialDialog = true
+                                        },
+                                        modifier = Modifier.testTag("options_tutorial_button")
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Sign Out", color = RoseDanger) },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, tint = RoseDanger) },
+                                        onClick = {
+                                            showWorkspaceOptionsMenu = false
+                                            onSignOut()
+                                        }
                                     )
                                 }
                             }
@@ -583,6 +580,118 @@ fun AcademyWorkspaceScreen(
                         .fillMaxSize()
                         .padding(innerPadding)
                 ) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    // Dedicated, generously spaced Studio & Tools Bar (keeps AI well separated from Options & Menu)
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
+                            if (profile.parsedRole != UserRole.PARENT) {
+                                Surface(
+                                    onClick = { showBucksCenter = true },
+                                    color = AmberContainer,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("topbar_bucks_button")
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 14.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.MonetizationOn, contentDescription = "Bayaan Bucks Center", tint = AmberWarning, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (profile.parsedRole.isStaff) "Award Bucks" else "$currentBucksBalance BB",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = EmeraldDeep
+                                        )
+                                    }
+                                }
+                            }
+                            Surface(
+                                onClick = {
+                                    aiTutorInitialTab = 0
+                                    showAiTutor = true
+                                },
+                                color = EmeraldContainer,
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("topbar_ai_tutor_button")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 14.dp)
+                                ) {
+                                    Icon(Icons.Rounded.AutoAwesome, contentDescription = "Open Bayaan AI & Live Voice", tint = EmeraldPrimary, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Bayaan AI",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = EmeraldDeep
+                                    )
+                                }
+                            }
+                            Surface(
+                                onClick = { showQuestGame = true },
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("topbar_quest_game_button")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 14.dp)
+                                ) {
+                                    Icon(Icons.Rounded.SportsEsports, contentDescription = "Play Noor Quest Game", tint = EmeraldDeep, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Noor Quest",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = EmeraldDeep
+                                    )
+                                }
+                            }
+                            Surface(
+                                onClick = { showMapsExplorer = true },
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("topbar_maps_button")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 14.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Map, contentDescription = "Open Campus & World Map", tint = EmeraldDeep, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Campus Map",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = EmeraldDeep
+                                    )
+                                }
+                            }
+                        }
+                    }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                     if (isInLiveRoom && isLiveMinimized && activeLiveClassroom != null) {
@@ -856,6 +965,37 @@ fun AcademyWorkspaceScreen(
                                     viewModel.selectTab(1)
                                 }
                             )
+                        } else if (profile.parsedRole == UserRole.PARENT) {
+                            val classworkList = (classworkState as? UiState.Success)?.data.orEmpty()
+                            val submissionsList = (submissionsState as? UiState.Success)?.data.orEmpty()
+                            val proctorList = (proctorSessionsState as? UiState.Success)?.data.orEmpty()
+                            val attList = (attendanceState as? UiState.Success)?.data.orEmpty()
+                            val linkedEmail = profile.linkedStudentEmail.trim().lowercase()
+                            val childMetrics = remember(linkedEmail, classworkList, submissionsList, proctorList) {
+                                computeStudentDashboardMetrics(
+                                    studentUid = linkedEmail.ifBlank { profile.uid },
+                                    classworkItems = classworkList,
+                                    submissions = submissionsList.filter { s ->
+                                        linkedEmail.isBlank() || s.studentEmail.trim().lowercase() == linkedEmail
+                                    },
+                                    proctorSessions = proctorList.filter { ps ->
+                                        linkedEmail.isBlank() || ps.studentEmail.trim().lowercase() == linkedEmail
+                                    }
+                                )
+                            }
+                            val childAtt = remember(linkedEmail, attList) {
+                                attList.filter { a ->
+                                    linkedEmail.isBlank() || a.studentEmail.trim().lowercase() == linkedEmail
+                                }
+                            }
+                            ParentGuardianSummaryCard(
+                                studentEmail = profile.linkedStudentEmail,
+                                overallGradePct = childMetrics.overallGradePct,
+                                missingCount = childMetrics.upcomingDeadlines.size,
+                                presentCount = childAtt.count { it.status.equals("PRESENT", ignoreCase = true) },
+                                lateCount = childAtt.count { it.status.equals("LATE", ignoreCase = true) },
+                                absentCount = childAtt.count { it.status.equals("ABSENT", ignoreCase = true) }
+                            )
                         }
 
                         ClassroomTabsContent(
@@ -895,6 +1035,13 @@ fun AcademyWorkspaceScreen(
                 onToggleReactionsLocked = viewModel::toggleReactionsLocked,
                 onToggleAutoMuteOnJoin = viewModel::toggleAutoMuteOnJoin,
                 onStartLessonTimer = viewModel::startLessonTimer
+            )
+        }
+
+        if (showTutorialDialog) {
+            PortalTutorialDialog(
+                role = profile.parsedRole,
+                onDismiss = { showTutorialDialog = false }
             )
         }
 
@@ -1292,3 +1439,134 @@ private fun EmptyClassroomDashboard(
         }
     }
 }
+
+@Composable
+private fun ParentGuardianSummaryCard(
+    studentEmail: String,
+    overallGradePct: Int?,
+    missingCount: Int,
+    presentCount: Int,
+    lateCount: Int,
+    absentCount: Int
+) {
+    Surface(
+        color = EmeraldContainer.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.35f)),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 6.dp)
+            .testTag("parent_guardian_summary_card")
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "Parent Guardian View (Read-Only)",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = EmeraldDeep
+                )
+                Surface(color = AmberContainer, shape = RoundedCornerShape(50)) {
+                    Text(
+                        text = "READ-ONLY",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = AmberWarning,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            if (studentEmail.isNotBlank()) {
+                Text(
+                    text = "Linked Student: $studentEmail",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Slate600
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text("Overall Grade", style = MaterialTheme.typography.labelSmall, color = Slate600)
+                        Text(
+                            text = overallGradePct?.let { "$it%" } ?: "Pending",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = EmeraldDeep
+                        )
+                    }
+                }
+                Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text("Missing Work", style = MaterialTheme.typography.labelSmall, color = Slate600)
+                        Text(
+                            text = "$missingCount",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (missingCount > 0) RoseDanger else EmeraldPrimary
+                        )
+                    }
+                }
+                Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text("Attendance (30d)", style = MaterialTheme.typography.labelSmall, color = Slate600)
+                        Text(
+                            text = "${presentCount}P • ${lateCount}L • ${absentCount}A",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = EmeraldDeep
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PortalTutorialDialog(
+    role: UserRole,
+    onDismiss: () -> Unit
+) {
+    val tips = when (role) {
+        UserRole.STUDENT -> listOf(
+            "1. Join Classes: Open the sidebar menu (top-left) and enter a BA CW/HW course code.",
+            "2. Target Grade & Dashboard: Check your last 5 assignment grades and set a goal target.",
+            "3. Bayaan Bucks & Bank: Only students earn BA Bucks; tap Award/Bucks in the Quick Tools bar below the header.",
+            "4. Bayaan AI & Options: Bayaan AI sits in the Quick Tools strip below the header, well away from the top-right Options button."
+        )
+        UserRole.PARENT -> listOf(
+            "1. Parent Guardian View: View your child's read-only Overall Grade, Missing Work, and 30-day Attendance summary.",
+            "2. Class Logs & Progress: Open Classwork > Progress to read daily teacher notes.",
+            "3. Student-Only Bucks: Only students hold Bayaan Bucks wallets; parent accounts stay read-only.",
+            "4. Clean Header: Top-right Options gives quick access to All Courses, Tutorial, and Sign Out without bumping AI."
+        )
+        UserRole.TEACHER, UserRole.ADMIN -> listOf(
+            "1. Create Courses & Co-Teachers: Open the sidebar menu to create ES/MS/HS courses and manage teams.",
+            "2. Classroom Controls: Tap the top-right Options button (⋮) -> Classroom Controls to manage locks, cameras, and Proctor Mode.",
+            "3. Proctor & Attendance: Monitor live assessments in the Proctor tab and mark Present/Late/Absent in Roster.",
+            "4. Spacious Quick Bar: Bayaan AI, Noor Quest, Campus Map, and Award Bucks sit in the Quick Tools strip below the header."
+        )
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Live BA class — ${role.name.lowercase().replaceFirstChar { it.uppercase() }} Guide",
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                tips.forEach { tip ->
+                    Text(text = tip, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Got It", fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
+

@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Live BA class by Bayaan Academy — Interactive classrooms, BA CW/HW, Bayaan Bucks Store, Bayaan Hub, and academic progress tracking." />
+  <meta name="description" content="Live BA class by Bayaan Academy — 100% Web Browser Portal with live classrooms, BA CW/HW, Bayaan Bucks Store, Bayaan Hub, and screen-share proctoring." />
   <meta name="theme-color" content="#047857" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23047857'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='34' font-weight='bold' fill='white'%3E%D8%A8%3C/text%3E%3C/svg%3E" />
-  <title>Live BA class — Bayaan Academy • BA CW/HW, Store &amp; Bayaan Hub</title>
+  <title>Live BA class — Bayaan Academy Web Portal</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
@@ -1220,6 +1220,50 @@
       };
     };
 
+    const buildParentGuardianReport = (snapshot, guardianName = 'Parent') => {
+      if (!snapshot) return '';
+      const att = snapshot.attendance30d || { total: 0, present: 0, late: 0, absent: 0, attendanceRatePct: null };
+      const lines = [
+        `Live BA class — Parent Guardian Report (Read-Only)`,
+        `Guardian: ${guardianName}`,
+        `Student: ${snapshot.studentName || 'Linked Student'}${snapshot.studentEmail ? ` (${snapshot.studentEmail})` : ''}`,
+        `Overall Grade: ${snapshot.overallGradePct !== null ? `${snapshot.overallGradePct}% (${snapshot.overallLetter})` : 'Pending'} (${snapshot.gradedCount} graded • ${snapshot.completedCount}/${snapshot.totalLearningCount} completed)`,
+        `Missing Assignments: ${(snapshot.missingAssignments || []).length}`,
+        `30-Day Attendance: ${att.attendanceRatePct !== null ? `${att.attendanceRatePct}%` : '—'} (${att.present} Present, ${att.late} Late, ${att.absent} Absent • ${att.total} sessions)`,
+      ];
+      if ((snapshot.courseGrades || []).length > 0) {
+        lines.push('', 'Course Breakdown:');
+        snapshot.courseGrades.forEach((cg) => {
+          lines.push(`- ${cg.classTitle}${cg.baCourseCode ? ` (${cg.baCourseCode})` : ''}: ${cg.gradePct !== null ? `${cg.gradePct}% (${cg.letter})` : 'Pending'}`);
+        });
+      }
+      if ((snapshot.missingAssignments || []).length > 0) {
+        lines.push('', 'Missing Assignments:');
+        snapshot.missingAssignments.slice(0, 8).forEach((ma) => {
+          lines.push(`- ${ma.title} (${ma.classTitle} • Due: ${ma.dueDateLabel})`);
+        });
+      }
+      return lines.join('\n');
+    };
+
+    const buildStudentProgressSummary = ({ userName, classroomTitle, metrics, targetGrade = null, bucksBalance = 0 }) => {
+      const m = metrics || { overallGradePct: null, overallLetter: '—', completedCount: 0, totalLearningCount: 0, totalPendingDeadlines: 0, recentAssignmentGrades: [] };
+      const lines = [
+        `Live BA class — Student Progress Summary`,
+        `Student: ${userName || 'Student'}${classroomTitle ? ` • Course: ${classroomTitle}` : ''}`,
+        `Overall Grade: ${m.overallGradePct !== null ? `${m.overallGradePct}% (${m.overallLetter})` : 'Pending'} • Completed: ${m.completedCount}/${m.totalLearningCount}`,
+        `Target Goal: ${targetGrade !== null && targetGrade !== undefined ? `${targetGrade}%` : 'Not set'} • Pending BA CW/HW: ${m.totalPendingDeadlines || 0}`,
+        `Bayaan Bucks Wallet: ${bucksBalance} BB`,
+      ];
+      if ((m.recentAssignmentGrades || []).length > 0) {
+        lines.push('', 'Recent Graded Assignments:');
+        m.recentAssignmentGrades.forEach((g) => {
+          lines.push(`- ${g.title} (${g.classTitle}): ${g.pct}% (${g.score}/${g.maxPoints})`);
+        });
+      }
+      return lines.join('\n');
+    };
+
     const uidGen = (prefix = 'id') => `${prefix}_${Math.random().toString(36).slice(2, 9)}_${Date.now().toString(36)}`;
 
     const parseEmailList = (raw) => {
@@ -1258,13 +1302,71 @@
       }
     };
 
+    const requestBrowserScreenStream = async () => {
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function') {
+        return { stream: null, error: 'UNSUPPORTED' };
+      }
+      try {
+        const stream = await navigator.mediaDevices.getDisplayMedia({
+          video: { cursor: 'always' },
+          audio: false,
+        });
+        return { stream, error: '' };
+      } catch (err) {
+        return { stream: null, error: err?.name || 'DENIED' };
+      }
+    };
+
+    const captureVideoFrameDataUrl = (videoEl, maxWidth = 360, quality = 0.42) => {
+      try {
+        if (!videoEl || !videoEl.videoWidth || !videoEl.videoHeight) return '';
+        const scale = Math.min(1, maxWidth / videoEl.videoWidth);
+        const w = Math.max(120, Math.round(videoEl.videoWidth * scale));
+        const h = Math.max(68, Math.round(videoEl.videoHeight * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return '';
+        ctx.drawImage(videoEl, 0, 0, w, h);
+        return canvas.toDataURL('image/jpeg', quality);
+      } catch {
+        return '';
+      }
+    };
+
+    const trimStoreScreenPreviewsForQuota = (storeObj) => {
+      try {
+        const nextProctor = {};
+        Object.entries(storeObj.proctorSessions || {}).forEach(([cid, list]) => {
+          nextProctor[cid] = (list || []).map((s) => {
+            const { screenPreviewDataUrl, ...rest } = s;
+            return rest;
+          });
+        });
+        const nextClasses = (storeObj.classrooms || []).map((c) => {
+          const { screenShareFrameUrl, ...restCls } = c;
+          return {
+            ...restCls,
+            liveParticipants: (restCls.liveParticipants || []).map((lp) => {
+              const { screenPreviewDataUrl, ...restLp } = lp;
+              return restLp;
+            }),
+          };
+        });
+        return { ...storeObj, classrooms: nextClasses, proctorSessions: nextProctor };
+      } catch {
+        return storeObj;
+      }
+    };
+
     const parseBaJoinInput = (raw) => {
       const val = (raw || '').trim();
       if (!val) return { classIdOrCode: '', baCourseCode: '' };
 
       let normalized = val;
       if (normalized.startsWith('livebaclass://')) {
-        normalized = normalized.replace('livebaclass://', 'https://bayaan.local/');
+        normalized = normalized.replace('livebaclass://', `${getBaseWebUrl()}?`);
       }
 
       const readParams = (sp) => ({
@@ -2235,7 +2337,9 @@
 
       // Active overlays & non-destructive minimized Live Meeting state
       const [activeQuiz, setActiveQuiz] = useState(null);
+      const [preQuizScreenStream, setPreQuizScreenStream] = useState(null);
       const [liveClassId, setLiveClassId] = useState('');
+      const [preLiveScreenStream, setPreLiveScreenStream] = useState(null);
       const [liveMinimized, setLiveMinimized] = useState(false);
       const [showCreateClassModal, setShowCreateClassModal] = useState(false);
       const [showJoinBaModal, setShowJoinBaModal] = useState(false);
@@ -2249,6 +2353,12 @@
           const next = typeof updater === 'function' ? updater(prev) : updater;
           try {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+          } catch {
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(trimStoreScreenPreviewsForQuota(next)));
+            } catch {}
+          }
+          try {
             if (channelRef.current) {
               channelRef.current.postMessage({ type: 'SYNC', payload: next });
             }
@@ -2258,16 +2368,31 @@
       }, []);
 
       useEffect(() => {
+        let bc = null;
         try {
-          const bc = new BroadcastChannel(CHANNEL_NAME);
+          bc = new BroadcastChannel(CHANNEL_NAME);
           channelRef.current = bc;
           bc.onmessage = (evt) => {
             if (evt.data?.type === 'SYNC' && evt.data.payload) {
               setStore(normalizeStore(evt.data.payload));
             }
           };
-          return () => bc.close();
         } catch {}
+        const onStorage = (evt) => {
+          if (evt.key === STORAGE_KEY && evt.newValue) {
+            try {
+              const parsed = JSON.parse(evt.newValue);
+              if (parsed && Array.isArray(parsed.classrooms)) {
+                setStore(normalizeStore(parsed));
+              }
+            } catch {}
+          }
+        };
+        window.addEventListener('storage', onStorage);
+        return () => {
+          window.removeEventListener('storage', onStorage);
+          try { if (bc) bc.close(); } catch {}
+        };
       }, []);
 
       useEffect(() => {
@@ -2727,7 +2852,7 @@
         }));
       };
 
-      const enterLiveForClass = (classId) => {
+      const enterLiveForClass = async (classId) => {
         const target = visibleClassrooms.find((c) => c.id === classId);
         if (!target || !currentUser) return;
         const staff = isStaffRole(currentUser.role);
@@ -2739,6 +2864,18 @@
           notify('You were removed from this live session by the instructor.');
           return;
         }
+        let acquiredStream = null;
+        if (!staff && currentUser.role === 'STUDENT' && target.screenShareProctorRequired) {
+          const res = await requestBrowserScreenStream();
+          if (res.stream) {
+            acquiredStream = res.stream;
+            notify('🖥️ Proctor Screen Share started automatically!');
+          } else if (res.error === 'UNSUPPORTED') {
+            notify('ℹ️ Browser screen capture unavailable here — Camera & Live Proctor active.');
+          } else {
+            notify('⚠️ Screen-Share Proctor is ON — allow sharing inside the Live Room.');
+          }
+        }
         if (staff && !target.liveSessionActive) {
           updateClassroom(target.id, (c) => ({
             ...c,
@@ -2746,6 +2883,10 @@
             liveHostName: currentUser.name,
           }));
         }
+        setPreLiveScreenStream((prev) => {
+          if (prev && prev !== acquiredStream) prev.getTracks().forEach((t) => t.stop());
+          return acquiredStream;
+        });
         setSelectedClassId(target.id);
         setViewMode('CLASSROOM');
         setLiveClassId(target.id);
@@ -3462,6 +3603,8 @@
             classroom={activeClassroom}
             user={currentUser}
             liveSession={mySession}
+            liteMode={liteMode}
+            initialScreenStream={preQuizScreenStream}
             onUpdateSession={(sessionObj) => {
               updateStore((prev) => {
                 const list = prev.proctorSessions[activeClassroom.id] || [];
@@ -3476,10 +3619,14 @@
               });
             }}
             onComplete={(score) => {
+              setPreQuizScreenStream(null);
               setActiveQuiz(null);
               notify(`Assessment submitted! Score: ${score}%`);
             }}
-            onExit={() => setActiveQuiz(null)}
+            onExit={() => {
+              setPreQuizScreenStream(null);
+              setActiveQuiz(null);
+            }}
           />
         );
       }
@@ -3762,8 +3909,8 @@
               )}
             </div>
 
-            <div className="p-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
-              <div className="grid grid-cols-2 gap-1.5">
+            <div className="p-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   onClick={() => setShowJoinBaModal(true)}
                   className="py-2 px-2.5 rounded-xl border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-xs font-semibold flex items-center justify-center gap-1"
@@ -3777,7 +3924,7 @@
                   📖 Tutorial
                 </button>
               </div>
-              <div className="flex gap-2">
+              <div className="flex gap-2.5">
                 {isDemoSession && (
                   <button
                     onClick={handleResetDemo}
@@ -3873,43 +4020,50 @@
                 </div>
               </div>
 
-              {/* Organized Right Action Toolbar */}
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {/* Organized Right Action Toolbar (generous spacing & visual dividers) */}
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
                 <button
                   onClick={() => setShowTutorialModal(true)}
-                  className="px-3 py-1.5 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/70 dark:bg-teal-950/40 text-teal-900 dark:text-teal-200 hover:bg-teal-100 text-xs font-bold flex items-center gap-1"
+                  className="px-3.5 py-2 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/70 dark:bg-teal-950/40 text-teal-900 dark:text-teal-200 hover:bg-teal-100 text-xs font-bold flex items-center gap-1.5"
                 >
                   📖 Tutorial
                 </button>
                 {currentUser.role === 'PARENT' && viewMode !== 'PARENT_GUARDIAN' && (
-                  <button
-                    onClick={() => setViewMode('PARENT_GUARDIAN')}
-                    className="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1"
-                  >
-                    🛡️ Guardian View
-                  </button>
+                  <>
+                    <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 hidden sm:block" />
+                    <button
+                      onClick={() => setViewMode('PARENT_GUARDIAN')}
+                      className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5"
+                    >
+                      🛡️ Guardian View
+                    </button>
+                  </>
                 )}
                 {currentUser.role === 'STUDENT' && viewMode !== 'BUCKS_CENTER' && (
-                  <button
-                    onClick={() => setViewMode('BUCKS_CENTER')}
-                    className="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-extrabold flex items-center gap-1"
-                  >
-                    {myWalletBreakdown.vaultEnabled ? (isMyVaultUnlocked ? '🔓' : '🔒') : '🪙'} {myBucksBalance} B
-                  </button>
+                  <>
+                    <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 hidden sm:block" />
+                    <button
+                      onClick={() => setViewMode('BUCKS_CENTER')}
+                      className="px-3.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-extrabold flex items-center gap-1.5"
+                    >
+                      {myWalletBreakdown.vaultEnabled ? (isMyVaultUnlocked ? '🔓' : '🔒') : '🪙'} {myBucksBalance} B
+                    </button>
+                  </>
                 )}
                 {viewMode === 'CLASSROOM' && activeClassroom && (
                   <>
+                    <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 hidden sm:block" />
                     {isStaff && (
                       <button
                         onClick={() => setShowClassControlsModal(true)}
-                        className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold flex items-center gap-1"
+                        className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold flex items-center gap-1.5"
                       >
                         {activeClassroom.classLocked ? '🔒 Locked' : '⚙️ Controls'}
                       </button>
                     )}
                     <button
                       onClick={() => enterLiveForClass(activeClassroom.id)}
-                      className={`px-3.5 py-1.5 rounded-xl text-xs font-bold shadow-sm flex items-center gap-1.5 transition ${
+                      className={`px-4 py-2 rounded-xl text-xs font-bold shadow-sm flex items-center gap-1.5 transition ${
                         activeClassroom.classLocked && !isStaff
                           ? 'bg-amber-100 text-amber-800'
                           : activeClassroom.liveSessionActive
@@ -3944,6 +4098,7 @@
                 classLogsMap={store.classLogs}
                 onOpenJoinCode={() => setShowJoinBaModal(true)}
                 onOpenTutorial={() => setShowTutorialModal(true)}
+                notify={notify}
               />
             ) : viewMode === 'BAYAAN_HUB' ? (
               <BayaanHubScreen
@@ -4142,6 +4297,7 @@
                       setActiveTab(1);
                       setClassworkSubTab(3);
                     }}
+                    notify={notify}
                   />
                 )}
                 {currentUser.role === 'PARENT' && (
@@ -4297,10 +4453,26 @@
                         proctorSessions: { ...prev.proctorSessions, [activeClassroom.id]: nextSessions },
                       }))
                     }
-                    onStartQuiz={(quiz) => {
+                    onStartQuiz={async (quiz) => {
+                      const needsProctor = quiz.proctorEnabled || activeClassroom.proctorModeActive || activeClassroom.screenShareProctorRequired;
+                      const wantsScreenAuto = currentUser.role === 'STUDENT' && (activeClassroom.screenShareProctorRequired || quiz.proctorEnabled);
+                      let acquiredStream = null;
+                      if (wantsScreenAuto) {
+                        const res = await requestBrowserScreenStream();
+                        if (res.stream) {
+                          acquiredStream = res.stream;
+                        }
+                      }
+                      setPreQuizScreenStream((prev) => {
+                        if (prev && prev !== acquiredStream) prev.getTracks().forEach((t) => t.stop());
+                        return acquiredStream;
+                      });
                       const list = store.proctorSessions[activeClassroom.id] || [];
-                      if (quiz.proctorEnabled || activeClassroom.proctorModeActive || activeClassroom.screenShareProctorRequired) {
+                      if (needsProctor) {
                         const existing = list.find((s) => s.studentUid === currentUser.uid);
+                        const startEventLabel = acquiredStream
+                          ? `${fmtTime(Date.now())} • Auto-started Proctor Screen Share for ${quiz.title}`
+                          : `${fmtTime(Date.now())} • Entered proctored assessment: ${quiz.title}`;
                         if (!existing) {
                           const freshSession = {
                             id: uidGen('ps'),
@@ -4313,18 +4485,36 @@
                             tabSwitchCount: 0,
                             focusLossCount: 0,
                             copyPasteCount: 0,
-                            screenShareProctored: false,
+                            screenShareProctored: !!acquiredStream,
                             screenShareViolationCount: 0,
                             warningMessage: '',
                             testLocked: false,
                             submittedScore: null,
-                            recentEvents: [`${fmtTime(Date.now())} • Entered proctored assessment: ${quiz.title}`],
+                            recentEvents: [startEventLabel],
                           };
                           updateStore((prev) => ({
                             ...prev,
                             proctorSessions: {
                               ...prev.proctorSessions,
                               [activeClassroom.id]: [...(prev.proctorSessions[activeClassroom.id] || []), freshSession],
+                            },
+                          }));
+                        } else {
+                          updateStore((prev) => ({
+                            ...prev,
+                            proctorSessions: {
+                              ...prev.proctorSessions,
+                              [activeClassroom.id]: (prev.proctorSessions[activeClassroom.id] || []).map((s) =>
+                                s.studentUid === currentUser.uid
+                                  ? {
+                                      ...s,
+                                      assessmentId: quiz.id,
+                                      assessmentTitle: quiz.title,
+                                      screenShareProctored: !!acquiredStream || s.screenShareProctored,
+                                      recentEvents: [...(s.recentEvents || []), startEventLabel].slice(-25),
+                                    }
+                                  : s
+                              ),
                             },
                           }));
                         }
@@ -4489,6 +4679,8 @@
                 messages={store.messages[liveClassroom.id] || []}
                 polls={store.polls[liveClassroom.id] || []}
                 liteMode={liteMode}
+                initialProctorScreenStream={preLiveScreenStream}
+                onClearInitialProctorStream={() => setPreLiveScreenStream(null)}
                 onUpdateClassroom={(fn) => updateClassroom(liveClassroom.id, fn)}
                 onUpdateMessages={(nextMsgs) =>
                   updateStore((prev) => ({
@@ -4511,6 +4703,10 @@
                     ...c,
                     liveParticipants: (c.liveParticipants || []).filter((p) => p.uid !== currentUser.uid),
                   }));
+                  setPreLiveScreenStream((prev) => {
+                    if (prev) prev.getTracks().forEach((t) => t.stop());
+                    return null;
+                  });
                   setLiveClassId('');
                   setLiveMinimized(false);
                 }}
@@ -4522,8 +4718,13 @@
                     screenShareActive: false,
                     screenSharePresenterUid: '',
                     screenSharePresenterName: '',
+                    screenShareFrameUrl: '',
                     liveParticipants: [],
                   }));
+                  setPreLiveScreenStream((prev) => {
+                    if (prev) prev.getTracks().forEach((t) => t.stop());
+                    return null;
+                  });
                   setLiveClassId('');
                   setLiveMinimized(false);
                   notify('Ended live classroom session for all.');
@@ -4570,13 +4771,13 @@
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-bold mb-3">
-                    <span>🌿 Live BA class • Bayaan Academy</span>
+                    <span>🌐 Live BA class • Web Portal</span>
                     <span>•</span>
-                    <span>Chromebook &amp; Web Ready</span>
+                    <span>Browser &amp; Chromebook Ready (No App Required)</span>
                   </div>
-                  <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight">Live BA class &amp; BA CW/HW Portal</h1>
+                  <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight">Live BA class &amp; BA CW/HW Web Portal</h1>
                   <p className="mt-2 text-emerald-100 text-sm sm:text-base max-w-2xl">
-                    Live classrooms with during-session chat, ES/MS/HS courses, BA CW/HW, Bayaan Bucks Center, Parent Guardian View, and screen-share proctoring.
+                    100% browser-based classrooms with live chat, ES/MS/HS courses, BA CW/HW, Bayaan Bucks Bank &amp; Store, Parent Guardian View, and auto screen-share proctoring.
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -5205,6 +5406,7 @@
       onOpenBucksCenter,
       onOpenDeadline,
       onOpenClassLog,
+      notify = () => {},
     }) {
       const [collapsed, setCollapsed] = useState(false);
       const [editingGoal, setEditingGoal] = useState(false);
@@ -5364,7 +5566,24 @@
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const summary = buildStudentProgressSummary({
+                    userName: user.name,
+                    classroomTitle: activeClassroom?.title,
+                    metrics,
+                    targetGrade: activeGoal,
+                    bucksBalance,
+                  });
+                  copyToClipboard(summary);
+                  notify('Copied your progress summary to clipboard!');
+                }}
+                className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:border-emerald-400"
+              >
+                📋 Copy Summary
+              </button>
               <button
                 onClick={onOpenClassLog}
                 className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:border-emerald-400"
@@ -5715,6 +5934,7 @@
       const isStaff = isStaffRole(user.role);
       const [typeFilter, setTypeFilter] = useState('ALL');
       const [cwHwFilter, setCwHwFilter] = useState('ALL'); // 'ALL' | 'CW' | 'HW' | 'PENDING' | 'GRADED'
+      const [cwHwSearch, setCwHwSearch] = useState('');
       const [resourceCategory, setResourceCategory] = useState('ALL');
       const [resourceSearch, setResourceSearch] = useState('');
       const [logTypeFilter, setLogTypeFilter] = useState('ALL');
@@ -5770,6 +5990,15 @@
         if (cwHwFilter === 'HW' && kind !== 'HW' && kind !== 'CW/HW') return false;
         if (cwHwFilter === 'PENDING' && mySub) return false;
         if (cwHwFilter === 'GRADED' && (!mySub || (mySub.status !== 'GRADED' && mySub.status !== 'COMPLETED'))) return false;
+        const q = cwHwSearch.trim().toLowerCase();
+        if (
+          q &&
+          !(i.title || '').toLowerCase().includes(q) &&
+          !(i.description || '').toLowerCase().includes(q) &&
+          !(kind || '').toLowerCase().includes(q)
+        ) {
+          return false;
+        }
         return true;
       });
       const filteredResources = resourceItems.filter((r) => {
@@ -5976,8 +6205,27 @@
                 )}
               </div>
 
-              {/* Filter Chips: Item Type + CW / HW / Status */}
-              <div className="space-y-2">
+              {/* Search + Filter Chips: Item Type + CW / HW / Status */}
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="search"
+                    value={cwHwSearch}
+                    onChange={(e) => setCwHwSearch(e.target.value)}
+                    placeholder="Search BA CW/HW assignments, lessons, or materials..."
+                    aria-label="Search BA CW/HW items"
+                    className="flex-1 min-w-[210px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                  {cwHwSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setCwHwSearch('')}
+                      className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
                 <div className="flex flex-wrap gap-2">
                   {[
                     { id: 'ALL', label: `All (${learningItems.length})` },
@@ -6598,6 +6846,7 @@
       const [showQuizModal, setShowQuizModal] = useState(false);
       const [warnTarget, setWarnTarget] = useState(null);
       const [warnText, setWarnText] = useState('Please keep your exam tab focused and screen share active.');
+      const [expandedPreview, setExpandedPreview] = useState(null);
 
       return (
         <div className="space-y-4">
@@ -6703,19 +6952,46 @@
                           ))}
                         </div>
 
-                        <div className={`px-3 py-1.5 rounded-xl text-xs font-semibold ${
+                        <div className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 ${
                           s.screenShareProctored
                             ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                             : (s.screenShareViolationCount || 0) > 0
                             ? 'bg-rose-50 text-rose-800 border border-rose-200'
                             : 'bg-amber-50 text-amber-800 border border-amber-200'
                         }`}>
-                          🖥️ {s.screenShareProctored
-                            ? 'Screen Share: Active'
-                            : (s.screenShareViolationCount || 0) > 0
-                            ? `Screen Share: Stopped (${s.screenShareViolationCount} violation)`
-                            : 'Screen Share: Not Active Yet'}
+                          <span>
+                            🖥️ {s.screenShareProctored
+                              ? 'Screen Share: Active (Auto-Streaming)'
+                              : (s.screenShareViolationCount || 0) > 0
+                              ? `Screen Share: Stopped (${s.screenShareViolationCount} violation)`
+                              : 'Screen Share: Pending Auto-Prompt'}
+                          </span>
+                          {s.screenPreviewUpdatedAt && (
+                            <span className="text-[10px] opacity-80">
+                              Updated {fmtTime(s.screenPreviewUpdatedAt)}
+                            </span>
+                          )}
                         </div>
+
+                        {s.screenPreviewDataUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setExpandedPreview(s)}
+                            className="w-full text-left group relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-950"
+                          >
+                            <img
+                              src={s.screenPreviewDataUrl}
+                              alt={`${s.studentName} live screen preview`}
+                              className="w-full h-36 object-cover group-hover:opacity-90 transition"
+                            />
+                            <div className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-emerald-600/90 text-white text-[10px] font-extrabold">
+                              {s.screenShareProctored ? '🟢 LIVE SCREEN' : '⏸️ LAST CAPTURE'}
+                            </div>
+                            <div className="absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-black/70 text-white text-[10px] font-bold">
+                              Click to Expand
+                            </div>
+                          </button>
+                        )}
 
                         {s.submittedScore !== null && s.submittedScore !== undefined && (
                           <p className="text-xs font-bold text-emerald-700">Submitted Score: {s.submittedScore}%</p>
@@ -6829,23 +7105,42 @@
               </div>
             </ModalShell>
           )}
+          {expandedPreview && (
+            <ModalShell title={`Live Proctor Screen — ${expandedPreview.studentName}`} onClose={() => setExpandedPreview(null)}>
+              <div className="space-y-3">
+                <img
+                  src={expandedPreview.screenPreviewDataUrl}
+                  alt={`${expandedPreview.studentName} full screen preview`}
+                  className="w-full rounded-2xl border border-slate-200 dark:border-slate-700 bg-black"
+                />
+                <p className="text-xs text-slate-500">
+                  {expandedPreview.studentEmail} • {expandedPreview.assessmentTitle}
+                  {expandedPreview.screenPreviewUpdatedAt ? ` • Captured ${fmtTime(expandedPreview.screenPreviewUpdatedAt)}` : ''}
+                </p>
+              </div>
+            </ModalShell>
+          )}
         </div>
       );
     }
 
     // =========================================================================
-    // PROCTORED QUIZ RUNNER (TAB SWITCH, BLUR, COPY-PASTE, SCREEN SHARE GUARD)
+    // PROCTORED QUIZ RUNNER (TAB SWITCH, BLUR, COPY-PASTE, AUTO SCREEN SHARE)
     // =========================================================================
-    function ProctoredQuizRunner({ quiz, classroom, user, liveSession, onUpdateSession, onComplete, onExit }) {
+    function ProctoredQuizRunner({ quiz, classroom, user, liveSession, liteMode = false, initialScreenStream = null, onUpdateSession, onComplete, onExit }) {
       const proctoring = quiz.proctorEnabled || classroom.proctorModeActive || classroom.screenShareProctorRequired;
       const showScreenGuard = classroom.screenShareProctorRequired || quiz.proctorEnabled;
+      const screenApiSupported = !!(navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function');
+      const mustShareToContinue = classroom.screenShareProctorRequired && screenApiSupported;
       const [answers, setAnswers] = useState({});
       const [reflection, setReflection] = useState('');
-      const [screenActive, setScreenActive] = useState(false);
+      const [screenActive, setScreenActive] = useState(() => !!(initialScreenStream && initialScreenStream.getVideoTracks().some((t) => t.readyState === 'live')));
+      const [lastFrameAt, setLastFrameAt] = useState(0);
       const videoRef = useRef(null);
-      const streamRef = useRef(null);
+      const streamRef = useRef(initialScreenStream || null);
       const sessionRef = useRef(liveSession);
       const exitingCleanRef = useRef(false);
+      const autoTriedRef = useRef(false);
 
       useEffect(() => {
         sessionRef.current = liveSession;
@@ -6891,11 +7186,83 @@
           copyPasteCount,
           screenShareProctored,
           screenShareViolationCount,
-          recentEvents: [...(cur.recentEvents || []), `${fmtTime(Date.now())} • ${label}`].slice(-25),
+          ...(flags.previewUrl !== undefined ? { screenPreviewDataUrl: flags.previewUrl, screenPreviewUpdatedAt: Date.now() } : {}),
+          recentEvents: label
+            ? [...(cur.recentEvents || []), `${fmtTime(Date.now())} • ${label}`].slice(-25)
+            : (cur.recentEvents || []),
         };
         sessionRef.current = updated;
         onUpdateSession(updated);
       }, [onUpdateSession, quiz.id, quiz.title, user.email, user.name, user.uid]);
+
+      const bindScreenStream = useCallback((stream, fromAuto = false) => {
+        if (!stream) return;
+        if (streamRef.current && streamRef.current !== stream) {
+          streamRef.current.getTracks().forEach((t) => t.stop());
+        }
+        streamRef.current = stream;
+        setScreenActive(true);
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.play().catch(() => {});
+        }
+        const vTrack = stream.getVideoTracks()[0];
+        if (vTrack) {
+          vTrack.onended = () => {
+            setScreenActive(false);
+            streamRef.current = null;
+            if (!exitingCleanRef.current) {
+              logEvent('Proctor Screen Share stopped mid-assessment', { screenViolation: true, screenState: false });
+            }
+          };
+        }
+        logEvent(fromAuto ? 'Proctor Screen Share auto-connected' : 'Proctor Screen Share started', { screenState: true });
+      }, [logEvent]);
+
+      // Attach stream whenever video element renders
+      useEffect(() => {
+        if (screenActive && videoRef.current && streamRef.current) {
+          if (videoRef.current.srcObject !== streamRef.current) {
+            videoRef.current.srcObject = streamRef.current;
+          }
+          videoRef.current.play().catch(() => {});
+        }
+      }, [screenActive]);
+
+      // Bind pre-acquired stream from Start Assessment click or auto-attempt once on mount
+      useEffect(() => {
+        if (!showScreenGuard || autoTriedRef.current) return;
+        autoTriedRef.current = true;
+        if (initialScreenStream && initialScreenStream.getVideoTracks().some((t) => t.readyState === 'live')) {
+          bindScreenStream(initialScreenStream, true);
+          return;
+        }
+        if (screenApiSupported) {
+          requestBrowserScreenStream().then((res) => {
+            if (res.stream) bindScreenStream(res.stream, true);
+          });
+        } else {
+          logEvent('Browser screen capture unavailable here — Tab & Copy/Paste guard active', { screenState: false });
+        }
+      }, [showScreenGuard, initialScreenStream, screenApiSupported, bindScreenStream, logEvent]);
+
+      // Capture real live screen preview frames to Teacher Live Proctor Dashboard
+      useEffect(() => {
+        if (!screenActive) return;
+        const captureAndSync = () => {
+          const url = captureVideoFrameDataUrl(videoRef.current, 360, 0.42);
+          if (url) {
+            setLastFrameAt(Date.now());
+            logEvent('', { screenState: true, previewUrl: url });
+          }
+        };
+        const initId = setTimeout(captureAndSync, 900);
+        const intervalId = setInterval(captureAndSync, liteMode ? 4500 : 2500);
+        return () => {
+          clearTimeout(initId);
+          clearInterval(intervalId);
+        };
+      }, [screenActive, liteMode, logEvent]);
 
       // Track browser tab-switching & window focus loss
       useEffect(() => {
@@ -6929,23 +7296,14 @@
       useEffect(() => () => stopScreenTracks(), []);
 
       const startProctorScreenShare = async () => {
-        if (!navigator.mediaDevices?.getDisplayMedia) {
+        if (!screenApiSupported) {
           logEvent('Screen share unavailable in this browser context', { screenState: false });
           return;
         }
-        try {
-          const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
-          streamRef.current = stream;
-          setScreenActive(true);
-          if (videoRef.current) videoRef.current.srcObject = stream;
-          logEvent('Proctor Screen Share started', { screenState: true });
-          stream.getVideoTracks()[0].onended = () => {
-            setScreenActive(false);
-            if (!exitingCleanRef.current) {
-              logEvent('Proctor Screen Share stopped mid-assessment', { screenViolation: true, screenState: false });
-            }
-          };
-        } catch {
+        const res = await requestBrowserScreenStream();
+        if (res.stream) {
+          bindScreenStream(res.stream, false);
+        } else {
           logEvent('Declined Proctor Screen Share prompt', { screenViolation: true, screenState: false });
         }
       };
@@ -6970,6 +7328,7 @@
             assessmentTitle: quiz.title,
             status: 'SUBMITTED',
             submittedScore: score,
+            screenShareProctored: false,
             recentEvents: [...(cur.recentEvents || []), `${fmtTime(Date.now())} • Submitted (${score}%)`],
           });
         }
@@ -6981,6 +7340,8 @@
         stopScreenTracks();
         onExit();
       };
+
+      const examBlockedByScreenShare = mustShareToContinue && !screenActive && !isLocked;
 
       return (
         <div className="min-h-screen bg-slate-50 dark:bg-slate-950 p-4 sm:p-8">
@@ -6999,18 +7360,28 @@
               <div className={`p-4 rounded-2xl border ${screenActive ? 'bg-emerald-50 border-emerald-300 dark:bg-emerald-950/40' : 'bg-amber-50 border-amber-300 dark:bg-amber-950/40'}`}>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h4 className="font-bold text-sm">{screenActive ? '🖥️ Proctor Screen Share Active' : '🖥️ Screen-Share Proctor Guard'}</h4>
+                    <h4 className="font-bold text-sm">
+                      {screenActive
+                        ? '🖥️ Proctor Screen Share Live (Auto-Streaming to Teacher)'
+                        : screenApiSupported
+                        ? '🖥️ Screen-Share Proctor Guard'
+                        : '🖥️ Browser Tab Guard (Screen Capture Unavailable Here)'}
+                    </h4>
                     <p className="text-xs text-slate-600 dark:text-slate-300">
-                      {screenActive ? 'Keep screen share active until submission. Stopping early flags a violation.' : 'Share your browser screen/window during this proctored exam.'}
+                      {screenActive
+                        ? `Live frames synced to Teacher Proctor Dashboard${lastFrameAt ? ` • Last frame ${fmtTime(lastFrameAt)}` : ''}. Stopping early logs a violation.`
+                        : screenApiSupported
+                        ? 'Select your screen or browser tab to auto-share during this proctored assessment.'
+                        : 'This mobile or restricted browser does not support screen capture; Tab-Switch & Copy/Paste Proctor monitoring remains active.'}
                     </p>
                   </div>
-                  {!screenActive ? (
+                  {screenApiSupported && (!screenActive ? (
                     <button
                       onClick={startProctorScreenShare}
                       disabled={isLocked}
-                      className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
                     >
-                      Start Proctor Screen Share
+                      🖥️ Share Screen Now
                     </button>
                   ) : (
                     <button
@@ -7022,9 +7393,9 @@
                     >
                       Stop Share
                     </button>
-                  )}
+                  ))}
                 </div>
-                <video ref={videoRef} autoPlay muted playsInline className={`mt-3 w-full max-h-40 rounded-xl bg-black ${screenActive ? 'block' : 'hidden'}`} />
+                <video ref={videoRef} autoPlay muted playsInline className={`mt-3 w-full max-h-44 rounded-xl bg-black ${screenActive ? 'block' : 'hidden'}`} />
               </div>
             )}
 
@@ -7041,6 +7412,20 @@
                 <p className="text-sm text-rose-700">{liveSession.warningMessage || 'Please speak with your teacher to unlock your session.'}</p>
                 <button onClick={handleCleanExit} className="px-5 py-2.5 rounded-xl bg-rose-700 text-white text-sm font-bold">
                   Return to Classroom
+                </button>
+              </div>
+            ) : examBlockedByScreenShare ? (
+              <div className="p-8 rounded-3xl bg-white dark:bg-slate-900 border-2 border-amber-400 text-center space-y-3 shadow-sm">
+                <div className="text-4xl">🖥️</div>
+                <h3 className="text-lg font-extrabold">Screen Share Required to View Exam Questions</h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300 max-w-md mx-auto">
+                  Screen-Share Proctor Mode is enabled for <strong>{classroom.title}</strong>. Click below to share your screen/window — questions will unlock automatically once live capture begins.
+                </p>
+                <button
+                  onClick={startProctorScreenShare}
+                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold shadow-md"
+                >
+                  🖥️ Share Screen &amp; Unlock Assessment
                 </button>
               </div>
             ) : (
@@ -7749,6 +8134,7 @@
     // =========================================================================
     function LiveClassroomRoom({
       classroom, user, users, messages, polls, liteMode,
+      initialProctorScreenStream = null, onClearInitialProctorStream,
       onUpdateClassroom, onUpdateMessages, onUpdatePolls, onAwardBucks,
       onMinimize, onLeave, onEndForAll, notify,
     }) {
@@ -7758,6 +8144,8 @@
       const isKicked = !isStaff && (classroom.kickedLiveUids || []).includes(user.uid);
       const isStudentMuted = isStudentChatTimedOut(classroom, user);
       const isCameraForced = isStudentCameraForced(classroom, user);
+      const isScreenProctorForced = !isStaff && user.role === 'STUDENT' && !!classroom.screenShareProctorRequired;
+      const screenApiSupported = !!(navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function');
 
       const [cameraOn, setCameraOn] = useState(false);
       const [camStatus, setCamStatus] = useState('OFF'); // 'OFF' | 'ON' | 'PERMISSION_DENIED'
@@ -7772,6 +8160,14 @@
       const [showControls, setShowControls] = useState(false);
       const [showShareDialog, setShowShareDialog] = useState(false);
       const [screenCapturing, setScreenCapturing] = useState(false);
+      const [proctorScreenActive, setProctorScreenActive] = useState(
+        () => !!(initialProctorScreenStream && initialProctorScreenStream.getVideoTracks().some((t) => t.readyState === 'live'))
+      );
+      const [proctorScreenStatus, setProctorScreenStatus] = useState(
+        () => (initialProctorScreenStream ? 'SHARING' : isScreenProctorForced ? 'REQUIRED_PENDING' : 'IDLE')
+      );
+      const [proctorScreenPreview, setProctorScreenPreview] = useState('');
+      const [expandedStudentScreen, setExpandedStudentScreen] = useState(null);
       const [timerNow, setTimerNow] = useState(Date.now());
       const [slideTitle, setSlideTitle] = useState(`${classroom.title} — Live Slide`);
       const [slideBody, setSlideBody] = useState('Surah Al-Mulk (Verses 1–5)\n• Practice Madd Munfasil (4–5 counts)\n• Observe Qalqalah on ending consonants');
@@ -7780,6 +8176,9 @@
       const camStreamRef = useRef(null);
       const screenVideoRef = useRef(null);
       const screenStreamRef = useRef(null);
+      const proctorVideoRef = useRef(null);
+      const proctorStreamRef = useRef(initialProctorScreenStream || null);
+      const proctorAutoAttemptedRef = useRef(false);
       const canvasRef = useRef(null);
       const drawingRef = useRef(false);
       const forcedAttemptedRef = useRef(false);
@@ -7793,14 +8192,27 @@
       useEffect(() => {
         if (cameraOn && camVideoRef.current && camStreamRef.current && camVideoRef.current.srcObject !== camStreamRef.current) {
           camVideoRef.current.srcObject = camStreamRef.current;
+          camVideoRef.current.play().catch(() => {});
         }
       }, [cameraOn]);
 
       useEffect(() => {
-        if (screenCapturing && screenVideoRef.current && screenStreamRef.current && screenVideoRef.current.srcObject !== screenStreamRef.current) {
-          screenVideoRef.current.srcObject = screenStreamRef.current;
+        if (screenCapturing && screenVideoRef.current && screenStreamRef.current) {
+          if (screenVideoRef.current.srcObject !== screenStreamRef.current) {
+            screenVideoRef.current.srcObject = screenStreamRef.current;
+          }
+          screenVideoRef.current.play().catch(() => {});
         }
-      }, [screenCapturing]);
+      }, [screenCapturing, classroom.screenShareActive]);
+
+      useEffect(() => {
+        if (proctorScreenActive && proctorVideoRef.current && proctorStreamRef.current) {
+          if (proctorVideoRef.current.srcObject !== proctorStreamRef.current) {
+            proctorVideoRef.current.srcObject = proctorStreamRef.current;
+          }
+          proctorVideoRef.current.play().catch(() => {});
+        }
+      }, [proctorScreenActive]);
 
       const unreadChatCount = showChat ? 0 : Math.max(0, messages.length - seenMsgCount);
 
@@ -7883,7 +8295,111 @@
         }
       };
 
-      // Sync participant state into classroom.liveParticipants
+      const startProctorScreenBroadcast = useCallback(async (fromAuto = false) => {
+        if (!screenApiSupported) {
+          setProctorScreenStatus('UNSUPPORTED');
+          if (!fromAuto) notify('Browser screen sharing is unavailable on this device.');
+          return;
+        }
+        const res = await requestBrowserScreenStream();
+        if (!res.stream) {
+          setProctorScreenStatus('REQUIRED_PENDING');
+          if (!fromAuto) notify('Please select a screen/window to allow Proctor Screen Share.');
+          return;
+        }
+        if (proctorStreamRef.current && proctorStreamRef.current !== res.stream) {
+          proctorStreamRef.current.getTracks().forEach((t) => t.stop());
+        }
+        proctorStreamRef.current = res.stream;
+        setProctorScreenActive(true);
+        setProctorScreenStatus('SHARING');
+        const vTrack = res.stream.getVideoTracks()[0];
+        if (vTrack) {
+          vTrack.onended = () => {
+            proctorStreamRef.current = null;
+            setProctorScreenActive(false);
+            setProctorScreenPreview('');
+            setProctorScreenStatus((prev) => (classroom.screenShareProctorRequired ? 'STOPPED_VIOLATION' : 'IDLE'));
+            if (classroom.screenShareProctorRequired) {
+              notify('⚠️ Proctor Screen Share stopped while Screen-Share Proctor Mode is active!');
+            }
+          };
+        }
+        notify('🖥️ Proctor Screen Share live!');
+      }, [screenApiSupported, classroom.screenShareProctorRequired, notify]);
+
+      // Auto-start student Proctor Screen Share on join / mid-session toggle
+      useEffect(() => {
+        if (isKicked || !isScreenProctorForced) {
+          proctorAutoAttemptedRef.current = false;
+          if (!isScreenProctorForced && proctorStreamRef.current) {
+            proctorStreamRef.current.getTracks().forEach((t) => t.stop());
+            proctorStreamRef.current = null;
+            setProctorScreenActive(false);
+            setProctorScreenStatus('IDLE');
+            setProctorScreenPreview('');
+          }
+          return;
+        }
+        if (proctorStreamRef.current && proctorStreamRef.current.getVideoTracks().some((t) => t.readyState === 'live')) {
+          const stream = proctorStreamRef.current;
+          setProctorScreenActive(true);
+          setProctorScreenStatus('SHARING');
+          const vTrack = stream.getVideoTracks()[0];
+          if (vTrack && !vTrack.onended) {
+            vTrack.onended = () => {
+              proctorStreamRef.current = null;
+              setProctorScreenActive(false);
+              setProctorScreenPreview('');
+              setProctorScreenStatus('STOPPED_VIOLATION');
+              if (onClearInitialProctorStream) onClearInitialProctorStream();
+            };
+          }
+          return;
+        }
+        if (!proctorAutoAttemptedRef.current) {
+          proctorAutoAttemptedRef.current = true;
+          startProctorScreenBroadcast(true);
+        }
+      }, [isKicked, isScreenProctorForced, startProctorScreenBroadcast, onClearInitialProctorStream]);
+
+      // Periodically capture student proctor screen preview frame for Teacher view
+      useEffect(() => {
+        if (!proctorScreenActive || isKicked) return;
+        const grab = () => {
+          const url = captureVideoFrameDataUrl(proctorVideoRef.current, 320, 0.4);
+          if (url) setProctorScreenPreview(url);
+        };
+        const tId = setTimeout(grab, 900);
+        const iId = setInterval(grab, liteMode ? 4500 : 2800);
+        return () => {
+          clearTimeout(tId);
+          clearInterval(iId);
+        };
+      }, [proctorScreenActive, isKicked, liteMode]);
+
+      // Periodically capture presenter shared screen frame so remote/cross-tab students see it live
+      useEffect(() => {
+        if (!screenCapturing || isKicked) return;
+        const grabPresenter = () => {
+          const url = captureVideoFrameDataUrl(screenVideoRef.current, 560, 0.48);
+          if (url) {
+            onUpdateClassroom((c) =>
+              c.screenShareActive && c.screenSharePresenterUid === user.uid
+                ? { ...c, screenShareFrameUrl: url }
+                : c
+            );
+          }
+        };
+        const tId = setTimeout(grabPresenter, 800);
+        const iId = setInterval(grabPresenter, liteMode ? 4000 : 2200);
+        return () => {
+          clearTimeout(tId);
+          clearInterval(iId);
+        };
+      }, [screenCapturing, isKicked, liteMode, user.uid, onUpdateClassroom]);
+
+      // Sync participant state (mic, cam, hand, AND proctor screen preview) into classroom.liveParticipants
       useEffect(() => {
         if (isKicked) return;
         const me = {
@@ -7895,6 +8411,10 @@
           cameraOn,
           camStatus,
           handRaised,
+          screenShareActive: proctorScreenActive,
+          screenShareStatus: proctorScreenStatus,
+          screenPreviewDataUrl: proctorScreenPreview,
+          screenPreviewAt: proctorScreenPreview ? Date.now() : 0,
         };
         const existing = (classroom.liveParticipants || []).find((p) => p.uid === user.uid);
         if (
@@ -7902,7 +8422,10 @@
           existing.micOn === me.micOn &&
           existing.cameraOn === me.cameraOn &&
           existing.camStatus === me.camStatus &&
-          existing.handRaised === me.handRaised
+          existing.handRaised === me.handRaised &&
+          existing.screenShareActive === me.screenShareActive &&
+          existing.screenShareStatus === me.screenShareStatus &&
+          existing.screenPreviewDataUrl === me.screenPreviewDataUrl
         ) {
           return;
         }
@@ -7910,7 +8433,7 @@
           const others = (c.liveParticipants || []).filter((p) => p.uid !== user.uid);
           return { ...c, liveParticipants: [...others, me] };
         });
-      }, [user.uid, user.name, user.email, user.role, micOn, cameraOn, camStatus, handRaised, isKicked, classroom.liveParticipants, onUpdateClassroom]);
+      }, [user.uid, user.name, user.email, user.role, micOn, cameraOn, camStatus, handRaised, proctorScreenActive, proctorScreenStatus, proctorScreenPreview, isKicked, classroom.liveParticipants, onUpdateClassroom]);
 
       const sendLiveChat = (e) => {
         e.preventDefault();
@@ -7999,30 +8522,30 @@
       useEffect(() => () => {
         camStreamRef.current?.getTracks().forEach((t) => t.stop());
         screenStreamRef.current?.getTracks().forEach((t) => t.stop());
+        proctorStreamRef.current?.getTracks().forEach((t) => t.stop());
       }, []);
 
       const startDeviceScreenShare = async () => {
-        try {
-          if (!navigator.mediaDevices?.getDisplayMedia) {
-            notify('Browser screen sharing is unavailable here. Use Synced Lesson Slide below.');
-            return;
-          }
-          const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
-          screenStreamRef.current = stream;
-          setScreenCapturing(true);
-          setShowShareDialog(false);
-          onUpdateClassroom((c) => ({
-            ...c,
-            screenShareActive: true,
-            screenSharePresenterUid: user.uid,
-            screenSharePresenterName: user.name,
-            screenShareTitle: `${user.name}'s Live Screen`,
-            screenShareBody: 'Live browser screen broadcast active.',
-          }));
-          stream.getVideoTracks()[0].onended = () => stopScreenShare();
-        } catch {
-          notify('Screen share cancelled.');
+        const res = await requestBrowserScreenStream();
+        if (!res.stream) {
+          notify(res.error === 'UNSUPPORTED'
+            ? 'Browser screen sharing is unavailable here. Use Synced Lesson Slide below.'
+            : 'Screen share cancelled.');
+          return;
         }
+        screenStreamRef.current = res.stream;
+        setScreenCapturing(true);
+        setShowShareDialog(false);
+        onUpdateClassroom((c) => ({
+          ...c,
+          screenShareActive: true,
+          screenSharePresenterUid: user.uid,
+          screenSharePresenterName: user.name,
+          screenShareTitle: `${user.name}'s Live Screen`,
+          screenShareBody: 'Live browser screen broadcast active.',
+          screenShareFrameUrl: '',
+        }));
+        res.stream.getVideoTracks()[0].onended = () => stopScreenShare();
       };
 
       const stopScreenShare = () => {
@@ -8034,6 +8557,7 @@
           screenShareActive: false,
           screenSharePresenterUid: '',
           screenSharePresenterName: '',
+          screenShareFrameUrl: '',
         }));
       };
 
@@ -8211,20 +8735,109 @@
 
             {/* Screen-Share Proctor Banner */}
             {classroom.screenShareProctorRequired && (
-              <div className="p-3.5 rounded-2xl bg-emerald-950/70 border border-emerald-700 flex flex-wrap items-center justify-between gap-2">
+              <div className={`p-3.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 ${
+                !isStaff && proctorScreenStatus === 'STOPPED_VIOLATION'
+                  ? 'bg-rose-950/80 border-rose-500'
+                  : !isStaff && !proctorScreenActive
+                  ? 'bg-amber-950/80 border-amber-500'
+                  : 'bg-emerald-950/70 border-emerald-700'
+              }`}>
                 <div>
-                  <p className="text-xs font-bold text-emerald-300">🖥️ Screen-Share Proctor Mode Active</p>
+                  <p className="text-xs font-bold text-emerald-300">
+                    {isStaff
+                      ? '🖥️ Screen-Share Proctor Mode Active — Live Student Screens Monitored Below'
+                      : proctorScreenActive
+                      ? '🖥️ Auto Screen-Share Proctor Active (Streaming Live to Teacher)'
+                      : proctorScreenStatus === 'STOPPED_VIOLATION'
+                      ? '⚠️ Screen Share Stopped — Re-Share Required by Teacher'
+                      : '🖥️ Screen-Share Proctor Mode ON — Auto-Share Required'}
+                  </p>
                   <p className="text-[11px] text-slate-300">
-                    {classroom.screenShareActive
-                      ? `Live Presenter: ${classroom.screenSharePresenterName}`
-                      : 'Students can share their screen directly for live supervision.'}
+                    {isStaff
+                      ? 'Students entering this live room are automatically prompted to share their screen.'
+                      : proctorScreenActive
+                      ? 'Your browser screen is streaming to your teacher for live supervision.'
+                      : proctorScreenStatus === 'UNSUPPORTED'
+                      ? 'Screen capture API unavailable on this mobile/embedded browser; camera & chat guard remain active.'
+                      : 'Click "Auto-Share My Screen" to share your browser tab or desktop.'}
                   </p>
                 </div>
-                {!isStaff && !screenCapturing && (
-                  <button onClick={startDeviceScreenShare} className="px-3 py-1.5 rounded-xl bg-emerald-600 text-xs font-bold">
-                    Share My Screen
+                {!isStaff && !proctorScreenActive && screenApiSupported && (
+                  <button
+                    onClick={() => startProctorScreenBroadcast(false)}
+                    className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold"
+                  >
+                    🖥️ Auto-Share My Screen
                   </button>
                 )}
+              </div>
+            )}
+
+            {/* Hidden/Compact Local Student Proctor Screen Preview */}
+            {proctorScreenActive && (
+              <div className="p-3 rounded-2xl bg-slate-900 border border-emerald-700/70 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <video ref={proctorVideoRef} autoPlay muted playsInline className="w-28 h-16 object-cover rounded-lg bg-black border border-slate-700 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-emerald-300">🟢 Your Proctor Screen Is Live</p>
+                    <p className="text-[11px] text-slate-400">Preview snapshots sync to your teacher every few seconds.</p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => {
+                    proctorStreamRef.current?.getTracks().forEach((t) => t.stop());
+                    proctorStreamRef.current = null;
+                    setProctorScreenActive(false);
+                    setProctorScreenPreview('');
+                    setProctorScreenStatus(classroom.screenShareProctorRequired ? 'STOPPED_VIOLATION' : 'IDLE');
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-rose-700 hover:bg-rose-600 text-white text-xs font-bold"
+                >
+                  Stop Proctor Share
+                </button>
+              </div>
+            )}
+
+            {/* Teacher Live Student Proctor Screens Grid */}
+            {isStaff && (classroom.screenShareProctorRequired || stageParticipants.some((p) => p.screenPreviewDataUrl || p.screenShareActive)) && (
+              <div className="p-4 rounded-2xl bg-slate-900 border border-emerald-600/50 space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <p className="text-xs font-bold text-emerald-300">🖥️ Student Proctor Screens (Live View)</p>
+                  <span className="text-[11px] text-slate-400">
+                    {stageParticipants.filter((p) => p.role === 'STUDENT' && p.screenShareActive).length} sharing live
+                  </span>
+                </div>
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {stageParticipants.filter((p) => p.role === 'STUDENT').map((sp) => (
+                    <div key={sp.uid} className="rounded-xl bg-slate-950 border border-slate-800 p-2.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-bold truncate">{sp.name}</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold shrink-0 ${
+                          sp.screenShareActive
+                            ? 'bg-emerald-900 text-emerald-200'
+                            : sp.screenShareStatus === 'STOPPED_VIOLATION'
+                            ? 'bg-rose-900 text-rose-200'
+                            : 'bg-amber-900/70 text-amber-200'
+                        }`}>
+                          {sp.screenShareActive ? '🟢 SHARING' : sp.screenShareStatus === 'STOPPED_VIOLATION' ? '🔴 STOPPED' : '🟡 PENDING'}
+                        </span>
+                      </div>
+                      {sp.screenPreviewDataUrl ? (
+                        <button
+                          type="button"
+                          onClick={() => setExpandedStudentScreen(sp)}
+                          className="w-full block rounded-lg overflow-hidden border border-slate-800 hover:border-emerald-500 transition"
+                        >
+                          <img src={sp.screenPreviewDataUrl} alt={`${sp.name} screen`} className="w-full h-28 object-cover bg-black" />
+                        </button>
+                      ) : (
+                        <div className="h-28 rounded-lg bg-slate-900 border border-dashed border-slate-800 flex items-center justify-center text-[11px] text-slate-500 text-center px-3">
+                          {sp.offlinePreview ? 'Student not in live room yet' : 'Waiting for student screen frame…'}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 
@@ -8244,6 +8857,8 @@
                 </div>
                 {screenCapturing ? (
                   <video ref={screenVideoRef} autoPlay muted playsInline className="w-full max-h-72 rounded-xl bg-black" />
+                ) : classroom.screenShareFrameUrl ? (
+                  <img src={classroom.screenShareFrameUrl} alt={`${classroom.screenSharePresenterName} shared screen`} className="w-full max-h-72 object-contain rounded-xl bg-black" />
                 ) : (
                   <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-sm whitespace-pre-wrap text-slate-200">
                     {classroom.screenShareBody}
@@ -8688,6 +9303,7 @@
                         screenSharePresenterName: user.name,
                         screenShareTitle: slideTitle,
                         screenShareBody: slideBody,
+                        screenShareFrameUrl: '',
                       }));
                       setShowShareDialog(false);
                     }}
@@ -8707,6 +9323,22 @@
               onUpdateClassroom={onUpdateClassroom}
               notify={notify}
             />
+          )}
+
+          {expandedStudentScreen && (
+            <ModalShell title={`Live Student Screen — ${expandedStudentScreen.name}`} onClose={() => setExpandedStudentScreen(null)}>
+              <div className="space-y-3 text-slate-900 dark:text-slate-100">
+                <img
+                  src={expandedStudentScreen.screenPreviewDataUrl}
+                  alt={`${expandedStudentScreen.name} live screen`}
+                  className="w-full rounded-2xl border border-slate-200 dark:border-slate-700 bg-black"
+                />
+                <p className="text-xs text-slate-500">
+                  {expandedStudentScreen.email}
+                  {expandedStudentScreen.screenPreviewAt ? ` • Last captured ${fmtTime(expandedStudentScreen.screenPreviewAt)}` : ''}
+                </p>
+              </div>
+            </ModalShell>
           )}
         </div>
       );
@@ -11429,6 +12061,7 @@
       classLogsMap,
       onOpenJoinCode,
       onOpenTutorial,
+      notify = () => {},
     }) {
       const [courseFilterId, setCourseFilterId] = useState('ALL');
       const schedule = getAcademyScheduleStatus();
@@ -11490,6 +12123,23 @@
                   ))}
                 </select>
               )}
+              <button
+                type="button"
+                onClick={() => {
+                  copyToClipboard(buildParentGuardianReport(snapshot, user.name));
+                  notify('Copied Parent Guardian report to clipboard!');
+                }}
+                className="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold"
+              >
+                📋 Copy Report
+              </button>
+              <button
+                type="button"
+                onClick={() => typeof window !== 'undefined' && typeof window.print === 'function' && window.print()}
+                className="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold"
+              >
+                🖨️ Print Report
+              </button>
               {onOpenTutorial && (
                 <button
                   type="button"

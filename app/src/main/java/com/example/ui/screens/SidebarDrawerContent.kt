@@ -177,39 +177,41 @@ fun SidebarDrawerContent(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Bayaan Bucks Center Quick Button
-        Surface(
-            onClick = onOpenBucksCenter,
-            color = if (showBucksCenter) AmberWarning.copy(alpha = 0.18f) else AmberContainer.copy(alpha = 0.65f),
-            border = BorderStroke(1.dp, AmberWarning.copy(alpha = 0.4f)),
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("sidebar_bucks_center_button")
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+        // Bayaan Bucks Center Quick Button (Students hold wallets; Staff award & manage)
+        if (profile.parsedRole != UserRole.PARENT) {
+            Surface(
+                onClick = onOpenBucksCenter,
+                color = if (showBucksCenter) AmberWarning.copy(alpha = 0.18f) else AmberContainer.copy(alpha = 0.65f),
+                border = BorderStroke(1.dp, AmberWarning.copy(alpha = 0.4f)),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("sidebar_bucks_center_button")
             ) {
-                Icon(Icons.Rounded.MonetizationOn, contentDescription = null, tint = AmberWarning)
-                Spacer(modifier = Modifier.width(8.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Bayaan Bucks Center",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = EmeraldDeep
-                    )
-                    Text(
-                        text = if (profile.parsedRole.isStaff) "Award & manage rewards" else "Balance: $bayaanBucksBalance BB • Donate & Shop",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Slate600
-                    )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Icon(Icons.Rounded.MonetizationOn, contentDescription = null, tint = AmberWarning)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (profile.parsedRole.isStaff) "Award Student Bucks" else "Bayaan Bucks Center",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = EmeraldDeep
+                        )
+                        Text(
+                            text = if (profile.parsedRole.isStaff) "Award & manage student rewards" else "Balance: $bayaanBucksBalance BB • Donate & Shop",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Slate600
+                        )
+                    }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+        }
 
         // + Create Courses & Invite Students ONLY for Admins and Teachers
         if (profile.parsedRole.isStaff) {
@@ -244,6 +246,8 @@ fun SidebarDrawerContent(
             Spacer(modifier = Modifier.width(6.dp))
             Text("Join via BA Code / Link", maxLines = 1)
         }
+        Spacer(modifier = Modifier.height(14.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Spacer(modifier = Modifier.height(12.dp))
 
         // Interactive Studio: Gemini AI, Live Voice, 2D Arcade Game & Google Maps
@@ -252,7 +256,7 @@ fun SidebarDrawerContent(
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = Slate600,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
         )
         NavigationDrawerItem(
             label = { Text("Bayaan AI & Search", fontWeight = FontWeight.SemiBold) },
@@ -264,7 +268,7 @@ fun SidebarDrawerContent(
                 selectedIconColor = EmeraldDeep,
                 selectedTextColor = EmeraldDeep
             ),
-            modifier = Modifier.padding(vertical = 1.dp).testTag("sidebar_ai_tutor_button")
+            modifier = Modifier.padding(vertical = 4.dp).testTag("sidebar_ai_tutor_button")
         )
         NavigationDrawerItem(
             label = { Text("Gemini Live Voice", fontWeight = FontWeight.SemiBold) },
@@ -276,7 +280,7 @@ fun SidebarDrawerContent(
                 selectedIconColor = EmeraldDeep,
                 selectedTextColor = EmeraldDeep
             ),
-            modifier = Modifier.padding(vertical = 1.dp).testTag("sidebar_live_voice_button")
+            modifier = Modifier.padding(vertical = 4.dp).testTag("sidebar_live_voice_button")
         )
         NavigationDrawerItem(
             label = { Text("Noor Quest Game", fontWeight = FontWeight.SemiBold) },
@@ -288,7 +292,7 @@ fun SidebarDrawerContent(
                 selectedIconColor = EmeraldDeep,
                 selectedTextColor = EmeraldDeep
             ),
-            modifier = Modifier.padding(vertical = 1.dp).testTag("sidebar_quest_game_button")
+            modifier = Modifier.padding(vertical = 4.dp).testTag("sidebar_quest_game_button")
         )
         NavigationDrawerItem(
             label = { Text("Campus & World Map", fontWeight = FontWeight.SemiBold) },
@@ -300,8 +304,10 @@ fun SidebarDrawerContent(
                 selectedIconColor = EmeraldDeep,
                 selectedTextColor = EmeraldDeep
             ),
-            modifier = Modifier.padding(vertical = 1.dp).testTag("sidebar_maps_button")
+            modifier = Modifier.padding(vertical = 4.dp).testTag("sidebar_maps_button")
         )
+        Spacer(modifier = Modifier.height(14.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Spacer(modifier = Modifier.height(10.dp))
 
         // ES / MS / HS Division Filter Chips
