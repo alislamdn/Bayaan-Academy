@@ -1264,6 +1264,72 @@
       return lines.join('\n');
     };
 
+    const PULSE_SIGNAL_META = {
+      GOT_IT: { label: 'Got It', emoji: '✅', badge: 'bg-emerald-900/80 text-emerald-200 border-emerald-600' },
+      SLOW_DOWN: { label: 'Slow Down', emoji: '🐢', badge: 'bg-amber-900/80 text-amber-200 border-amber-600' },
+      NEED_HELP: { label: 'Need Help', emoji: '❓', badge: 'bg-rose-900/80 text-rose-200 border-rose-600' },
+      READY: { label: 'Ready', emoji: '⚡', badge: 'bg-sky-900/80 text-sky-200 border-sky-600' },
+    };
+
+    const computeClassPulseSummary = (pulseSignals = {}) => {
+      const entries = Object.values(pulseSignals || {}).filter((e) => e && PULSE_SIGNAL_META[e.signal]);
+      const counts = { GOT_IT: 0, SLOW_DOWN: 0, NEED_HELP: 0, READY: 0 };
+      entries.forEach((e) => {
+        counts[e.signal] = (counts[e.signal] || 0) + 1;
+      });
+      const total = entries.length;
+      return {
+        total,
+        counts,
+        gotItPct: total > 0 ? Math.round(((counts.GOT_IT + counts.READY) / total) * 100) : 0,
+        needsSupportCount: counts.SLOW_DOWN + counts.NEED_HELP,
+        entries,
+      };
+    };
+
+    const autoAssignBreakoutRooms = ({ rooms = [], students = [], roomCount = 2 }) => {
+      const safeCount = Math.max(2, Math.min(4, Number(roomCount) || 2));
+      const baseTopics = [
+        'Pod 1 • Tajweed & Makharij Drill',
+        'Pod 2 • Partner Recitation Review',
+        'Pod 3 • Ayah Reflection & Discussion',
+        'Pod 4 • Guided Practice & Quiz Prep',
+      ];
+      const existing = Array.isArray(rooms) && rooms.length > 0 ? rooms : [];
+      const nextRooms = Array.from({ length: safeCount }, (_, idx) => {
+        const cur = existing[idx];
+        return {
+          id: cur?.id || `pod_${idx + 1}`,
+          name: cur?.name || `Breakout Room ${idx + 1}`,
+          topic: cur?.topic || baseTopics[idx] || `Group Study Pod ${idx + 1}`,
+          memberUids: [],
+          helpRequested: false,
+          messages: Array.isArray(cur?.messages) ? cur.messages : [],
+        };
+      });
+      const uniqueStudents = [];
+      const seen = new Set();
+      (students || []).forEach((s) => {
+        if (!s || !s.uid || seen.has(s.uid)) return;
+        seen.add(s.uid);
+        uniqueStudents.push(s);
+      });
+      uniqueStudents.forEach((st, idx) => {
+        nextRooms[idx % safeCount].memberUids.push(st.uid);
+      });
+      return nextRooms;
+    };
+
+    const pickFairColdCallStudent = (participants = [], excludeUid = '') => {
+      const pool = (participants || []).filter(
+        (p) => p && p.role === 'STUDENT' && p.uid !== excludeUid
+      );
+      if (pool.length === 0) return null;
+      const inRoomPool = pool.filter((p) => !p.offlinePreview);
+      const source = inRoomPool.length > 0 ? inRoomPool : pool;
+      return source[Math.floor(Math.random() * source.length)] || null;
+    };
+
     const uidGen = (prefix = 'id') => `${prefix}_${Math.random().toString(36).slice(2, 9)}_${Date.now().toString(36)}`;
 
     const parseEmailList = (raw) => {
@@ -1466,6 +1532,14 @@
         autoMuteOnJoin: false,
         coTeacherEmails: [],
         liveParticipants: [],
+        waitingRoomEnabled: false,
+        waitingRoomUids: [],
+        admittedLiveUids: [],
+        breakoutRoomsOpen: false,
+        breakoutBroadcast: '',
+        breakoutRooms: [],
+        liveAgenda: [],
+        pulseSignals: {},
         isDemoOnly: true,
       };
 
@@ -1552,9 +1626,38 @@
             screenShareAllowedForStudents: true,
             division: 'MS',
             baCourseCode: 'BA-MS-101',
+            liveAgenda: [
+              { id: 'ag_1', title: '1. Opening Dua & Surah Al-Mulk 1–5 Warm-Up', done: true },
+              { id: 'ag_2', title: '2. Madd Munfasil (4–5 Counts) Guided Practice', done: false },
+              { id: 'ag_3', title: '3. Breakout Partner Drill & Exit Poll', done: false },
+            ],
+            breakoutRooms: [
+              {
+                id: 'pod_1',
+                name: 'Breakout Room 1',
+                topic: 'Pod 1 • Tajweed & Makharij Drill',
+                memberUids: [DEMO_UIDS.STUDENT],
+                helpRequested: false,
+                messages: [
+                  { id: 'bm_1', senderName: 'Ustadha Maryam Aziz', text: 'Practice Surah Al-Mulk verses 1–3 together and check Qalqalah letters.', createdAt: tAgo(10) },
+                ],
+              },
+              {
+                id: 'pod_2',
+                name: 'Breakout Room 2',
+                topic: 'Pod 2 • Partner Recitation Review',
+                memberUids: ['demo_zayd_uid'],
+                helpRequested: false,
+                messages: [],
+              },
+            ],
+            pulseSignals: {
+              [DEMO_UIDS.STUDENT]: { uid: DEMO_UIDS.STUDENT, name: 'Amina Hassan', signal: 'GOT_IT', updatedAt: tAgo(4) },
+              demo_zayd_uid: { uid: 'demo_zayd_uid', name: 'Zayd Al-Mansoor', signal: 'NEED_HELP', updatedAt: tAgo(2) },
+            },
             liveParticipants: [
               { uid: DEMO_UIDS.TEACHER, name: 'Ustadha Maryam Aziz', email: 'maryam@bayaan.edu', role: 'TEACHER', cameraOn: true, micOn: true, handRaised: false, reaction: '✨', cameraComplianceStatus: 'ON' },
-              { uid: 'demo_zayd_uid', name: 'Zayd Al-Mansoor', email: 'zayd@bayaan.edu', role: 'STUDENT', cameraOn: false, micOn: false, handRaised: true, reaction: '✋', cameraComplianceStatus: 'OFF' },
+              { uid: 'demo_zayd_uid', name: 'Zayd Al-Mansoor', email: 'zayd@bayaan.edu', role: 'STUDENT', cameraOn: false, micOn: false, handRaised: true, handRaisedAt: tAgo(3), reaction: '✋', cameraComplianceStatus: 'OFF' },
             ],
           },
           {
@@ -2243,6 +2346,9 @@
         forceStudentCamerasOn: false,
         reactionsLocked: false,
         autoMuteOnJoin: false,
+        waitingRoomEnabled: false,
+        breakoutRoomsOpen: false,
+        breakoutBroadcast: '',
         isDemoOnly: false,
         ...c,
         staffUids: Array.isArray(c?.staffUids) ? c.staffUids : [],
@@ -2254,6 +2360,11 @@
         mutedChatStudentUids: Array.isArray(c?.mutedChatStudentUids) ? c.mutedChatStudentUids : [],
         kickedLiveUids: Array.isArray(c?.kickedLiveUids) ? c.kickedLiveUids : [],
         liveParticipants: Array.isArray(c?.liveParticipants) ? c.liveParticipants : [],
+        waitingRoomUids: Array.isArray(c?.waitingRoomUids) ? c.waitingRoomUids : [],
+        admittedLiveUids: Array.isArray(c?.admittedLiveUids) ? c.admittedLiveUids : [],
+        breakoutRooms: Array.isArray(c?.breakoutRooms) ? c.breakoutRooms : [],
+        liveAgenda: Array.isArray(c?.liveAgenda) ? c.liveAgenda : [],
+        pulseSignals: c?.pulseSignals && typeof c.pulseSignals === 'object' && !Array.isArray(c.pulseSignals) ? c.pulseSignals : {},
       })),
       messages: parsed.messages || {},
       classwork: parsed.classwork || {},
@@ -2953,6 +3064,14 @@
             kickedLiveUids: [],
             reactionsLocked: false,
             autoMuteOnJoin: false,
+            waitingRoomEnabled: false,
+            waitingRoomUids: [],
+            admittedLiveUids: [],
+            breakoutRoomsOpen: false,
+            breakoutBroadcast: '',
+            breakoutRooms: [],
+            liveAgenda: [],
+            pulseSignals: {},
             liveParticipants: [],
             isDemoOnly: isDemoSession,
           };
@@ -4697,6 +4816,35 @@
                 onAwardBucks={(toUid, toName, toEmail, amt, reason) =>
                   handleAwardBayaanBucks(liveClassroom, toUid, toName, toEmail, amt, reason)
                 }
+                onRecordLiveAttendance={(presentList) => {
+                  const today = fmtToday();
+                  updateStore((prev) => {
+                    const existing = prev.attendance[liveClassroom.id] || [];
+                    const keptOtherDays = existing.filter((a) => a.dateLabel !== today);
+                    const prevToday = existing.filter((a) => a.dateLabel === today);
+                    const byEmail = new Map(prevToday.map((a) => [(a.studentEmail || '').toLowerCase(), a]));
+                    (presentList || []).forEach((st) => {
+                      const em = (st.email || '').trim().toLowerCase();
+                      if (!em) return;
+                      byEmail.set(em, {
+                        studentEmail: em,
+                        studentName: st.name || em.split('@')[0],
+                        studentUid: st.uid || '',
+                        dateLabel: today,
+                        status: 'PRESENT',
+                        recordedAt: Date.now(),
+                      });
+                    });
+                    return {
+                      ...prev,
+                      attendance: {
+                        ...prev.attendance,
+                        [liveClassroom.id]: [...keptOtherDays, ...Array.from(byEmail.values())],
+                      },
+                    };
+                  });
+                  notify(`✅ Recorded ${presentList.length} live student(s) Present for ${today}!`);
+                }}
                 onMinimize={() => setLiveMinimized(true)}
                 onLeave={() => {
                   updateClassroom(liveClassroom.id, (c) => ({
@@ -8130,12 +8278,12 @@
     }
 
     // =========================================================================
-    // LIVE VIDEO, VOICE, FORCE CAMERA ON, MODERATION, SCREEN SHARE & CHAT ROOM
+    // LIVE VIDEO, VOICE, NEXT-GEN PODIUM, BREAKOUTS, WHITEBOARD & PROCTOR ROOM
     // =========================================================================
     function LiveClassroomRoom({
       classroom, user, users, messages, polls, liteMode,
       initialProctorScreenStream = null, onClearInitialProctorStream,
-      onUpdateClassroom, onUpdateMessages, onUpdatePolls, onAwardBucks,
+      onUpdateClassroom, onUpdateMessages, onUpdatePolls, onAwardBucks, onRecordLiveAttendance,
       onMinimize, onLeave, onEndForAll, notify,
     }) {
       const isStaff = isStaffRole(user.role);
@@ -8146,12 +8294,16 @@
       const isCameraForced = isStudentCameraForced(classroom, user);
       const isScreenProctorForced = !isStaff && user.role === 'STUDENT' && !!classroom.screenShareProctorRequired;
       const screenApiSupported = !!(navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function');
+      const needsWaitingAdmission = !isStaff && !!classroom.waitingRoomEnabled &&
+        !(classroom.admittedLiveUids || []).includes(user.uid) &&
+        !(classroom.liveParticipants || []).some((p) => p.uid === user.uid);
 
       const [cameraOn, setCameraOn] = useState(false);
       const [camStatus, setCamStatus] = useState('OFF'); // 'OFF' | 'ON' | 'PERMISSION_DENIED'
       const [micOn, setMicOn] = useState(() => !(!isStaff && classroom.autoMuteOnJoin));
       const [micLevel, setMicLevel] = useState(0);
       const [handRaised, setHandRaised] = useState(false);
+      const [handRaisedAt, setHandRaisedAt] = useState(0);
       const [recentReaction, setRecentReaction] = useState('');
       const [showWhiteboard, setShowWhiteboard] = useState(false);
       const [showChat, setShowChat] = useState(false);
@@ -8172,6 +8324,22 @@
       const [slideTitle, setSlideTitle] = useState(`${classroom.title} — Live Slide`);
       const [slideBody, setSlideBody] = useState('Surah Al-Mulk (Verses 1–5)\n• Practice Madd Munfasil (4–5 counts)\n• Observe Qalqalah on ending consonants');
 
+      // Class Next Generation Classroom Features State
+      const [viewLayout, setViewLayout] = useState('PODIUM_SEATING'); // 'PODIUM_SEATING' | 'GALLERY' | 'FOCUS'
+      const [showTeachingTools, setShowTeachingTools] = useState(false);
+      const [showBreakoutsPanel, setShowBreakoutsPanel] = useState(false);
+      const [showAgendaPanel, setShowAgendaPanel] = useState(true);
+      const [agendaInput, setAgendaInput] = useState('');
+      const [coldCallPicked, setColdCallPicked] = useState(null);
+      const [pollDraftQ, setPollDraftQ] = useState('');
+      const [pollDraftOpts, setPollDraftOpts] = useState('Got it clearly, Need 1 more example, Question in chat');
+      const [activeBreakoutId, setActiveBreakoutId] = useState('');
+      const [breakoutDraft, setBreakoutDraft] = useState('');
+      const [broadcastDraft, setBroadcastDraft] = useState('');
+      const [brushWidth, setBrushWidth] = useState(3);
+      const [boardGrid, setBoardGrid] = useState(true);
+      const [boardStampText, setBoardStampText] = useState('');
+
       const camVideoRef = useRef(null);
       const camStreamRef = useRef(null);
       const screenVideoRef = useRef(null);
@@ -8181,9 +8349,22 @@
       const proctorAutoAttemptedRef = useRef(false);
       const canvasRef = useRef(null);
       const drawingRef = useRef(false);
+      const boardHistoryRef = useRef([]);
       const forcedAttemptedRef = useRef(false);
       const micUserToggledRef = useRef(false);
       const [brushColor, setBrushColor] = useState('#34d399');
+
+      // Register student in waiting room queue if Waiting Room is enabled
+      useEffect(() => {
+        if (isKicked || !needsWaitingAdmission) return;
+        const curQueue = classroom.waitingRoomUids || [];
+        if (!curQueue.includes(user.uid)) {
+          onUpdateClassroom((c) => ({
+            ...c,
+            waitingRoomUids: Array.from(new Set([...(c.waitingRoomUids || []), user.uid])),
+          }));
+        }
+      }, [isKicked, needsWaitingAdmission, user.uid, classroom.waitingRoomUids, onUpdateClassroom]);
 
       useEffect(() => {
         if (showChat) setSeenMsgCount(messages.length);
@@ -8401,7 +8582,7 @@
 
       // Sync participant state (mic, cam, hand, AND proctor screen preview) into classroom.liveParticipants
       useEffect(() => {
-        if (isKicked) return;
+        if (isKicked || needsWaitingAdmission) return;
         const me = {
           uid: user.uid,
           name: user.name,
@@ -8411,6 +8592,7 @@
           cameraOn,
           camStatus,
           handRaised,
+          handRaisedAt: handRaised ? (handRaisedAt || Date.now()) : 0,
           screenShareActive: proctorScreenActive,
           screenShareStatus: proctorScreenStatus,
           screenPreviewDataUrl: proctorScreenPreview,
@@ -8433,7 +8615,7 @@
           const others = (c.liveParticipants || []).filter((p) => p.uid !== user.uid);
           return { ...c, liveParticipants: [...others, me] };
         });
-      }, [user.uid, user.name, user.email, user.role, micOn, cameraOn, camStatus, handRaised, proctorScreenActive, proctorScreenStatus, proctorScreenPreview, isKicked, classroom.liveParticipants, onUpdateClassroom]);
+      }, [user.uid, user.name, user.email, user.role, micOn, cameraOn, camStatus, handRaised, handRaisedAt, proctorScreenActive, proctorScreenStatus, proctorScreenPreview, isKicked, needsWaitingAdmission, classroom.liveParticipants, onUpdateClassroom]);
 
       const sendLiveChat = (e) => {
         e.preventDefault();
@@ -8576,24 +8758,63 @@
         };
       };
       const startDraw = (e) => {
-        if (!canDraw) return;
-        drawingRef.current = true;
+        if (!canDraw || !canvasRef.current) return;
         const ctx = canvasRef.current.getContext('2d');
+        try {
+          const snap = ctx.getImageData(0, 0, canvasRef.current.width, canvasRef.current.height);
+          boardHistoryRef.current = [...boardHistoryRef.current.slice(-14), snap];
+        } catch {}
+        drawingRef.current = true;
         const { x, y } = getPos(e);
         ctx.beginPath();
         ctx.moveTo(x, y);
         ctx.strokeStyle = brushColor;
-        ctx.lineWidth = 3;
+        ctx.lineWidth = brushWidth;
         ctx.lineCap = 'round';
       };
       const moveDraw = (e) => {
-        if (!drawingRef.current || !canDraw) return;
+        if (!drawingRef.current || !canDraw || !canvasRef.current) return;
         const ctx = canvasRef.current.getContext('2d');
         const { x, y } = getPos(e);
         ctx.lineTo(x, y);
         ctx.stroke();
       };
       const endDraw = () => { drawingRef.current = false; };
+
+      const undoWhiteboard = () => {
+        if (!canDraw || !canvasRef.current || boardHistoryRef.current.length === 0) return;
+        const ctx = canvasRef.current.getContext('2d');
+        const prevSnap = boardHistoryRef.current.pop();
+        if (prevSnap) ctx.putImageData(prevSnap, 0, 0);
+      };
+
+      const stampTextOnBoard = (textVal) => {
+        const clean = (textVal || '').trim();
+        if (!clean || !canDraw || !canvasRef.current) return;
+        const ctx = canvasRef.current.getContext('2d');
+        try {
+          const snap = ctx.getImageData(0, 0, canvasRef.current.width, canvasRef.current.height);
+          boardHistoryRef.current = [...boardHistoryRef.current.slice(-14), snap];
+        } catch {}
+        ctx.fillStyle = brushColor;
+        ctx.font = 'bold 20px system-ui, sans-serif';
+        const yOffset = 34 + (boardHistoryRef.current.length % 6) * 28;
+        ctx.fillText(clean, 28, yOffset);
+        setBoardStampText('');
+      };
+
+      const downloadWhiteboardPng = () => {
+        if (!canvasRef.current) return;
+        try {
+          const link = document.createElement('a');
+          link.download = `${(classroom.title || 'bayaan-whiteboard').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-board.png`;
+          link.href = canvasRef.current.toDataURL('image/png');
+          link.click();
+          notify('Downloaded whiteboard snapshot PNG!');
+        } catch {
+          notify('Unable to export canvas snapshot.');
+        }
+      };
 
       const activePoll = polls.find((p) => p.active);
 
@@ -8611,6 +8832,39 @@
                 className="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold"
               >
                 Return to Classroom
+              </button>
+            </div>
+          </div>
+        );
+      }
+
+      if (needsWaitingAdmission) {
+        return (
+          <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6">
+            <div className="max-w-md w-full bg-slate-900 border border-emerald-700 rounded-3xl p-8 text-center space-y-4 shadow-xl">
+              <div className="text-4xl animate-pulse">🚪</div>
+              <span className="px-3 py-1 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700 text-[11px] font-extrabold uppercase tracking-wider inline-block">
+                Next-Gen Waiting Room
+              </span>
+              <h2 className="text-xl font-extrabold text-white">Waiting for Instructor Admission</h2>
+              <p className="text-sm text-slate-300">
+                You are in the waiting lobby for <strong>{classroom.title}</strong>
+                {classroom.liveHostName ? ` (Hosted by ${classroom.liveHostName})` : ''}. Your seat opens automatically as soon as your teacher clicks Admit.
+              </p>
+              <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400">
+                Signed in as <strong className="text-white">{user.name}</strong> ({user.email})
+              </div>
+              <button
+                onClick={() => {
+                  onUpdateClassroom((c) => ({
+                    ...c,
+                    waitingRoomUids: (c.waitingRoomUids || []).filter((id) => id !== user.uid),
+                  }));
+                  onLeave();
+                }}
+                className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-bold"
+              >
+                Leave Waiting Room
               </button>
             </div>
           </div>
@@ -8642,9 +8896,38 @@
         return Array.from(map.values());
       })();
 
+      const podiumParticipants = stageParticipants.filter((p) => isStaffRole(p.role) || p.uid === classroom.spotlightUid);
+      const raisedHandQueue = stageParticipants
+        .filter((p) => p.handRaised)
+        .sort((a, b) => (a.handRaisedAt || 0) - (b.handRaisedAt || 0));
+      const raisedHandRankMap = new Map(raisedHandQueue.map((p, idx) => [p.uid, idx + 1]));
+      const seatingParticipants = stageParticipants
+        .filter((p) => !podiumParticipants.some((pod) => pod.uid === p.uid))
+        .sort((a, b) => {
+          const ar = raisedHandRankMap.get(a.uid) || 9999;
+          const br = raisedHandRankMap.get(b.uid) || 9999;
+          if (ar !== br) return ar - br;
+          if (!!a.offlinePreview !== !!b.offlinePreview) return a.offlinePreview ? 1 : -1;
+          return (a.name || '').localeCompare(b.name || '');
+        });
+
+      const waitingStudents = (classroom.waitingRoomUids || []).map((wUid) => {
+        const found = (users || []).find((u) => u.uid === wUid);
+        return found || { uid: wUid, name: wUid, email: '' };
+      });
+      const pulseSummary = computeClassPulseSummary(classroom.pulseSignals || {});
+      const myPulseSignal = (classroom.pulseSignals || {})[user.uid]?.signal || '';
+      const breakoutRooms = classroom.breakoutRooms || [];
+      const myBreakoutRoom = breakoutRooms.find((r) => (r.memberUids || []).includes(user.uid)) || null;
+      const focusedBreakoutRoom =
+        breakoutRooms.find((r) => r.id === activeBreakoutId) ||
+        (classroom.breakoutRoomsOpen ? myBreakoutRoom : null);
+      const agendaItems = classroom.liveAgenda || [];
+      const agendaDoneCount = agendaItems.filter((a) => a.done).length;
+
       return (
         <div className="min-h-screen bg-slate-950 text-white flex flex-col">
-          {/* Live Room Header */}
+          {/* Live Room Header (Class Next Generation) */}
           <div className="bg-slate-900 border-b border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
               <span className="px-2 py-0.5 rounded-full bg-rose-600 text-[10px] font-extrabold tracking-wider">LIVE BA</span>
@@ -8660,15 +8943,73 @@
                 </span>
               )}
               {classroom.classLocked && <span className="text-amber-400 text-xs font-bold">🔒 Locked</span>}
+              {classroom.waitingRoomEnabled && (
+                <span className="px-2 py-0.5 rounded-full bg-sky-900/80 text-sky-200 border border-sky-700 text-[10px] font-bold">
+                  🚪 Waiting Room{waitingStudents.length > 0 ? ` (${waitingStudents.length})` : ''}
+                </span>
+              )}
+              {classroom.breakoutRoomsOpen && (
+                <span className="px-2 py-0.5 rounded-full bg-purple-900/80 text-purple-200 border border-purple-700 text-[10px] font-bold">
+                  🧩 Breakouts Open ({breakoutRooms.length})
+                </span>
+              )}
               {remainingSec > 0 && (
                 <span className="mono px-2.5 py-0.5 rounded-full bg-emerald-900 text-emerald-200 text-xs font-bold">
                   ⏱️ {Math.floor(remainingSec / 60)}:{String(remainingSec % 60).padStart(2, '0')}
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              {/* Next-Gen View Layout Switcher */}
+              <div className="inline-flex rounded-xl bg-slate-950 p-1 border border-slate-800">
+                {[
+                  { id: 'PODIUM_SEATING', label: '🎓 Seating' },
+                  { id: 'GALLERY', label: '👥 Gallery' },
+                  { id: 'FOCUS', label: '🎯 Focus' },
+                ].map((v) => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => setViewLayout(v.id)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                      viewLayout === v.id ? 'bg-emerald-600 text-white' : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    {v.label}
+                  </button>
+                ))}
+              </div>
               {isStaff && (
                 <>
+                  <button
+                    onClick={() => setShowTeachingTools((v) => !v)}
+                    className={`px-2.5 py-1.5 rounded-xl text-xs font-bold ${
+                      showTeachingTools ? 'bg-teal-600 text-white' : 'bg-slate-800 hover:bg-slate-700'
+                    }`}
+                  >
+                    🧰 Teaching Tools
+                  </button>
+                  <button
+                    onClick={() => setShowBreakoutsPanel((v) => !v)}
+                    className={`px-2.5 py-1.5 rounded-xl text-xs font-bold ${
+                      showBreakoutsPanel || classroom.breakoutRoomsOpen ? 'bg-purple-700 text-white' : 'bg-slate-800 hover:bg-slate-700'
+                    }`}
+                  >
+                    🧩 Breakouts
+                  </button>
+                  <button
+                    onClick={() => {
+                      const liveStudents = stageParticipants.filter((p) => p.role === 'STUDENT' && !p.offlinePreview);
+                      if (liveStudents.length === 0) {
+                        notify('No live students in room yet to sync.');
+                        return;
+                      }
+                      onRecordLiveAttendance?.(liveStudents);
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl bg-emerald-900/70 hover:bg-emerald-800 text-emerald-200 border border-emerald-700 text-xs font-bold"
+                  >
+                    ✅ Sync Attendance
+                  </button>
                   <button
                     onClick={() => {
                       const mins = remainingSec > 0 ? 0 : 5;
@@ -8895,10 +9236,594 @@
               )}
             </div>
 
-            {/* Live Participants & Moderation Stage */}
+            {/* Staff Waiting Room Admit Queue */}
+            {isStaff && waitingStudents.length > 0 && (
+              <div className="p-3.5 rounded-2xl bg-sky-950/70 border border-sky-500/60 flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <p className="text-xs font-extrabold text-sky-200">
+                    🚪 Waiting Room Queue ({waitingStudents.length} waiting)
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {waitingStudents.map((ws) => (
+                      <div key={ws.uid} className="flex items-center gap-2 px-2.5 py-1 rounded-xl bg-slate-900 border border-sky-700 text-xs">
+                        <span className="font-bold text-white">{ws.name}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onUpdateClassroom((c) => ({
+                              ...c,
+                              waitingRoomUids: (c.waitingRoomUids || []).filter((id) => id !== ws.uid),
+                              admittedLiveUids: Array.from(new Set([...(c.admittedLiveUids || []), ws.uid])),
+                            }));
+                            notify(`Admitted ${ws.name} to live room.`);
+                          }}
+                          className="px-2 py-0.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold"
+                        >
+                          Admit
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUpdateClassroom((c) => ({
+                      ...c,
+                      admittedLiveUids: Array.from(new Set([...(c.admittedLiveUids || []), ...(c.waitingRoomUids || [])])),
+                      waitingRoomUids: [],
+                    }));
+                    notify('Admitted all waiting students!');
+                  }}
+                  className="px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold"
+                >
+                  ✓ Admit All ({waitingStudents.length})
+                </button>
+              </div>
+            )}
+
+            {/* Class Next-Gen Live Session Agenda */}
+            {(agendaItems.length > 0 || isStaff) && (
+              <div className="p-3.5 rounded-2xl bg-slate-900 border border-slate-800 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-emerald-300">📋 Live Lesson Agenda</span>
+                    {agendaItems.length > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-950 border border-emerald-700 text-[10px] font-bold text-emerald-200">
+                        {agendaDoneCount}/{agendaItems.length} completed
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowAgendaPanel((v) => !v)}
+                    className="text-[11px] font-semibold text-slate-400 hover:text-white"
+                  >
+                    {showAgendaPanel ? 'Collapse' : 'Show Agenda'}
+                  </button>
+                </div>
+                {showAgendaPanel && (
+                  <div className="space-y-2">
+                    {agendaItems.length > 0 ? (
+                      <div className="grid sm:grid-cols-3 gap-2">
+                        {agendaItems.map((ag) => (
+                          <button
+                            key={ag.id}
+                            type="button"
+                            disabled={!isStaff}
+                            onClick={() => {
+                              if (!isStaff) return;
+                              onUpdateClassroom((c) => ({
+                                ...c,
+                                liveAgenda: (c.liveAgenda || []).map((x) => (x.id === ag.id ? { ...x, done: !x.done } : x)),
+                              }));
+                            }}
+                            className={`p-2.5 rounded-xl border text-left text-xs flex items-start gap-2 transition ${
+                              ag.done
+                                ? 'bg-emerald-950/60 border-emerald-600 text-emerald-100'
+                                : 'bg-slate-950 border-slate-800 text-slate-200 hover:border-slate-600'
+                            }`}
+                          >
+                            <span>{ag.done ? '✅' : '⬜'}</span>
+                            <span className={ag.done ? 'line-through opacity-80' : 'font-semibold'}>{ag.title}</span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-slate-400">Add step-by-step goals below so students see today&apos;s live flow.</p>
+                    )}
+                    {isStaff && (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (!agendaInput.trim()) return;
+                          onUpdateClassroom((c) => ({
+                            ...c,
+                            liveAgenda: [...(c.liveAgenda || []), { id: uidGen('ag'), title: agendaInput.trim(), done: false }],
+                          }));
+                          setAgendaInput('');
+                        }}
+                        className="flex gap-2"
+                      >
+                        <input
+                          type="text"
+                          value={agendaInput}
+                          onChange={(e) => setAgendaInput(e.target.value)}
+                          placeholder="Add agenda step (e.g., 4. Tajweed Exit Quiz)..."
+                          className="flex-1 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+                        />
+                        <button
+                          type="submit"
+                          disabled={!agendaInput.trim()}
+                          className="px-3 py-1.5 rounded-xl bg-emerald-600 disabled:opacity-40 text-white text-xs font-bold"
+                        >
+                          + Add Step
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Class Next-Gen Teaching Tools Drawer (Fair Cold-Call Wheel + Quick Poll Launcher) */}
+            {isStaff && showTeachingTools && (
+              <div className="p-4 rounded-2xl bg-gradient-to-br from-slate-900 via-teal-950/40 to-slate-900 border border-teal-700/60 space-y-4">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-xs font-extrabold text-teal-300">🧰 Class Next Generation — Instructor Studio</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onUpdateClassroom((c) => ({ ...c, waitingRoomEnabled: !c.waitingRoomEnabled }))}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                        classroom.waitingRoomEnabled ? 'bg-sky-700 text-white border-sky-500' : 'bg-slate-800 text-slate-300 border-slate-700'
+                      }`}
+                    >
+                      {classroom.waitingRoomEnabled ? '🚪 Waiting Room ON' : '🚪 Waiting Room OFF'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowTeachingTools(false)}
+                      className="text-xs text-slate-400 hover:text-white px-2 py-1"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid md:grid-cols-2 gap-3">
+                  {/* Fair Cold-Call / Student Picker */}
+                  <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-amber-300">🎡 Fair Cold-Call Student Picker</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const picked = pickFairColdCallStudent(stageParticipants, coldCallPicked?.uid || '');
+                          if (!picked) {
+                            notify('No enrolled students available to pick.');
+                            return;
+                          }
+                          setColdCallPicked(picked);
+                          onUpdateClassroom((c) => ({ ...c, spotlightUid: picked.uid }));
+                          notify(`🎡 Selected ${picked.name} & spotlit on Podium!`);
+                        }}
+                        className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-amber-950 text-[11px] font-extrabold"
+                      >
+                        Pick Random Student
+                      </button>
+                    </div>
+                    {coldCallPicked ? (
+                      <div className="p-2.5 rounded-lg bg-amber-950/40 border border-amber-700/60 flex items-center justify-between gap-2 text-xs">
+                        <div>
+                          <p className="font-extrabold text-amber-200">⭐ {coldCallPicked.name}</p>
+                          <p className="text-[10px] text-slate-400">{coldCallPicked.email}</p>
+                        </div>
+                        {onAwardBucks && (
+                          <button
+                            type="button"
+                            onClick={() => onAwardBucks(coldCallPicked.uid, coldCallPicked.name, coldCallPicked.email, 5, 'Cold-Call Participation')}
+                            className="px-2.5 py-1 rounded-lg bg-amber-500 text-amber-950 text-[10px] font-extrabold"
+                          >
+                            +5 BB
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-slate-400">Pick a live or enrolled student fairly for recitation or discussion.</p>
+                    )}
+                  </div>
+
+                  {/* Instant Live Poll Launcher */}
+                  <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-emerald-300">📊 Instant Live Poll</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const pulsePoll = {
+                            id: uidGen('poll'),
+                            question: 'How well did you follow this Tajweed/concept step?',
+                            options: ['Got it clearly ✅', 'Need 1 more example 🔄', 'Have a question ❓'],
+                            optionCounts: [0, 0, 0],
+                            votedUids: [],
+                            active: true,
+                          };
+                          onUpdatePolls([...polls.map((p) => ({ ...p, active: false })), pulsePoll]);
+                          notify('📊 Launched 1-click comprehension check poll!');
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-[10px] font-bold"
+                      >
+                        ⚡ 1-Click Check
+                      </button>
+                    </div>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (!pollDraftQ.trim()) return;
+                        const opts = pollDraftOpts.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 4);
+                        if (opts.length < 2) return;
+                        onUpdatePolls([
+                          ...polls.map((p) => ({ ...p, active: false })),
+                          {
+                            id: uidGen('poll'),
+                            question: pollDraftQ.trim(),
+                            options: opts,
+                            optionCounts: opts.map(() => 0),
+                            votedUids: [],
+                            active: true,
+                          },
+                        ]);
+                        setPollDraftQ('');
+                        notify('📊 Live Poll launched to the classroom!');
+                      }}
+                      className="space-y-1.5"
+                    >
+                      <input
+                        type="text"
+                        value={pollDraftQ}
+                        onChange={(e) => setPollDraftQ(e.target.value)}
+                        placeholder="Custom poll question..."
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+                      />
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          value={pollDraftOpts}
+                          onChange={(e) => setPollDraftOpts(e.target.value)}
+                          placeholder="Options comma-separated"
+                          className="flex-1 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] text-slate-300"
+                        />
+                        <button
+                          type="submit"
+                          disabled={!pollDraftQ.trim()}
+                          className="px-3 py-1 rounded-lg bg-emerald-600 disabled:opacity-40 text-white text-[11px] font-bold"
+                        >
+                          Launch
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Class Next-Gen Breakout Rooms Studio (Staff Controls + Student Active Pod) */}
+            {(showBreakoutsPanel || classroom.breakoutRoomsOpen) && (
+              <div className="p-4 rounded-2xl bg-slate-900 border border-purple-700/60 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-extrabold text-purple-300">
+                      🧩 Breakout Rooms {classroom.breakoutRoomsOpen ? '• LIVE' : '• Standby'}
+                    </p>
+                    {classroom.breakoutBroadcast && (
+                      <p className="text-[11px] text-amber-300 font-semibold mt-0.5">
+                        📣 Broadcast: {classroom.breakoutBroadcast}
+                      </p>
+                    )}
+                  </div>
+                  {isStaff && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {[2, 3, 4].map((cnt) => (
+                        <button
+                          key={cnt}
+                          type="button"
+                          onClick={() => {
+                            const studentList = stageParticipants.filter((p) => p.role === 'STUDENT');
+                            const nextPods = autoAssignBreakoutRooms({
+                              rooms: breakoutRooms,
+                              students: studentList,
+                              roomCount: cnt,
+                            });
+                            onUpdateClassroom((c) => ({ ...c, breakoutRooms: nextPods }));
+                            notify(`Auto-assigned ${studentList.length} student(s) across ${cnt} Breakout Rooms.`);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold"
+                        >
+                          Auto {cnt} Pods
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const hasPods = breakoutRooms.length > 0;
+                          const studentList = stageParticipants.filter((p) => p.role === 'STUDENT');
+                          onUpdateClassroom((c) => ({
+                            ...c,
+                            breakoutRooms: hasPods
+                              ? c.breakoutRooms
+                              : autoAssignBreakoutRooms({ rooms: [], students: studentList, roomCount: 2 }),
+                            breakoutRoomsOpen: !c.breakoutRoomsOpen,
+                          }));
+                          notify(!classroom.breakoutRoomsOpen ? '🧩 Breakout Rooms opened!' : 'Closed Breakout Rooms — returning everyone to Main Stage.');
+                        }}
+                        className={`px-3 py-1 rounded-lg text-[11px] font-extrabold ${
+                          classroom.breakoutRoomsOpen ? 'bg-rose-600 text-white' : 'bg-purple-600 hover:bg-purple-500 text-white'
+                        }`}
+                      >
+                        {classroom.breakoutRoomsOpen ? 'Close All Pods' : 'Open Breakouts'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {isStaff && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!broadcastDraft.trim()) return;
+                      onUpdateClassroom((c) => ({ ...c, breakoutBroadcast: broadcastDraft.trim() }));
+                      setBroadcastDraft('');
+                      notify('📣 Broadcast sent to all Breakout Rooms!');
+                    }}
+                    className="flex gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={broadcastDraft}
+                      onChange={(e) => setBroadcastDraft(e.target.value)}
+                      placeholder="Broadcast announcement to all breakout pods (e.g., 2 minutes remaining)..."
+                      className="flex-1 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!broadcastDraft.trim()}
+                      className="px-3 py-1.5 rounded-xl bg-purple-600 disabled:opacity-40 text-white text-xs font-bold"
+                    >
+                      📣 Broadcast
+                    </button>
+                  </form>
+                )}
+
+                {breakoutRooms.length > 0 && (
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    {breakoutRooms.map((pod) => {
+                      const isMine = (pod.memberUids || []).includes(user.uid);
+                      const isViewing = focusedBreakoutRoom?.id === pod.id;
+                      const memberNames = (pod.memberUids || []).map((mUid) => {
+                        const mp = stageParticipants.find((p) => p.uid === mUid);
+                        return mp ? mp.name : mUid;
+                      });
+                      return (
+                        <div
+                          key={pod.id}
+                          className={`p-3 rounded-xl border text-xs space-y-2 ${
+                            isViewing
+                              ? 'bg-purple-950/60 border-purple-400'
+                              : pod.helpRequested
+                              ? 'bg-rose-950/50 border-rose-500'
+                              : 'bg-slate-950 border-slate-800'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-bold truncate">{pod.name}</span>
+                            {pod.helpRequested && <span className="px-1.5 py-0.5 rounded bg-rose-600 text-[9px] font-bold">🙋 Help!</span>}
+                          </div>
+                          <p className="text-[11px] text-slate-400 truncate">{pod.topic}</p>
+                          <p className="text-[10px] text-purple-200">
+                            {memberNames.length > 0 ? memberNames.join(', ') : 'No members assigned'}
+                          </p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {(isStaff || isMine) && (
+                              <button
+                                type="button"
+                                onClick={() => setActiveBreakoutId(isViewing ? '' : pod.id)}
+                                className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-[10px] font-bold"
+                              >
+                                {isViewing ? 'Back to Stage' : 'Enter Pod'}
+                              </button>
+                            )}
+                            {!isStaff && isMine && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onUpdateClassroom((c) => ({
+                                    ...c,
+                                    breakoutRooms: (c.breakoutRooms || []).map((r) => (r.id === pod.id ? { ...r, helpRequested: true } : r)),
+                                  }));
+                                  notify(`Requested teacher help in ${pod.name}!`);
+                                }}
+                                className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-[10px] font-bold"
+                              >
+                                🙋 Ask Help
+                              </button>
+                            )}
+                            {isStaff && pod.helpRequested && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onUpdateClassroom((c) => ({
+                                    ...c,
+                                    breakoutRooms: (c.breakoutRooms || []).map((r) => (r.id === pod.id ? { ...r, helpRequested: false } : r)),
+                                  }))
+                                }
+                                className="px-2 py-1 rounded-lg bg-emerald-700 text-white text-[10px] font-bold"
+                              >
+                                ✓ Resolved
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {focusedBreakoutRoom && (
+                  <div className="p-3 rounded-xl bg-slate-950 border border-purple-700/70 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-purple-200">
+                        💬 {focusedBreakoutRoom.name} Pod Chat ({focusedBreakoutRoom.topic})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setActiveBreakoutId('')}
+                        className="text-[11px] text-slate-400 hover:text-white"
+                      >
+                        Minimize Pod
+                      </button>
+                    </div>
+                    <div className="max-h-32 overflow-y-auto space-y-1.5">
+                      {(focusedBreakoutRoom.messages || []).length === 0 ? (
+                        <p className="text-[11px] text-slate-500">No pod messages yet — collaborate with your group here.</p>
+                      ) : (
+                        (focusedBreakoutRoom.messages || []).map((bm) => (
+                          <div key={bm.id} className="text-xs bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-800">
+                            <span className="font-bold text-purple-300">{bm.senderName}: </span>
+                            <span className="text-slate-200">{bm.text}</span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (!breakoutDraft.trim()) return;
+                        const msgObj = { id: uidGen('bm'), senderName: user.name, text: breakoutDraft.trim(), createdAt: Date.now() };
+                        onUpdateClassroom((c) => ({
+                          ...c,
+                          breakoutRooms: (c.breakoutRooms || []).map((r) =>
+                            r.id === focusedBreakoutRoom.id
+                              ? { ...r, messages: [...(r.messages || []), msgObj] }
+                              : r
+                          ),
+                        }));
+                        setBreakoutDraft('');
+                      }}
+                      className="flex gap-2"
+                    >
+                      <input
+                        type="text"
+                        value={breakoutDraft}
+                        onChange={(e) => setBreakoutDraft(e.target.value)}
+                        placeholder={`Message ${focusedBreakoutRoom.name}...`}
+                        className="flex-1 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!breakoutDraft.trim()}
+                        className="px-3 py-1.5 rounded-lg bg-purple-600 disabled:opacity-40 text-white text-xs font-bold"
+                      >
+                        Send
+                      </button>
+                    </form>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Local Video / Audio Stage (Hidden in Focus Mode when content is presenting) */}
+            {viewLayout !== 'FOCUS' && (
+              <div className={`h-56 rounded-3xl bg-slate-900 border-2 flex items-center justify-center relative overflow-hidden ${
+                micLevel > 0.14 ? 'border-emerald-400' : 'border-slate-800'
+              }`}>
+                {recentReaction && (
+                  <div className="absolute top-3 right-3 px-3 py-1 rounded-full bg-slate-800/90 border border-emerald-500 text-lg z-10">
+                    {recentReaction}
+                  </div>
+                )}
+                {cameraOn ? (
+                  <video ref={camVideoRef} autoPlay muted playsInline className="w-full h-full object-cover" />
+                ) : (
+                  <div className="text-center space-y-2">
+                    <div
+                      className="w-20 h-20 rounded-full bg-emerald-700/40 border-2 border-emerald-400 mx-auto flex items-center justify-center text-2xl font-extrabold transition-transform"
+                      style={{ transform: `scale(${1 + micLevel * 0.2})` }}
+                    >
+                      {user.name.slice(0, 1).toUpperCase()}
+                    </div>
+                    <p className="font-bold text-sm">
+                      {user.name} {handRaised && '✋'} {myPulseSignal && PULSE_SIGNAL_META[myPulseSignal]?.emoji}
+                    </p>
+                    <p className="text-xs text-slate-400">
+                      {micOn ? '🎙️ Microphone Live' : '🔇 Muted • Tap Mic or Camera below'}
+                      {camStatus === 'PERMISSION_DENIED' && ' • ⚠️ Camera Permission Needed'}
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Student Pace & Understanding Pulse Bar + Instructor Aggregation */}
+            <div className="p-3.5 rounded-2xl bg-slate-900 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Learning Pulse:</span>
+                {Object.entries(PULSE_SIGNAL_META).map(([sigKey, meta]) => (
+                  <button
+                    key={sigKey}
+                    type="button"
+                    disabled={!isStaff && classroom.reactionsLocked}
+                    onClick={() => {
+                      onUpdateClassroom((c) => {
+                        const prevMap = { ...(c.pulseSignals || {}) };
+                        if (prevMap[user.uid]?.signal === sigKey) {
+                          delete prevMap[user.uid];
+                        } else {
+                          prevMap[user.uid] = { uid: user.uid, name: user.name, signal: sigKey, updatedAt: Date.now() };
+                        }
+                        return { ...c, pulseSignals: prevMap };
+                      });
+                    }}
+                    className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition disabled:opacity-40 ${
+                      myPulseSignal === sigKey
+                        ? meta.badge
+                        : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-600'
+                    }`}
+                  >
+                    {meta.emoji} {meta.label}
+                    {pulseSummary.counts[sigKey] > 0 && ` (${pulseSummary.counts[sigKey]})`}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-2.5 text-[11px]">
+                {pulseSummary.total > 0 ? (
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-950/70 border border-emerald-700 text-emerald-200 font-bold">
+                    {pulseSummary.gotItPct}% On Track • {pulseSummary.needsSupportCount} Need Pace Check
+                  </span>
+                ) : (
+                  <span className="text-slate-500">Tap a status signal to update class pace</span>
+                )}
+                {isStaff && pulseSummary.total > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onUpdateClassroom((c) => ({ ...c, pulseSignals: {} }))}
+                    className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold"
+                  >
+                    Reset Pulse
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Live Participants — Class Next-Gen Podium & Seating Chart OR Gallery */}
             <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <p className="text-xs font-bold text-emerald-300">👥 Live Classroom Participants &amp; Moderation ({stageParticipants.length})</p>
+                <p className="text-xs font-bold text-emerald-300">
+                  {viewLayout === 'PODIUM_SEATING'
+                    ? `🎓 Front-of-Room Podium & Seating (${stageParticipants.length})`
+                    : `👥 Live Classroom Gallery (${stageParticipants.length})`}
+                  {raisedHandQueue.length > 0 && ` • ✋ ${raisedHandQueue.length} in Hand-Raise Queue`}
+                </p>
                 <div className="flex items-center gap-1.5">
                   {['👍', '🤲', '✨', '❓'].map((emoji) => (
                     <button
@@ -8916,10 +9841,38 @@
                   ))}
                 </div>
               </div>
+
+              {viewLayout === 'PODIUM_SEATING' && podiumParticipants.length > 0 && (
+                <div className="p-3 rounded-xl bg-emerald-950/35 border border-emerald-700/60 space-y-2">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
+                    🎙️ Instructor Podium &amp; Spotlit Speaker
+                  </p>
+                  <div className="grid sm:grid-cols-2 gap-2.5">
+                    {podiumParticipants.map((p) => (
+                      <div key={p.uid} className="p-2.5 rounded-xl bg-slate-950 border border-emerald-600/60 flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <p className="font-extrabold truncate text-white">
+                            {classroom.spotlightUid === p.uid ? '⭐ ' : '🎓 '}
+                            {p.name}
+                          </p>
+                          <p className="text-[10px] text-emerald-300">{p.role} • Front-of-Room Podium</p>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${p.cameraOn ? 'bg-emerald-800 text-emerald-100' : 'bg-slate-800 text-slate-300'}`}>
+                          {p.cameraOn ? '📹 ON' : '🎙️ Host'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {stageParticipants.map((p) => {
+                {(viewLayout === 'PODIUM_SEATING' ? seatingParticipants : stageParticipants).map((p) => {
                   const pEmail = (p.email || '').toLowerCase();
                   const isSpotlit = classroom.spotlightUid === p.uid;
+                  const handRank = raisedHandRankMap.get(p.uid);
+                  const pPulse = (classroom.pulseSignals || {})[p.uid]?.signal;
+                  const pPulseMeta = pPulse ? PULSE_SIGNAL_META[pPulse] : null;
                   const pForced = p.role === 'STUDENT' && (
                     classroom.forceStudentCamerasOn ||
                     (classroom.forceCameraStudentUids || []).some((x) => x.toLowerCase() === p.uid.toLowerCase() || (pEmail && x.toLowerCase() === pEmail))
@@ -8931,22 +9884,33 @@
                     <div
                       key={p.uid}
                       className={`p-3 rounded-xl border text-xs space-y-2 ${
-                        isSpotlit ? 'bg-emerald-950/60 border-emerald-400' : 'bg-slate-950/70 border-slate-800'
+                        isSpotlit
+                          ? 'bg-emerald-950/60 border-emerald-400'
+                          : handRank
+                          ? 'bg-amber-950/30 border-amber-500/70'
+                          : 'bg-slate-950/70 border-slate-800'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1.5">
                         <div className="min-w-0">
                           <p className="font-bold truncate">
                             {isSpotlit && '⭐ '}
-                            {p.name} {p.handRaised && '✋'}
+                            {p.name} {handRank ? `✋ #${handRank}` : p.handRaised ? '✋' : ''}
                           </p>
                           <p className="text-[10px] text-slate-400 truncate">
                             {p.role} • {p.offlinePreview ? 'Enrolled' : 'In Room'} • Cam: {p.camStatus || (p.cameraOn ? 'ON' : 'OFF')}
                           </p>
                         </div>
-                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${p.cameraOn ? 'bg-emerald-800 text-emerald-100' : pForced ? 'bg-rose-800 text-rose-100' : 'bg-slate-800 text-slate-300'}`}>
-                          {p.cameraOn ? '📹 ON' : pForced ? '📹 REQ' : '📷 OFF'}
-                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {pPulseMeta && (
+                            <span className={`px-1.5 py-0.5 rounded border text-[9px] font-bold ${pPulseMeta.badge}`} title={pPulseMeta.label}>
+                              {pPulseMeta.emoji}
+                            </span>
+                          )}
+                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${p.cameraOn ? 'bg-emerald-800 text-emerald-100' : pForced ? 'bg-rose-800 text-rose-100' : 'bg-slate-800 text-slate-300'}`}>
+                            {p.cameraOn ? '📹 ON' : pForced ? '📹 REQ' : '📷 OFF'}
+                          </span>
+                        </div>
                       </div>
 
                       {(isStaff || (canForceCameras && p.role === 'STUDENT')) && p.uid !== user.uid && (
@@ -9031,39 +9995,110 @@
               </div>
             </div>
 
-            {/* Interactive Whiteboard */}
+            {/* Next-Gen Collaborative Whiteboard */}
             {showWhiteboard && (
-              <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
-                <div className="flex items-center justify-between">
+              <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold text-emerald-300">
-                    ✏️ Classroom Whiteboard {classroom.whiteboardLocked && '(Locked for Students)'}
+                    ✏️ Pro Classroom Whiteboard {classroom.whiteboardLocked && '(Locked for Students)'}
                   </span>
-                  <div className="flex items-center gap-2">
-                    {['#34d399', '#fbbf24', '#ffffff'].map((col) => (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {['#34d399', '#fbbf24', '#38bdf8', '#fb7185', '#ffffff'].map((col) => (
                       <button
                         key={col}
+                        type="button"
                         onClick={() => setBrushColor(col)}
                         className={`w-5 h-5 rounded-full border-2 ${brushColor === col ? 'border-white scale-110' : 'border-slate-700'}`}
                         style={{ backgroundColor: col }}
                       />
                     ))}
-                    {canDraw && (
+                    <div className="w-px h-4 bg-slate-700" />
+                    {[
+                      { w: 2, lbl: 'Fine' },
+                      { w: 4, lbl: 'Med' },
+                      { w: 8, lbl: 'Bold' },
+                    ].map((bw) => (
                       <button
-                        onClick={() => {
-                          const ctx = canvasRef.current.getContext('2d');
-                          ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-slate-800 text-xs"
+                        key={bw.w}
+                        type="button"
+                        onClick={() => setBrushWidth(bw.w)}
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                          brushWidth === bw.w ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300'
+                        }`}
                       >
-                        Clear
+                        {bw.lbl}
                       </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setBoardGrid((v) => !v)}
+                      className={`px-2 py-1 rounded-lg text-[11px] font-bold ${boardGrid ? 'bg-slate-700 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}
+                    >
+                      # Grid
+                    </button>
+                    {canDraw && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={undoWhiteboard}
+                          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold"
+                        >
+                          ↩ Undo
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!canvasRef.current) return;
+                            const ctx = canvasRef.current.getContext('2d');
+                            try {
+                              const snap = ctx.getImageData(0, 0, canvasRef.current.width, canvasRef.current.height);
+                              boardHistoryRef.current = [...boardHistoryRef.current.slice(-14), snap];
+                            } catch {}
+                            ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold"
+                        >
+                          Clear
+                        </button>
+                      </>
                     )}
+                    <button
+                      type="button"
+                      onClick={downloadWhiteboardPng}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold"
+                    >
+                      ⬇ Save PNG
+                    </button>
                   </div>
                 </div>
+                {canDraw && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      stampTextOnBoard(boardStampText);
+                    }}
+                    className="flex gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={boardStampText}
+                      onChange={(e) => setBoardStampText(e.target.value)}
+                      placeholder="Type Tajweed rule, Arabic word, or key formula to stamp on board..."
+                      className="flex-1 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!boardStampText.trim()}
+                      className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-bold text-emerald-300"
+                    >
+                      + Stamp Note
+                    </button>
+                  </form>
+                )}
                 <canvas
                   ref={canvasRef}
                   width={800}
-                  height={220}
+                  height={240}
                   onMouseDown={startDraw}
                   onMouseMove={moveDraw}
                   onMouseUp={endDraw}
@@ -9071,7 +10106,11 @@
                   onTouchStart={startDraw}
                   onTouchMove={moveDraw}
                   onTouchEnd={endDraw}
-                  className="w-full h-44 bg-slate-950 rounded-xl border border-slate-800 touch-none cursor-crosshair"
+                  style={boardGrid ? {
+                    backgroundImage: 'radial-gradient(rgba(148,163,184,0.22) 1px, transparent 1px)',
+                    backgroundSize: '20px 20px',
+                  } : undefined}
+                  className="w-full h-48 bg-slate-950 rounded-xl border border-slate-800 touch-none cursor-crosshair"
                 />
               </div>
             )}
@@ -9260,7 +10299,13 @@
             </button>
             <button
               disabled={!isStaff && classroom.reactionsLocked}
-              onClick={() => setHandRaised((v) => !v)}
+              onClick={() => {
+                setHandRaised((v) => {
+                  const next = !v;
+                  setHandRaisedAt(next ? Date.now() : 0);
+                  return next;
+                });
+              }}
               className={`px-4 py-2.5 rounded-xl text-xs font-bold disabled:opacity-40 ${handRaised ? 'bg-amber-600' : 'bg-slate-800'}`}
             >
               ✋ {handRaised ? 'Lower Hand' : 'Raise Hand'}
@@ -11599,6 +12644,7 @@
     function ClassControlsModal({ classroom, onClose, onUpdateClassroom, notify }) {
       const toggles = [
         ['classLocked', 'Lock Class', 'Block new students from entering live classroom'],
+        ['waitingRoomEnabled', 'Enable Waiting Room', 'Hold newly joining students in a lobby until admitted'],
         ['forceStudentCamerasOn', 'Force All Student Cameras ON', 'Auto-requests and locks student cameras ON during session'],
         ['autoMuteOnJoin', 'Auto-Mute Students on Join', 'Students enter live sessions muted by default'],
         ['muteStudentChat', 'Mute Student Chat', 'Only teachers & admins can post in chat'],
@@ -12410,6 +13456,16 @@
             action: 'HUB',
             actionLabel: '🏛️ Open Bayaan Hub',
           },
+          {
+            title: '5. Class Next-Gen Live Classroom Tools',
+            summary: 'Inside any Live Room, participate with Podium Seating, Breakout Pods, Pace Signals, and the Pro Whiteboard!',
+            bullets: [
+              'Tap Learning Pulse buttons (Got It, Slow Down, Need Help, Ready) and Raise Hand to join the front-row queue.',
+              'Join your assigned Breakout Pod for small-group practice or tap Ask Help to alert your teacher.',
+            ],
+            action: 'COURSES',
+            actionLabel: '🎥 Open Courses',
+          },
         ],
         PARENT: [
           {
@@ -12455,11 +13511,11 @@
             actionLabel: '+ Create New Course',
           },
           {
-            title: '2. Run Live BA Classes & Take Attendance',
-            summary: 'Host live sessions Monday–Thursday with screen-share, whiteboard, camera supervision, and Proctor Mode.',
+            title: '2. Class Next-Gen Live Studio & Breakouts',
+            summary: 'Run modern live classes with Podium Seating, Waiting Room admission, Breakout Pods, Fair Student Picker, and Pro Whiteboard.',
             bullets: [
-              'Record Present / Late / Absent attendance in Roster and export CSV reports in 1 click.',
-              'Monitor 4-week Attendance Trends & Watchlist across your classes.',
+              'Use Teaching Tools for the Fair Cold-Call Picker, Live Agenda steps, and 1-Click Comprehension Polls.',
+              'Auto-assign 2–4 Breakout Pods, broadcast banners, and sync Live Attendance directly to Roster.',
             ],
             action: 'TRENDS',
             actionLabel: '📊 Open Attendance Trends',
