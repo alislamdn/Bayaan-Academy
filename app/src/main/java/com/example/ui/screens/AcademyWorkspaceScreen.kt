@@ -113,13 +113,21 @@ import com.example.ui.components.StudentDashboardCard
 import com.example.ui.components.computeStudentDashboardMetrics
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberWarning
+import com.example.ui.theme.AppDisplayMode
+import com.example.ui.theme.AppThemePalette
 import com.example.ui.theme.EmeraldContainer
 import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.RoseDanger
 import com.example.ui.theme.Slate600
+import com.example.ui.theme.ThemePreferences
 import com.example.ui.viewmodel.AcademyViewModel
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.ManageAccounts
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -153,10 +161,15 @@ fun AcademyWorkspaceScreen(
     val isMutating by viewModel.isMutating.collectAsStateWithLifecycle()
     val feedbackMessage by viewModel.feedbackMessage.collectAsStateWithLifecycle()
     val activeQuiz by viewModel.activeQuiz.collectAsStateWithLifecycle()
+    val breakoutPods by viewModel.breakoutPodsState.collectAsStateWithLifecycle()
+    val breakoutSelfSelect by viewModel.breakoutSelfSelectState.collectAsStateWithLifecycle()
+    val breakoutTimerEndMs by viewModel.breakoutTimerEndMs.collectAsStateWithLifecycle()
 
     var showWorkspaceControlsDialog by remember { mutableStateOf(false) }
     var showWorkspaceOptionsMenu by remember { mutableStateOf(false) }
     var showTutorialDialog by remember { mutableStateOf(false) }
+    var showManageAccountDialog by remember { mutableStateOf(false) }
+    var showMeetingsDialog by remember { mutableStateOf(false) }
     var showAllCoursesView by remember { mutableStateOf(false) }
     var showBucksCenter by remember { mutableStateOf(false) }
     var showAiTutor by remember { mutableStateOf(false) }
@@ -242,7 +255,16 @@ fun AcademyWorkspaceScreen(
             onFeedback = viewModel::showFeedback,
             onMinimize = viewModel::minimizeLiveClassroom,
             onEndSessionForAll = viewModel::endLiveSessionForAll,
-            onLeaveRoom = viewModel::leaveLiveClassroom
+            onLeaveRoom = viewModel::leaveLiveClassroom,
+            breakoutPods = breakoutPods,
+            breakoutSelfSelect = breakoutSelfSelect,
+            breakoutTimerEndMs = breakoutTimerEndMs,
+            onAutoAssignBreakoutPods = viewModel::autoAssignBreakoutPods,
+            onMoveBreakoutParticipant = viewModel::moveBreakoutParticipant,
+            onToggleBreakoutSelfSelect = viewModel::toggleBreakoutSelfSelect,
+            onJoinBreakoutPod = viewModel::joinBreakoutPod,
+            onStartBreakoutTimer = viewModel::startBreakoutTimer,
+            onCloseBreakoutPods = viewModel::closeAllBreakoutPods
         )
         return
     }
@@ -370,6 +392,14 @@ fun AcademyWorkspaceScreen(
                     showQuestGame = false
                     showBucksCenter = false
                     showAllCoursesView = false
+                    if (!isExpandedWidth) scope.launch { drawerState.close() }
+                },
+                onOpenManageAccount = {
+                    showManageAccountDialog = true
+                    if (!isExpandedWidth) scope.launch { drawerState.close() }
+                },
+                onOpenMeetings = {
+                    showMeetingsDialog = true
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 }
             )
@@ -544,6 +574,24 @@ fun AcademyWorkspaceScreen(
                                             modifier = Modifier.testTag("workspace_class_controls_button")
                                         )
                                     }
+                                    DropdownMenuItem(
+                                        text = { Text("Manage Account & Themes") },
+                                        leadingIcon = { Icon(Icons.Rounded.ManageAccounts, contentDescription = null) },
+                                        onClick = {
+                                            showWorkspaceOptionsMenu = false
+                                            showManageAccountDialog = true
+                                        },
+                                        modifier = Modifier.testTag("options_manage_account_button")
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Live Meetings & Conferences") },
+                                        leadingIcon = { Icon(Icons.Rounded.Groups, contentDescription = null) },
+                                        onClick = {
+                                            showWorkspaceOptionsMenu = false
+                                            showMeetingsDialog = true
+                                        },
+                                        modifier = Modifier.testTag("options_meetings_button")
+                                    )
                                     DropdownMenuItem(
                                         text = { Text("All Courses") },
                                         leadingIcon = { Icon(Icons.Rounded.GridView, contentDescription = null) },
@@ -988,13 +1036,35 @@ fun AcademyWorkspaceScreen(
                                     linkedEmail.isBlank() || a.studentEmail.trim().lowercase() == linkedEmail
                                 }
                             }
+                            val childAnnouncements = remember(classrooms, currentClass) {
+                                buildList {
+                                    classrooms
+                                        .filter { it.parsedChannelType == ChannelType.ANNOUNCEMENTS || it.pinnedAnnouncementText.isNotBlank() }
+                                        .forEach { c ->
+                                            val text = c.pinnedAnnouncementText.trim()
+                                            if (text.isNotBlank()) {
+                                                add("${c.title}: $text")
+                                            }
+                                        }
+                                }.distinct()
+                            }
+                            val liveParentMeetings = remember(classrooms) {
+                                classrooms.filter { c ->
+                                    c.liveSessionActive ||
+                                        c.description.contains("[PARENT_MEETING]") ||
+                                        c.title.contains("Parent", ignoreCase = true)
+                                }
+                            }
                             ParentGuardianSummaryCard(
                                 studentEmail = profile.linkedStudentEmail,
                                 overallGradePct = childMetrics.overallGradePct,
                                 missingCount = childMetrics.upcomingDeadlines.size,
                                 presentCount = childAtt.count { it.status.equals("PRESENT", ignoreCase = true) },
                                 lateCount = childAtt.count { it.status.equals("LATE", ignoreCase = true) },
-                                absentCount = childAtt.count { it.status.equals("ABSENT", ignoreCase = true) }
+                                absentCount = childAtt.count { it.status.equals("ABSENT", ignoreCase = true) },
+                                childAnnouncements = childAnnouncements,
+                                activeMeetings = liveParentMeetings,
+                                onJoinLiveMeeting = { classId -> viewModel.enterLiveClassroomFor(classId) }
                             )
                         }
 
@@ -1042,6 +1112,37 @@ fun AcademyWorkspaceScreen(
             PortalTutorialDialog(
                 role = profile.parsedRole,
                 onDismiss = { showTutorialDialog = false }
+            )
+        }
+
+        if (showManageAccountDialog) {
+            ManageAccountDialog(
+                profile = profile,
+                onDismiss = { showManageAccountDialog = false },
+                onSaveProfile = { name, inst, daily, linked ->
+                    viewModel.updateAccountProfile(name, inst, daily, linked)
+                    showManageAccountDialog = false
+                },
+                onOpenBucksCenter = {
+                    showManageAccountDialog = false
+                    showBucksCenter = true
+                }
+            )
+        }
+
+        if (showMeetingsDialog) {
+            MeetingsDialog(
+                profile = profile,
+                classrooms = classrooms,
+                onDismiss = { showMeetingsDialog = false },
+                onJoinMeeting = { id ->
+                    showMeetingsDialog = false
+                    viewModel.enterLiveClassroomFor(id)
+                },
+                onCreateMeeting = { title, isParent, emailsRaw, notes ->
+                    showMeetingsDialog = false
+                    viewModel.createStaffOrParentMeeting(title, isParent, emailsRaw, notes)
+                }
             )
         }
 
@@ -1447,7 +1548,10 @@ private fun ParentGuardianSummaryCard(
     missingCount: Int,
     presentCount: Int,
     lateCount: Int,
-    absentCount: Int
+    absentCount: Int,
+    childAnnouncements: List<String> = emptyList(),
+    activeMeetings: List<Classroom> = emptyList(),
+    onJoinLiveMeeting: (String) -> Unit = {}
 ) {
     Surface(
         color = EmeraldContainer.copy(alpha = 0.55f),
@@ -1518,8 +1622,307 @@ private fun ParentGuardianSummaryCard(
                     }
                 }
             }
+
+            if (childAnnouncements.isNotEmpty()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("parent_announcements_box")
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(10.dp)) {
+                        Text(
+                            text = "Announcements for Your Child",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = EmeraldDeep
+                        )
+                        childAnnouncements.take(3).forEach { notice ->
+                            Text(
+                                text = "• $notice",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (activeMeetings.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Live Meetings & Conferences",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = EmeraldDeep
+                    )
+                    activeMeetings.take(3).forEach { meeting ->
+                        Button(
+                            onClick = { onJoinLiveMeeting(meeting.id) },
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth().height(42.dp).testTag("parent_join_meeting_${meeting.id}")
+                        ) {
+                            Icon(Icons.Rounded.Videocam, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Join Live: ${meeting.title}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ManageAccountDialog(
+    profile: UserProfile,
+    onDismiss: () -> Unit,
+    onSaveProfile: (name: String, institutionName: String, dailyProgressEnabled: Boolean, linkedStudentEmail: String) -> Unit,
+    onOpenBucksCenter: () -> Unit
+) {
+    val context = LocalContext.current
+    val themeSettings by ThemePreferences.settings.collectAsStateWithLifecycle()
+    var name by remember(profile.uid) { mutableStateOf(profile.name) }
+    var institution by remember(profile.uid) { mutableStateOf(profile.institutionName.ifBlank { "Bayaan Academy" }) }
+    var linkedEmail by remember(profile.uid) { mutableStateOf(profile.linkedStudentEmail) }
+    var dailyProgress by remember(profile.uid) { mutableStateOf(profile.dailyProgressEnabled) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.ManageAccounts, contentDescription = null, tint = EmeraldPrimary)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Manage Account & Themes", fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = "${profile.parsedRole.displayName} • ${profile.email}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Slate600
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Display Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("manage_account_name_input")
+                )
+                OutlinedTextField(
+                    value = institution,
+                    onValueChange = { institution = it },
+                    label = { Text("School / Institution") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("manage_account_institution_input")
+                )
+                if (profile.parsedRole == UserRole.PARENT) {
+                    OutlinedTextField(
+                        value = linkedEmail,
+                        onValueChange = { linkedEmail = it },
+                        label = { Text("Linked Student Email") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Daily Progress Tracking", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("Sync daily lesson and recitation updates", style = MaterialTheme.typography.bodySmall, color = Slate600)
+                    }
+                    Switch(checked = dailyProgress, onCheckedChange = { dailyProgress = it })
+                }
+
+                HorizontalDivider()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Palette, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Color Theme", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AppThemePalette.entries.forEach { pal ->
+                        FilterChip(
+                            selected = themeSettings.palette == pal,
+                            onClick = { ThemePreferences.setPalette(context, pal) },
+                            label = { Text(pal.badgeLabel) },
+                            modifier = Modifier.testTag("theme_palette_${pal.name.lowercase()}")
+                        )
+                    }
+                }
+
+                Text("Display Mode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AppDisplayMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = themeSettings.mode == mode,
+                            onClick = { ThemePreferences.setMode(context, mode) },
+                            label = { Text(mode.displayName) },
+                            modifier = Modifier.testTag("theme_mode_${mode.name.lowercase()}")
+                        )
+                    }
+                }
+
+                if (profile.parsedRole == UserRole.STUDENT) {
+                    OutlinedButton(
+                        onClick = onOpenBucksCenter,
+                        modifier = Modifier.fillMaxWidth().height(44.dp)
+                    ) {
+                        Text("Open BA Bucks Bank Vault Security")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSaveProfile(name, institution, dailyProgress, linkedEmail) },
+                enabled = name.trim().length >= 2,
+                modifier = Modifier.testTag("manage_account_save_button")
+            ) {
+                Text("Save Changes")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MeetingsDialog(
+    profile: UserProfile,
+    classrooms: List<Classroom>,
+    onDismiss: () -> Unit,
+    onJoinMeeting: (String) -> Unit,
+    onCreateMeeting: (title: String, isParentMeeting: Boolean, inviteEmailsRaw: String, notes: String) -> Unit
+) {
+    val isStaff = profile.parsedRole.isStaff
+    var title by remember { mutableStateOf("") }
+    var isParentMeeting by remember { mutableStateOf(true) }
+    var inviteEmails by remember { mutableStateOf("") }
+    var notes by remember { mutableStateOf("") }
+
+    val meetingRooms = classrooms.filter { c ->
+        c.description.contains("[PARENT_MEETING]") ||
+            c.description.contains("[STAFF_MEETING]") ||
+            c.liveSessionActive
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Groups, contentDescription = null, tint = EmeraldPrimary)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Live Meetings & Conferences", fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                if (meetingRooms.isNotEmpty()) {
+                    Text("Active & Scheduled Rooms", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    meetingRooms.forEach { room ->
+                        Surface(
+                            color = EmeraldContainer.copy(alpha = 0.45f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(10.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(room.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = room.description.ifBlank { "Live room" },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Slate600,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Button(
+                                    onClick = { onJoinMeeting(room.id) },
+                                    modifier = Modifier.height(40.dp).testTag("join_meeting_${room.id}")
+                                ) {
+                                    Text("Join")
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Text(
+                        text = if (isStaff) "No active meetings yet. Start a Parent or Staff live room below." else "No active meetings right now.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Slate600
+                    )
+                }
+
+                if (isStaff) {
+                    HorizontalDivider()
+                    Text("Start New Live Meeting", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = isParentMeeting,
+                            onClick = { isParentMeeting = true },
+                            label = { Text("Parent–Teacher") }
+                        )
+                        FilterChip(
+                            selected = !isParentMeeting,
+                            onClick = { isParentMeeting = false },
+                            label = { Text("Staff Sync") }
+                        )
+                    }
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("Meeting Title") },
+                        placeholder = { Text(if (isParentMeeting) "e.g., Hassan Family Conference" else "e.g., Weekly Faculty Huddle") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("meeting_title_input")
+                    )
+                    OutlinedTextField(
+                        value = inviteEmails,
+                        onValueChange = { inviteEmails = it },
+                        label = { Text("Invite Emails (Optional)") },
+                        placeholder = { Text("parent@school.edu, teacher@school.edu") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = notes,
+                        onValueChange = { notes = it },
+                        label = { Text("Agenda Notes (Optional)") },
+                        maxLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (isStaff) {
+                Button(
+                    onClick = { onCreateMeeting(title, isParentMeeting, inviteEmails, notes) },
+                    enabled = title.trim().length >= 2,
+                    modifier = Modifier.testTag("start_meeting_button")
+                ) {
+                    Text("Start Live Room")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
+    )
 }
 
 @Composable
@@ -1529,22 +1932,22 @@ private fun PortalTutorialDialog(
 ) {
     val tips = when (role) {
         UserRole.STUDENT -> listOf(
-            "1. Join Classes: Open the sidebar menu (top-left) and enter a BA CW/HW course code.",
-            "2. Target Grade & Dashboard: Check your last 5 assignment grades and set a goal target.",
-            "3. Bayaan Bucks & Bank: Only students earn BA Bucks; tap Award/Bucks in the Quick Tools bar below the header.",
-            "4. Bayaan AI & Options: Bayaan AI sits in the Quick Tools strip below the header, well away from the top-right Options button."
+            "1. Manage Account & Themes: Open Sidebar or Options (⋮) -> Manage Account & Themes to pick Emerald, Indigo, Gold, or Teal palettes plus Light/Dark/High-Contrast modes.",
+            "2. Join Classes & Check Audio: Enter a BA CW/HW code in the sidebar, and use the Live Room Assistant Menu (✨) to run a Speaker Chime or Mic Echo Test.",
+            "3. Breakout Pods: In Live Classes, tap Groups to join or switch assigned study pods when self-select is enabled.",
+            "4. Bayaan Bucks Bank: Only students earn BA Bucks; protect your balance with a password and security questions in the Bucks Center."
         )
         UserRole.PARENT -> listOf(
-            "1. Parent Guardian View: View your child's read-only Overall Grade, Missing Work, and 30-day Attendance summary.",
-            "2. Class Logs & Progress: Open Classwork > Progress to read daily teacher notes.",
-            "3. Student-Only Bucks: Only students hold Bayaan Bucks wallets; parent accounts stay read-only.",
-            "4. Clean Header: Top-right Options gives quick access to All Courses, Tutorial, and Sign Out without bumping AI."
+            "1. Parent Guardian View: See your child's read-only Overall Grade, Missing Work, 30-day Attendance, and Announcements for Your Child.",
+            "2. Join Live Conferences: Tap Live Meetings in the sidebar, Options menu, or your Parent Card to join Parent–Teacher meetings.",
+            "3. Themes & Account: Customize theme palette and High-Contrast or Dark mode from Manage Account & Themes.",
+            "4. Student-Only Bucks: Only students hold Bayaan Bucks wallets; parent accounts stay read-only."
         )
         UserRole.TEACHER, UserRole.ADMIN -> listOf(
-            "1. Create Courses & Co-Teachers: Open the sidebar menu to create ES/MS/HS courses and manage teams.",
-            "2. Classroom Controls: Tap the top-right Options button (⋮) -> Classroom Controls to manage locks, cameras, and Proctor Mode.",
-            "3. Proctor & Attendance: Monitor live assessments in the Proctor tab and mark Present/Late/Absent in Roster.",
-            "4. Spacious Quick Bar: Bayaan AI, Noor Quest, Campus Map, and Award Bucks sit in the Quick Tools strip below the header."
+            "1. Teacher–Parent & Staff Meetings: Launch live Parent–Teacher or Staff Sync rooms from Sidebar -> Parent & Staff Meetings.",
+            "2. Next-Gen Assistant Menu & Breakouts: Inside Live Classrooms, tap ✨ for Mic/Speaker Audio Check, Call Next, Mute All, and +5 BB praise, or Groups for Breakout Pods with move & timer controls.",
+            "3. Themes & Account: Switch color themes and Dark/High-Contrast modes in Manage Account & Themes.",
+            "4. Spacious Tools Bar: Bayaan AI, Noor Quest, Campus Map, and Award Bucks stay cleanly separated from the Options menu."
         )
     }
     AlertDialog(
@@ -1556,7 +1959,10 @@ private fun PortalTutorialDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
                 tips.forEach { tip ->
                     Text(text = tip, style = MaterialTheme.typography.bodySmall)
                 }

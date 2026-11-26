@@ -38,6 +38,7 @@ import com.example.ui.screens.AcademyWorkspaceScreen
 import com.example.ui.screens.LandingAuthScreen
 import com.example.ui.screens.RoleOnboardingScreen
 import com.example.ui.theme.BayaanAcademyTheme
+import com.example.ui.theme.ThemePreferences
 import com.example.ui.viewmodel.AcademyViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -53,11 +54,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ThemePreferences.load(this)
         configureAppCheck(this, intent)
         enableEdgeToEdge()
         incomingDeepLink = intent?.dataString
         setContent {
-            BayaanAcademyTheme {
+            val themeSettings by ThemePreferences.settings.collectAsStateWithLifecycle()
+            BayaanAcademyTheme(
+                palette = themeSettings.palette,
+                displayMode = themeSettings.mode
+            ) {
                 BayaanAcademyApp(
                     pendingDeepLink = incomingDeepLink,
                     onSetPendingDeepLink = { incomingDeepLink = it },

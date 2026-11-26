@@ -109,6 +109,8 @@ fun SidebarDrawerContent(
     onOpenLiveVoice: () -> Unit = {},
     onOpenQuestGame: () -> Unit = {},
     onOpenMapsExplorer: () -> Unit = {},
+    onOpenManageAccount: () -> Unit = {},
+    onOpenMeetings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -172,6 +174,22 @@ fun SidebarDrawerContent(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = onOpenManageAccount,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(40.dp)
+                        .testTag("sidebar_manage_account_button")
+                ) {
+                    Text(
+                        text = "Manage Account & Themes",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
             }
         }
 
@@ -245,6 +263,22 @@ fun SidebarDrawerContent(
             Icon(Icons.Rounded.Link, contentDescription = null)
             Spacer(modifier = Modifier.width(6.dp))
             Text("Join via BA Code / Link", maxLines = 1)
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = onOpenMeetings,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("sidebar_meetings_button")
+        ) {
+            Icon(Icons.Rounded.Videocam, contentDescription = null)
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = if (profile.parsedRole.isStaff) "Parent & Staff Meetings" else "Live Meetings",
+                maxLines = 1
+            )
         }
         Spacer(modifier = Modifier.height(14.dp))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

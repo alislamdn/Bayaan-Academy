@@ -40,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.DeleteSweep
@@ -70,12 +71,16 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import com.example.media.AppAudioRouter
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
@@ -574,8 +579,23 @@ private fun GeminiLiveVoicePane(
     onDismissError: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var liveTextNudge by remember { mutableStateOf("") }
     var micDeniedMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(uiState.liveStatus) {
+        if (uiState.liveStatus == LiveVoiceStatus.CONNECTING || uiState.liveStatus == LiveVoiceStatus.ACTIVE) {
+            AppAudioRouter.enableCommunicationSpeaker(context, speakerOn = true)
+        } else {
+            AppAudioRouter.restoreAudio(context)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            AppAudioRouter.restoreAudio(context)
+        }
+    }
 
     val micLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -759,6 +779,21 @@ private fun GeminiLiveVoicePane(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Start Live Voice Conversation", fontWeight = FontWeight.Bold)
                     }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        scope.launch { AppAudioRouter.playClassroomChime(context, "TEST") }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("live_voice_test_speaker_button")
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Test Speaker Audio", fontWeight = FontWeight.SemiBold)
                 }
             }
         }

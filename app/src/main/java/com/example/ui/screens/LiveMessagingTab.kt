@@ -365,6 +365,7 @@ fun LiveMessagingTab(
                                             playingMessageId = msg.id
                                             voicePlayer.play(
                                                 path = msg.audioLocalPath,
+                                                context = context,
                                                 onComplete = { playingMessageId = null },
                                                 onUnavailable = {
                                                     playingMessageId = null

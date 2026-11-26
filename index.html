@@ -45,6 +45,46 @@
     .lite-mode .shadow-xl, .lite-mode .shadow-2xl, .lite-mode .shadow-lg {
       box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08) !important;
     }
+
+    /* Multi-Palette Theme Overrides (Indigo, Gold, Teal) */
+    html[data-theme="INDIGO"] .bg-emerald-600 { background-color: #4f46e5 !important; }
+    html[data-theme="INDIGO"] .hover\:bg-emerald-700:hover, html[data-theme="INDIGO"] .bg-emerald-700 { background-color: #4338ca !important; }
+    html[data-theme="INDIGO"] .bg-emerald-800 { background-color: #3730a3 !important; }
+    html[data-theme="INDIGO"] .bg-emerald-900 { background-color: #312e81 !important; }
+    html[data-theme="INDIGO"] .bg-emerald-50, html[data-theme="INDIGO"] .bg-emerald-50\/70, html[data-theme="INDIGO"] .bg-emerald-50\/80 { background-color: #eef2ff !important; }
+    html[data-theme="INDIGO"] .bg-emerald-100 { background-color: #e0e7ff !important; }
+    html[data-theme="INDIGO"] .text-emerald-700, html[data-theme="INDIGO"] .text-emerald-800, html[data-theme="INDIGO"] .text-emerald-900 { color: #3730a3 !important; }
+    html[data-theme="INDIGO"] .border-emerald-200, html[data-theme="INDIGO"] .border-emerald-300 { border-color: #c7d2fe !important; }
+    html[data-theme="INDIGO"] .from-emerald-700, html[data-theme="INDIGO"] .from-emerald-800 { --tw-gradient-from: #4338ca !important; }
+    html[data-theme="INDIGO"] .to-emerald-900, html[data-theme="INDIGO"] .via-teal-800 { --tw-gradient-to: #1e1b4b !important; }
+
+    html[data-theme="GOLD"] .bg-emerald-600 { background-color: #b45309 !important; }
+    html[data-theme="GOLD"] .hover\:bg-emerald-700:hover, html[data-theme="GOLD"] .bg-emerald-700 { background-color: #92400e !important; }
+    html[data-theme="GOLD"] .bg-emerald-800 { background-color: #78350f !important; }
+    html[data-theme="GOLD"] .bg-emerald-900 { background-color: #451a03 !important; }
+    html[data-theme="GOLD"] .bg-emerald-50, html[data-theme="GOLD"] .bg-emerald-50\/70, html[data-theme="GOLD"] .bg-emerald-50\/80 { background-color: #fffbeb !important; }
+    html[data-theme="GOLD"] .bg-emerald-100 { background-color: #fef3c7 !important; }
+    html[data-theme="GOLD"] .text-emerald-700, html[data-theme="GOLD"] .text-emerald-800, html[data-theme="GOLD"] .text-emerald-900 { color: #78350f !important; }
+    html[data-theme="GOLD"] .border-emerald-200, html[data-theme="GOLD"] .border-emerald-300 { border-color: #fde68a !important; }
+    html[data-theme="GOLD"] .from-emerald-700, html[data-theme="GOLD"] .from-emerald-800 { --tw-gradient-from: #b45309 !important; }
+    html[data-theme="GOLD"] .to-emerald-900, html[data-theme="GOLD"] .via-teal-800 { --tw-gradient-to: #451a03 !important; }
+
+    html[data-theme="TEAL"] .bg-emerald-600 { background-color: #0d9488 !important; }
+    html[data-theme="TEAL"] .hover\:bg-emerald-700:hover, html[data-theme="TEAL"] .bg-emerald-700 { background-color: #0f766e !important; }
+    html[data-theme="TEAL"] .bg-emerald-800 { background-color: #115e59 !important; }
+    html[data-theme="TEAL"] .bg-emerald-900 { background-color: #134e4a !important; }
+    html[data-theme="TEAL"] .bg-emerald-50, html[data-theme="TEAL"] .bg-emerald-50\/70, html[data-theme="TEAL"] .bg-emerald-50\/80 { background-color: #f0fdfa !important; }
+    html[data-theme="TEAL"] .bg-emerald-100 { background-color: #ccfbf1 !important; }
+    html[data-theme="TEAL"] .text-emerald-700, html[data-theme="TEAL"] .text-emerald-800, html[data-theme="TEAL"] .text-emerald-900 { color: #115e59 !important; }
+    html[data-theme="TEAL"] .border-emerald-200, html[data-theme="TEAL"] .border-emerald-300 { border-color: #99f6e4 !important; }
+    html[data-theme="TEAL"] .from-emerald-700, html[data-theme="TEAL"] .from-emerald-800 { --tw-gradient-from: #0f766e !important; }
+    html[data-theme="TEAL"] .to-emerald-900, html[data-theme="TEAL"] .via-teal-800 { --tw-gradient-to: #134e4a !important; }
+
+    /* High Contrast Accessibility Mode */
+    html.high-contrast body { background-color: #ffffff !important; color: #020617 !important; }
+    html.high-contrast .border, html.high-contrast .border-slate-200 { border-color: #0f172a !important; border-width: 1.5px !important; }
+    html.high-contrast .text-slate-500, html.high-contrast .text-slate-400 { color: #1e293b !important; }
+    html.high-contrast button { font-weight: 700 !important; }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-900 antialiased selection:bg-emerald-200 selection:text-emerald-950">
@@ -151,6 +191,72 @@
     // =========================================================================
     const STORAGE_KEY = 'live_ba_class_portal_v3';
     const CHANNEL_NAME = 'live_ba_class_sync_v3';
+
+    const UI_THEMES = [
+      { id: 'EMERALD', label: 'Emerald Academy', swatch: '#059669' },
+      { id: 'INDIGO', label: 'Royal Indigo', swatch: '#4f46e5' },
+      { id: 'GOLD', label: 'Masjid Gold', swatch: '#b45309' },
+      { id: 'TEAL', label: 'Ocean Teal', swatch: '#0d9488' },
+    ];
+
+    const UI_MODES = [
+      { id: 'LIGHT', label: '☀️ Light' },
+      { id: 'DARK', label: '🌙 Dark' },
+      { id: 'CONTRAST', label: '👁️ High Contrast' },
+    ];
+
+    const unlockWebAudio = () => {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        if (!window.__bayaanAudioCtx || window.__bayaanAudioCtx.state === 'closed') {
+          window.__bayaanAudioCtx = new AudioCtx();
+        }
+        if (window.__bayaanAudioCtx.state === 'suspended') {
+          window.__bayaanAudioCtx.resume().catch(() => {});
+        }
+        return window.__bayaanAudioCtx;
+      } catch {
+        return null;
+      }
+    };
+
+    const playPortalChime = (kind = 'join', volume = 0.7, muted = false) => {
+      if (muted || volume <= 0) return false;
+      try {
+        const ctx = unlockWebAudio();
+        if (!ctx) return false;
+        const now = ctx.currentTime;
+        const notes =
+          kind === 'hand' ? [660, 880]
+            : kind === 'timer' ? [523.25, 659.25, 783.99, 1046.5]
+            : kind === 'test' ? [440, 554.37, 659.25]
+            : [523.25, 659.25];
+        const gainScale = Math.max(0.05, Math.min(1, Number(volume) || 0.7)) * 0.16;
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+          gain.gain.setValueAtTime(0.001, now + idx * 0.11);
+          gain.gain.exponentialRampToValueAtTime(gainScale, now + idx * 0.11 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.24);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + idx * 0.11);
+          osc.stop(now + idx * 0.11 + 0.26);
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    const pickSupportedAudioMimeType = () => {
+      if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') return '';
+      const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+      return candidates.find((c) => MediaRecorder.isTypeSupported(c)) || '';
+    };
 
     const ROLES = {
       ADMIN: 'ADMIN',
@@ -987,6 +1093,8 @@
       proctorSessionsMap = {},
       attendanceMap = {},
       classLogsMap = {},
+      messagesMap = {},
+      hubPosts = [],
       classFilterId = 'ALL',
       nowDate = new Date(),
     }) => {
@@ -1003,6 +1111,7 @@
         missingAssignments: [],
         recentGradedItems: [],
         recentClassLogs: [],
+        childAnnouncements: [],
         attendance30d: {
           total: 0,
           present: 0,
@@ -1195,6 +1304,68 @@
       const totalAtt = present + late + absent;
       const overallGradePct = totalPossible > 0 ? Math.round((totalEarned / totalPossible) * 100) : null;
 
+      // Aggregate Announcements for Child (Course pinned announcements + School Announcements channel + Hub Announcements)
+      const annList = [];
+      const seenAnn = new Set();
+      const pushAnn = (entry) => {
+        if (!entry || !entry.text || seenAnn.has(entry.id)) return;
+        seenAnn.add(entry.id);
+        annList.push(entry);
+      };
+      scopedClasses.forEach((cls) => {
+        if (cls.pinnedAnnouncementText) {
+          pushAnn({
+            id: `pin_${cls.id}`,
+            source: cls.title,
+            badge: cls.baCourseCode || 'Course Notice',
+            senderName: 'Course Instructor',
+            text: cls.pinnedAnnouncementText,
+            createdAt: Number(cls.updatedAt || Date.now()),
+          });
+        }
+        (messagesMap[cls.id] || [])
+          .filter((m) => m.pinned || isStaffRole(m.senderRole))
+          .slice(-4)
+          .forEach((m) => {
+            pushAnn({
+              id: `cmsg_${cls.id}_${m.id}`,
+              source: cls.title,
+              badge: m.pinned ? 'Pinned' : 'Class Update',
+              senderName: m.senderName || 'Teacher',
+              text: m.text,
+              createdAt: Number(m.createdAt || 0),
+            });
+          });
+      });
+      (classrooms || [])
+        .filter((c) => c.channelType === 'ANNOUNCEMENTS')
+        .forEach((ac) => {
+          (messagesMap[ac.id] || []).slice(-6).forEach((m) => {
+            pushAnn({
+              id: `sch_${ac.id}_${m.id}`,
+              source: ac.title || 'School Announcements',
+              badge: m.pinned ? 'Pinned School' : 'School',
+              senderName: m.senderName || 'Administration',
+              text: m.text,
+              createdAt: Number(m.createdAt || 0),
+            });
+          });
+        });
+      (hubPosts || [])
+        .filter((p) => p.category === 'ANNOUNCEMENT' || p.pinned)
+        .slice(0, 4)
+        .forEach((hp) => {
+          pushAnn({
+            id: `hub_${hp.id}`,
+            source: 'Bayaan Hub',
+            badge: hp.category === 'STAR_STUDENT' ? 'Star Award' : 'Hub Notice',
+            senderName: hp.authorName || 'School Staff',
+            text: `${hp.title}: ${hp.body}`,
+            createdAt: Number(hp.createdAt || 0),
+          });
+        });
+      annList.sort((a, b) => b.createdAt - a.createdAt);
+
       return {
         studentName,
         studentEmail: linkedEmail,
@@ -1208,6 +1379,7 @@
         missingAssignments,
         recentGradedItems: recentGradedItems.slice(0, 6),
         recentClassLogs: recentClassLogs.slice(0, 5),
+        childAnnouncements: annList.slice(0, 10),
         attendance30d: {
           total: totalAtt,
           present,
@@ -1241,6 +1413,12 @@
         lines.push('', 'Missing Assignments:');
         snapshot.missingAssignments.slice(0, 8).forEach((ma) => {
           lines.push(`- ${ma.title} (${ma.classTitle} • Due: ${ma.dueDateLabel})`);
+        });
+      }
+      if ((snapshot.childAnnouncements || []).length > 0) {
+        lines.push('', 'Announcements for Child:');
+        snapshot.childAnnouncements.slice(0, 6).forEach((an) => {
+          lines.push(`- [${an.source}] ${an.text}`);
         });
       }
       return lines.join('\n');
@@ -1318,6 +1496,17 @@
         nextRooms[idx % safeCount].memberUids.push(st.uid);
       });
       return nextRooms;
+    };
+
+    const moveParticipantToBreakoutPod = ({ rooms = [], participantUid, targetRoomId }) => {
+      if (!participantUid || !targetRoomId || !Array.isArray(rooms)) return rooms || [];
+      return rooms.map((pod) => {
+        const filtered = (pod.memberUids || []).filter((id) => id !== participantUid);
+        if (pod.id === targetRoomId) {
+          return { ...pod, memberUids: [...filtered, participantUid] };
+        }
+        return { ...pod, memberUids: filtered };
+      });
     };
 
     const pickFairColdCallStudent = (participants = [], excludeUid = '') => {
@@ -1502,6 +1691,7 @@
       const now = Date.now();
       const tAgo = (m) => now - m * 60000;
       const demoStudentEmail = 'amina@bayaan.edu';
+      const demoParentEmail = 'tariq.parent@bayaan.edu';
 
       const baseClassFields = {
         muteStudentChat: false,
@@ -1571,7 +1761,7 @@
           {
             uid: DEMO_UIDS.PARENT,
             name: 'Brother Tariq Hassan',
-            email: 'tariq.parent@bayaan.edu',
+            email: demoParentEmail,
             role: 'PARENT',
             linkedStudentEmail: demoStudentEmail,
             dailyProgressEnabled: true,
@@ -2316,12 +2506,51 @@
           studySessions: {},
         },
         bucksVaults: {},
+        meetings: [
+          {
+            id: 'mtg_demo_ptc_1',
+            title: 'Parent–Teacher Check-In: Amina Hassan (Tajweed)',
+            meetingType: 'PARENT_TEACHER',
+            courseId: 'quran_tajweed',
+            courseTitle: 'MS Quran & Tajweed',
+            hostUid: DEMO_UIDS.TEACHER,
+            hostName: 'Ustadha Maryam Aziz',
+            staffUids: [DEMO_UIDS.TEACHER, DEMO_UIDS.ADMIN],
+            inviteEmails: [demoParentEmail],
+            scheduledLabel: 'Thu 4:15 PM (Open Conference Room)',
+            notes: 'Reviewing Madd Munfasil recitation progress & BA Bucks milestone.',
+            liveSessionActive: true,
+            isDemoOnly: true,
+            createdAt: tAgo(40),
+          },
+          {
+            id: 'mtg_demo_staff_1',
+            title: 'Weekly Bayaan Faculty & Department Sync',
+            meetingType: 'STAFF',
+            courseId: '',
+            courseTitle: 'All Divisions',
+            hostUid: DEMO_UIDS.ADMIN,
+            hostName: 'Dr. Yusuf Rahman',
+            staffUids: [DEMO_UIDS.ADMIN, DEMO_UIDS.TEACHER],
+            inviteEmails: ['maryam@bayaan.edu', 'admin@bayaan.edu'],
+            scheduledLabel: 'Wed 2:00 PM (Faculty Lounge)',
+            notes: 'Aligning MS/HS proctor policies, BA CW/HW pacing, and breakout templates.',
+            liveSessionActive: false,
+            isDemoOnly: true,
+            createdAt: tAgo(90),
+          },
+        ],
       };
     };
 
     const normalizeStore = (parsed) => ({
       ...parsed,
-      users: Array.isArray(parsed.users) ? parsed.users : [],
+      users: (Array.isArray(parsed.users) ? parsed.users : []).map((u) => ({
+        bio: '',
+        gradeLevel: '',
+        division: 'ALL',
+        ...u,
+      })),
       classrooms: (Array.isArray(parsed.classrooms) ? parsed.classrooms : []).map((c) => ({
         muteStudentChat: false,
         proctorModeActive: false,
@@ -2341,6 +2570,8 @@
         screenShareTitle: '',
         screenShareBody: '',
         lessonTimerEndMs: 0,
+        breakoutTimerEndMs: 0,
+        breakoutSelfSelect: false,
         division: 'ALL',
         baCourseCode: '',
         forceStudentCamerasOn: false,
@@ -2365,6 +2596,25 @@
         breakoutRooms: Array.isArray(c?.breakoutRooms) ? c.breakoutRooms : [],
         liveAgenda: Array.isArray(c?.liveAgenda) ? c.liveAgenda : [],
         pulseSignals: c?.pulseSignals && typeof c.pulseSignals === 'object' && !Array.isArray(c.pulseSignals) ? c.pulseSignals : {},
+      })),
+      meetings: (Array.isArray(parsed.meetings) ? parsed.meetings : []).map((m) => ({
+        meetingType: 'PARENT_TEACHER',
+        courseId: '',
+        courseTitle: '',
+        scheduledLabel: 'Open Room',
+        notes: '',
+        liveSessionActive: false,
+        isDemoOnly: false,
+        ...m,
+        staffUids: Array.isArray(m?.staffUids) ? m.staffUids : [],
+        inviteEmails: Array.isArray(m?.inviteEmails) ? m.inviteEmails : [],
+        liveParticipants: Array.isArray(m?.liveParticipants) ? m.liveParticipants : [],
+        breakoutRooms: Array.isArray(m?.breakoutRooms) ? m.breakoutRooms : [],
+        liveAgenda: Array.isArray(m?.liveAgenda) ? m.liveAgenda : [],
+        waitingRoomUids: Array.isArray(m?.waitingRoomUids) ? m.waitingRoomUids : [],
+        admittedLiveUids: Array.isArray(m?.admittedLiveUids) ? m.admittedLiveUids : [],
+        kickedLiveUids: Array.isArray(m?.kickedLiveUids) ? m.kickedLiveUids : [],
+        pulseSignals: m?.pulseSignals && typeof m.pulseSignals === 'object' && !Array.isArray(m.pulseSignals) ? m.pulseSignals : {},
       })),
       messages: parsed.messages || {},
       classwork: parsed.classwork || {},
@@ -2426,9 +2676,26 @@
       const [divisionFilter, setDivisionFilter] = useState('ALL'); // 'ALL' | 'ES' | 'MS' | 'HS'
       const [activeTab, setActiveTab] = useState(0); // 0: Chat, 1: Classwork, 2: Proctor, 3: Roster
       const [classworkSubTab, setClassworkSubTab] = useState(0); // 0: BA CW/HW & Grades, 1: Resource Library, 2: Daily Progress
-      const [darkMode, setDarkMode] = useState(() => {
-        try { return localStorage.getItem('bayaan_dark') === '1'; } catch { return false; }
+      const [uiTheme, setUiTheme] = useState(() => {
+        try { return localStorage.getItem('bayaan_theme') || 'EMERALD'; } catch { return 'EMERALD'; }
       });
+      const [uiMode, setUiMode] = useState(() => {
+        try {
+          const saved = localStorage.getItem('bayaan_mode');
+          if (saved) return saved;
+          return localStorage.getItem('bayaan_dark') === '1' ? 'DARK' : 'LIGHT';
+        } catch {
+          return 'LIGHT';
+        }
+      });
+      const darkMode = uiMode === 'DARK';
+      const setDarkMode = useCallback((valOrFn) => {
+        setUiMode((prev) => {
+          const prevDark = prev === 'DARK';
+          const nextDark = typeof valOrFn === 'function' ? valOrFn(prevDark) : !!valOrFn;
+          return nextDark ? 'DARK' : 'LIGHT';
+        });
+      }, []);
       const [liteMode, setLiteMode] = useState(detectDefaultLiteMode);
       const [toast, setToast] = useState(null);
       const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -2456,6 +2723,7 @@
       const [showJoinBaModal, setShowJoinBaModal] = useState(false);
       const [showClassControlsModal, setShowClassControlsModal] = useState(false);
       const [showTutorialModal, setShowTutorialModal] = useState(false);
+      const [showManageAccountModal, setShowManageAccountModal] = useState(false);
 
       const channelRef = useRef(null);
 
@@ -2507,10 +2775,22 @@
       }, []);
 
       useEffect(() => {
-        if (darkMode) document.documentElement.classList.add('dark');
+        try {
+          document.documentElement.setAttribute('data-theme', uiTheme || 'EMERALD');
+          localStorage.setItem('bayaan_theme', uiTheme || 'EMERALD');
+        } catch {}
+      }, [uiTheme]);
+
+      useEffect(() => {
+        if (uiMode === 'DARK') document.documentElement.classList.add('dark');
         else document.documentElement.classList.remove('dark');
-        try { localStorage.setItem('bayaan_dark', darkMode ? '1' : '0'); } catch {}
-      }, [darkMode]);
+        if (uiMode === 'CONTRAST') document.documentElement.classList.add('high-contrast');
+        else document.documentElement.classList.remove('high-contrast');
+        try {
+          localStorage.setItem('bayaan_mode', uiMode || 'LIGHT');
+          localStorage.setItem('bayaan_dark', uiMode === 'DARK' ? '1' : '0');
+        } catch {}
+      }, [uiMode]);
 
       useEffect(() => {
         if (liteMode) document.documentElement.classList.add('lite-mode');
@@ -2615,14 +2895,97 @@
         }
       }, [visibleClassrooms, selectedClassId]);
 
+      const visibleMeetings = useMemo(() => {
+        if (!currentUser) return [];
+        const emailLower = (currentUser.email || '').trim().toLowerCase();
+        return (store.meetings || []).filter((m) => {
+          if (!isDemoSession && m.isDemoOnly) return false;
+          if (currentUser.role === 'ADMIN') return true;
+          if (currentUser.role === 'TEACHER') {
+            return (
+              m.meetingType === 'STAFF' ||
+              m.hostUid === currentUser.uid ||
+              (m.staffUids || []).includes(currentUser.uid) ||
+              (emailLower && (m.inviteEmails || []).map((e) => e.toLowerCase()).includes(emailLower)) ||
+              m.meetingType === 'PARENT_TEACHER'
+            );
+          }
+          if (currentUser.role === 'PARENT') {
+            if (m.meetingType !== 'PARENT_TEACHER') return false;
+            const childCourseIds = visibleClassrooms.map((c) => c.id);
+            return (
+              (emailLower && (m.inviteEmails || []).map((e) => e.toLowerCase()).includes(emailLower)) ||
+              (m.courseId && childCourseIds.includes(m.courseId)) ||
+              (m.inviteEmails || []).length === 0
+            );
+          }
+          return false;
+        });
+      }, [store.meetings, currentUser, isDemoSession, visibleClassrooms]);
+
+      const activeLiveMeetingsCount = useMemo(
+        () => visibleMeetings.filter((m) => m.liveSessionActive).length,
+        [visibleMeetings]
+      );
+
       const activeClassroom = useMemo(
         () => visibleClassrooms.find((c) => c.id === selectedClassId) || null,
         [visibleClassrooms, selectedClassId]
       );
-      const liveClassroom = useMemo(
-        () => visibleClassrooms.find((c) => c.id === liveClassId) || null,
-        [visibleClassrooms, liveClassId]
-      );
+      const liveClassroom = useMemo(() => {
+        const cls = visibleClassrooms.find((c) => c.id === liveClassId);
+        if (cls) return cls;
+        const mtg = (store.meetings || []).find((m) => m.id === liveClassId);
+        if (!mtg) return null;
+        return {
+          id: mtg.id,
+          title: mtg.title,
+          description: `${mtg.meetingType === 'STAFF' ? 'Faculty & Staff Meeting' : 'Parent–Teacher Conference'} • ${mtg.scheduledLabel}`,
+          channelType: 'MEETING',
+          ownerId: mtg.hostUid,
+          staffUids: mtg.staffUids || [mtg.hostUid],
+          coTeacherEmails: [],
+          studentUids: [],
+          enrolledEmails: mtg.inviteEmails || [],
+          approvedParentUids: currentUser?.role === 'PARENT' ? [currentUser.uid] : [],
+          muteStudentChat: false,
+          proctorModeActive: false,
+          screenShareProctorRequired: false,
+          dailyProgressEnabled: false,
+          pinnedAnnouncementId: '',
+          pinnedAnnouncementText: mtg.notes || '',
+          liveSessionActive: !!mtg.liveSessionActive,
+          liveHostName: mtg.hostName || '',
+          classLocked: false,
+          whiteboardLocked: false,
+          screenShareAllowedForStudents: true,
+          spotlightUid: '',
+          screenShareActive: !!mtg.screenShareActive,
+          screenSharePresenterUid: mtg.screenSharePresenterUid || '',
+          screenSharePresenterName: mtg.screenSharePresenterName || '',
+          screenShareTitle: mtg.screenShareTitle || '',
+          screenShareBody: mtg.screenShareBody || '',
+          screenShareFrameUrl: mtg.screenShareFrameUrl || '',
+          lessonTimerEndMs: Number(mtg.lessonTimerEndMs || 0),
+          breakoutTimerEndMs: Number(mtg.breakoutTimerEndMs || 0),
+          breakoutSelfSelect: !!mtg.breakoutSelfSelect,
+          division: 'ALL',
+          baCourseCode: mtg.meetingType === 'STAFF' ? 'STAFF SYNC' : 'CONFERENCE',
+          forceStudentCamerasOn: false,
+          reactionsLocked: false,
+          autoMuteOnJoin: false,
+          waitingRoomEnabled: false,
+          waitingRoomUids: Array.isArray(mtg.waitingRoomUids) ? mtg.waitingRoomUids : [],
+          admittedLiveUids: Array.isArray(mtg.admittedLiveUids) ? mtg.admittedLiveUids : [],
+          kickedLiveUids: Array.isArray(mtg.kickedLiveUids) ? mtg.kickedLiveUids : [],
+          liveParticipants: Array.isArray(mtg.liveParticipants) ? mtg.liveParticipants : [],
+          breakoutRoomsOpen: !!mtg.breakoutRoomsOpen,
+          breakoutBroadcast: mtg.breakoutBroadcast || '',
+          breakoutRooms: Array.isArray(mtg.breakoutRooms) ? mtg.breakoutRooms : [],
+          liveAgenda: Array.isArray(mtg.liveAgenda) ? mtg.liveAgenda : [],
+          pulseSignals: mtg.pulseSignals || {},
+        };
+      }, [visibleClassrooms, store.meetings, liveClassId, currentUser]);
 
       const isStaff = !!(currentUser && isStaffRole(currentUser.role));
       const allClassItems = useMemo(
@@ -2957,10 +3320,116 @@
       // CLASSROOM, COURSE PACKS & BAYAAN BUCKS MUTATIONS
       // -----------------------------------------------------------------------
       const updateClassroom = (classId, patchFn) => {
+        if (String(classId || '').startsWith('mtg_')) {
+          updateStore((prev) => ({
+            ...prev,
+            meetings: (prev.meetings || []).map((m) => (m.id === classId ? patchFn(m) : m)),
+          }));
+          return;
+        }
         updateStore((prev) => ({
           ...prev,
           classrooms: prev.classrooms.map((c) => (c.id === classId ? patchFn(c) : c)),
         }));
+      };
+
+      const handleUpdateAccountProfile = ({
+        name,
+        institutionName,
+        division,
+        gradeLevel,
+        bio,
+        linkedStudentEmail,
+        dailyProgressEnabled,
+        newPassword,
+      }) => {
+        if (!currentUser) return;
+        updateStore((prev) => ({
+          ...prev,
+          users: prev.users.map((u) => {
+            if (u.uid !== currentUser.uid) return u;
+            return {
+              ...u,
+              name: (name || '').trim() || u.name,
+              institutionName: (institutionName || '').trim() || u.institutionName || 'Bayaan Academy',
+              division: division || u.division || 'ALL',
+              gradeLevel: (gradeLevel || '').trim(),
+              bio: (bio || '').trim(),
+              linkedStudentEmail: u.role === 'PARENT' ? (linkedStudentEmail || '').trim().toLowerCase() : u.linkedStudentEmail,
+              dailyProgressEnabled: dailyProgressEnabled !== false,
+              passwordHash: (newPassword || '').trim() ? simpleHash(newPassword.trim()) : u.passwordHash,
+            };
+          }),
+        }));
+        notify('✅ Account profile saved!');
+      };
+
+      const handleCreateMeeting = ({
+        title,
+        meetingType,
+        courseId,
+        inviteEmailsRaw,
+        scheduledLabel,
+        notes,
+        startImmediately,
+      }) => {
+        if (!currentUser || !isStaffRole(currentUser.role)) return null;
+        const cleanTitle = (title || '').trim();
+        if (!cleanTitle) return null;
+        const selectedCourse = (store.classrooms || []).find((c) => c.id === courseId) || null;
+        const inviteEmails = parseEmailList(inviteEmailsRaw);
+        const mtgId = uidGen('mtg');
+        const newMtg = {
+          id: mtgId,
+          title: cleanTitle,
+          meetingType: meetingType === 'STAFF' ? 'STAFF' : 'PARENT_TEACHER',
+          courseId: selectedCourse?.id || '',
+          courseTitle: selectedCourse?.title || (meetingType === 'STAFF' ? 'Faculty Team' : 'General Conference'),
+          hostUid: currentUser.uid,
+          hostName: currentUser.name,
+          staffUids: [currentUser.uid],
+          inviteEmails,
+          scheduledLabel: (scheduledLabel || '').trim() || (startImmediately ? 'Live Right Now' : 'Scheduled Open Room'),
+          notes: (notes || '').trim(),
+          liveSessionActive: !!startImmediately,
+          isDemoOnly: isDemoSession,
+          createdAt: Date.now(),
+          liveParticipants: [],
+          breakoutRooms: [],
+          liveAgenda: [
+            { id: uidGen('ag'), label: '1. Opening Salaam & Agenda', done: false },
+            { id: uidGen('ag'), label: '2. Student Progress / Action Items', done: false },
+          ],
+        };
+        updateStore((prev) => ({
+          ...prev,
+          meetings: [newMtg, ...(prev.meetings || [])],
+        }));
+        if (startImmediately) {
+          unlockWebAudio();
+          setLiveClassId(mtgId);
+          setLiveMinimized(false);
+          notify(`🎥 Started Live Meeting: ${cleanTitle}`);
+        } else {
+          notify(`📅 Scheduled Meeting: ${cleanTitle}`);
+        }
+        return newMtg;
+      };
+
+      const enterLiveForMeeting = (meetingId) => {
+        const target = (store.meetings || []).find((m) => m.id === meetingId);
+        if (!target || !currentUser) return;
+        unlockWebAudio();
+        if (isStaffRole(currentUser.role) && !target.liveSessionActive) {
+          updateClassroom(target.id, (m) => ({
+            ...m,
+            liveSessionActive: true,
+            liveHostName: currentUser.name,
+          }));
+        }
+        setLiveClassId(target.id);
+        setLiveMinimized(false);
+        setMobileSidebarOpen(false);
       };
 
       const enterLiveForClass = async (classId) => {
@@ -2975,6 +3444,7 @@
           notify('You were removed from this live session by the instructor.');
           return;
         }
+        unlockWebAudio();
         let acquiredStream = null;
         if (!staff && currentUser.role === 'STUDENT' && target.screenShareProctorRequired) {
           const res = await requestBrowserScreenStream();
@@ -3799,9 +4269,14 @@
                   <p className="text-xs font-semibold truncate">{currentUser.name}</p>
                   <p className="text-[11px] text-emerald-200 truncate">{currentUser.email}</p>
                 </div>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-white/20 text-white shrink-0">
-                  {currentUser.role}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowManageAccountModal(true)}
+                  className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-white/20 hover:bg-white/30 text-white shrink-0"
+                  title="Manage Account, Themes & Display Modes"
+                >
+                  ⚙️ Account
+                </button>
               </div>
             </div>
 
@@ -3910,6 +4385,27 @@
                         : 'bg-emerald-100 text-emerald-800'
                     }`}>
                       {staffFlaggedAttendanceCount > 0 ? `${staffFlaggedAttendanceCount} flagged` : '4w'}
+                    </span>
+                  </button>
+                )}
+                {(isStaff || currentUser.role === 'PARENT') && (
+                  <button
+                    onClick={() => { setViewMode('MEETINGS'); setMobileSidebarOpen(false); }}
+                    className={`w-full px-3 py-2.5 rounded-xl flex items-center justify-between text-xs font-bold border transition ${
+                      viewMode === 'MEETINGS'
+                        ? 'bg-emerald-700 text-white border-emerald-700 shadow-sm'
+                        : 'bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                    }`}
+                  >
+                    <span>🤝 {isStaff ? 'Parent & Staff Meetings' : 'Live Conferences'}</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                      viewMode === 'MEETINGS'
+                        ? 'bg-white/20 text-white'
+                        : activeLiveMeetingsCount > 0
+                        ? 'bg-rose-600 text-white'
+                        : 'bg-emerald-100 text-emerald-800'
+                    }`}>
+                      {activeLiveMeetingsCount > 0 ? `${activeLiveMeetingsCount} LIVE` : visibleMeetings.length}
                     </span>
                   </button>
                 )}
@@ -4102,6 +4598,8 @@
                     <h2 className="font-bold text-lg truncate">
                       {viewMode === 'PARENT_GUARDIAN'
                         ? 'Parent Guardian View (Read-Only)'
+                        : viewMode === 'MEETINGS'
+                        ? 'Parent–Teacher & Staff Live Meetings'
                         : viewMode === 'BAYAAN_HUB'
                         ? 'Interactive Bayaan Hub'
                         : viewMode === 'ATTENDANCE_TRENDS'
@@ -4141,6 +4639,13 @@
 
               {/* Organized Right Action Toolbar (generous spacing & visual dividers) */}
               <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <button
+                  onClick={() => setShowManageAccountModal(true)}
+                  className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold flex items-center gap-1.5"
+                >
+                  🎨 Account &amp; Theme
+                </button>
+                <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 hidden sm:block" />
                 <button
                   onClick={() => setShowTutorialModal(true)}
                   className="px-3.5 py-2 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/70 dark:bg-teal-950/40 text-teal-900 dark:text-teal-200 hover:bg-teal-100 text-xs font-bold flex items-center gap-1.5"
@@ -4209,15 +4714,37 @@
               <ParentGuardianViewScreen
                 user={currentUser}
                 users={store.users}
-                classrooms={allClassItems}
+                classrooms={visibleClassrooms}
                 classworkMap={store.classwork}
                 submissionsMap={store.submissions}
                 proctorSessionsMap={store.proctorSessions}
                 attendanceMap={store.attendance}
                 classLogsMap={store.classLogs}
+                messagesMap={store.messages}
+                hubPosts={visibleHubPosts}
+                meetings={visibleMeetings}
+                onJoinClassLive={(cid) => enterLiveForClass(cid)}
+                onJoinMeeting={(mid) => enterLiveForMeeting(mid)}
                 onOpenJoinCode={() => setShowJoinBaModal(true)}
+                onOpenManageAccount={() => setShowManageAccountModal(true)}
                 onOpenTutorial={() => setShowTutorialModal(true)}
                 notify={notify}
+              />
+            ) : viewMode === 'MEETINGS' && (isStaff || currentUser.role === 'PARENT') ? (
+              <MeetingsViewScreen
+                user={currentUser}
+                isStaff={isStaff}
+                classrooms={allClassItems}
+                meetings={visibleMeetings}
+                onCreateMeeting={handleCreateMeeting}
+                onJoinMeeting={enterLiveForMeeting}
+                onDeleteMeeting={(mid) => {
+                  updateStore((prev) => ({
+                    ...prev,
+                    meetings: (prev.meetings || []).filter((m) => m.id !== mid),
+                  }));
+                  notify('Removed scheduled meeting.');
+                }}
               />
             ) : viewMode === 'BAYAAN_HUB' ? (
               <BayaanHubScreen
@@ -4755,9 +5282,31 @@
                 else if (action === 'HUB') setViewMode('BAYAAN_HUB');
                 else if (action === 'COURSES') setViewMode('ALL_COURSES');
                 else if (action === 'TRENDS' && isStaff) setViewMode('ATTENDANCE_TRENDS');
+                else if (action === 'MEETINGS' && (isStaff || currentUser?.role === 'PARENT')) setViewMode('MEETINGS');
+                else if (action === 'ACCOUNT') setShowManageAccountModal(true);
                 else if (action === 'JOIN') setShowJoinBaModal(true);
                 else if (action === 'CREATE_COURSE' && isStaff) setShowCreateClassModal(true);
               }}
+            />
+          )}
+
+          {showManageAccountModal && (
+            <ManageAccountModal
+              user={currentUser}
+              uiTheme={uiTheme}
+              uiMode={uiMode}
+              liteMode={liteMode}
+              targetGrade={studentTargetGrade}
+              onChangeTheme={(t) => { setUiTheme(t); notify(`🎨 Theme changed to ${t}`); }}
+              onChangeMode={(m) => { setUiMode(m); notify(`Display mode: ${m}`); }}
+              onToggleLite={() => setLiteMode((v) => !v)}
+              onSaveProfile={handleUpdateAccountProfile}
+              onSaveTargetGrade={handleUpdateTargetGrade}
+              onOpenBucksVault={() => {
+                setShowManageAccountModal(false);
+                setViewMode('BUCKS_CENTER');
+              }}
+              onClose={() => setShowManageAccountModal(false)}
             />
           )}
 
@@ -5228,39 +5777,55 @@
       };
 
       const startVoiceNote = async () => {
+        unlockWebAudio();
         setRecSeconds(0);
         audioChunksRef.current = [];
         try {
           if (navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined') {
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
             recStreamRef.current = stream;
-            const mr = new MediaRecorder(stream);
-            mr.ondataavailable = (ev) => { if (ev.data.size > 0) audioChunksRef.current.push(ev.data); };
+            const mime = pickSupportedAudioMimeType();
+            const mr = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+            mr.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) audioChunksRef.current.push(ev.data); };
             mr.onstop = () => {
               stream.getTracks().forEach((t) => t.stop());
               recStreamRef.current = null;
-              const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-              const audioUrl = URL.createObjectURL(blob);
-              onUpdateMessages([
-                ...messages,
-                {
-                  id: uidGen('vmsg'),
-                  senderId: user.uid,
-                  senderName: user.name,
-                  senderRole: user.role,
-                  text: `🎙️ Voice Recitation Note (${Math.max(1, recSeconds)}s)`,
-                  audioUrl,
-                  pinned: false,
-                  createdAt: Date.now(),
-                },
-              ]);
+              const blob = new Blob(audioChunksRef.current, { type: mr.mimeType || mime || 'audio/webm' });
+              const pushVoiceMessage = (resolvedUrl) => {
+                onUpdateMessages([
+                  ...messages,
+                  {
+                    id: uidGen('vmsg'),
+                    senderId: user.uid,
+                    senderName: user.name,
+                    senderRole: user.role,
+                    text: `🎙️ Voice Recitation Note (${Math.max(1, recSeconds)}s)`,
+                    audioUrl: resolvedUrl,
+                    pinned: false,
+                    createdAt: Date.now(),
+                  },
+                ]);
+              };
+              if (blob.size > 0 && blob.size <= 1600000 && typeof FileReader !== 'undefined') {
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                  const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+                  pushVoiceMessage(dataUrl || URL.createObjectURL(blob));
+                };
+                reader.onerror = () => pushVoiceMessage(URL.createObjectURL(blob));
+                reader.readAsDataURL(blob);
+              } else {
+                pushVoiceMessage(URL.createObjectURL(blob));
+              }
             };
             mr.start();
             mediaRecorderRef.current = mr;
             setRecording(true);
             return;
           }
-        } catch {}
+        } catch {
+          notify('⚠️ Microphone access blocked — sent a timed text voice note instead.');
+        }
         // Fallback timed note if browser mic permission is unavailable
         mediaRecorderRef.current = null;
         recStreamRef.current = null;
@@ -5447,7 +6012,13 @@
                 </div>
                 <p className="text-sm text-slate-800 dark:text-slate-200 whitespace-pre-wrap">{msg.text}</p>
                 {msg.audioUrl && (
-                  <audio controls src={msg.audioUrl} className="mt-2 w-full max-w-xs h-8" />
+                  <audio
+                    controls
+                    preload="metadata"
+                    onPlay={() => unlockWebAudio()}
+                    src={msg.audioUrl}
+                    className="mt-2 w-full max-w-xs h-8"
+                  />
                 )}
               </div>
             ))}
@@ -8324,10 +8895,11 @@
       const [slideTitle, setSlideTitle] = useState(`${classroom.title} — Live Slide`);
       const [slideBody, setSlideBody] = useState('Surah Al-Mulk (Verses 1–5)\n• Practice Madd Munfasil (4–5 counts)\n• Observe Qalqalah on ending consonants');
 
-      // Class Next Generation Classroom Features State
+      // Class Next Generation Classroom Features + Sound / WebRTC Audio Mesh State
       const [viewLayout, setViewLayout] = useState('PODIUM_SEATING'); // 'PODIUM_SEATING' | 'GALLERY' | 'FOCUS'
       const [showTeachingTools, setShowTeachingTools] = useState(false);
       const [showBreakoutsPanel, setShowBreakoutsPanel] = useState(false);
+      const [showAssistantMenu, setShowAssistantMenu] = useState(false);
       const [showAgendaPanel, setShowAgendaPanel] = useState(true);
       const [agendaInput, setAgendaInput] = useState('');
       const [coldCallPicked, setColdCallPicked] = useState(null);
@@ -8339,6 +8911,11 @@
       const [brushWidth, setBrushWidth] = useState(3);
       const [boardGrid, setBoardGrid] = useState(true);
       const [boardStampText, setBoardStampText] = useState('');
+      const [speakerMuted, setSpeakerMuted] = useState(false);
+      const [speakerVolume, setSpeakerVolume] = useState(0.85);
+      const [audioStatusMsg, setAudioStatusMsg] = useState('Tap Speaker Test or toggle Mic to verify live sound.');
+      const [isTestingMicEcho, setIsTestingMicEcho] = useState(false);
+      const [peerAudioCount, setPeerAudioCount] = useState(0);
 
       const camVideoRef = useRef(null);
       const camStreamRef = useRef(null);
@@ -8352,6 +8929,12 @@
       const boardHistoryRef = useRef([]);
       const forcedAttemptedRef = useRef(false);
       const micUserToggledRef = useRef(false);
+      const micStreamRef = useRef(null);
+      const rtcChannelRef = useRef(null);
+      const peerConnsRef = useRef(new Map());
+      const remoteAudioElsRef = useRef(new Map());
+      const remoteAudioHostRef = useRef(null);
+      const echoAudioRef = useRef(null);
       const [brushColor, setBrushColor] = useState('#34d399');
 
       // Register student in waiting room queue if Waiting Room is enabled
@@ -8397,16 +8980,189 @@
 
       const unreadChatCount = showChat ? 0 : Math.max(0, messages.length - seenMsgCount);
 
-      // Focus timer tick
+      // Focus & Breakout timer tick
       useEffect(() => {
-        if (!classroom.lessonTimerEndMs || classroom.lessonTimerEndMs <= Date.now()) return;
+        const hasLesson = classroom.lessonTimerEndMs > Date.now();
+        const hasBreakout = classroom.breakoutTimerEndMs > Date.now();
+        if (!hasLesson && !hasBreakout) return;
         const id = setInterval(() => setTimerNow(Date.now()), 1000);
         return () => clearInterval(id);
-      }, [classroom.lessonTimerEndMs]);
+      }, [classroom.lessonTimerEndMs, classroom.breakoutTimerEndMs]);
 
       const remainingSec = classroom.lessonTimerEndMs > timerNow
         ? Math.ceil((classroom.lessonTimerEndMs - timerNow) / 1000)
         : 0;
+      const remainingBreakoutSec = classroom.breakoutTimerEndMs > timerNow
+        ? Math.ceil((classroom.breakoutTimerEndMs - timerNow) / 1000)
+        : 0;
+
+      // Play subtle join chime & unlock browser WebAudio on room entry
+      useEffect(() => {
+        if (isKicked || needsWaitingAdmission) return;
+        playPortalChime('join', speakerVolume, speakerMuted);
+      }, []);
+
+      // Sync speaker volume / mute across all attached WebRTC remote audio elements
+      useEffect(() => {
+        remoteAudioElsRef.current.forEach((audioEl) => {
+          try {
+            audioEl.muted = !!speakerMuted;
+            audioEl.volume = Math.max(0, Math.min(1, Number(speakerVolume) || 0.85));
+            if (!speakerMuted && audioEl.paused) {
+              audioEl.play().catch(() => {});
+            }
+          } catch {}
+        });
+      }, [speakerMuted, speakerVolume, peerAudioCount]);
+
+      // WebRTC Peer Audio Mesh over BroadcastChannel (connects live sound across open tabs/participants)
+      useEffect(() => {
+        if (isKicked || needsWaitingAdmission || typeof RTCPeerConnection === 'undefined') return undefined;
+        let bc = null;
+        const createPeer = (remoteUid) => {
+          if (peerConnsRef.current.has(remoteUid)) return peerConnsRef.current.get(remoteUid);
+          const pc = new RTCPeerConnection({
+            iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+          });
+          if (micStreamRef.current) {
+            micStreamRef.current.getAudioTracks().forEach((tr) => {
+              tr.enabled = !!micOn;
+              pc.addTrack(tr, micStreamRef.current);
+            });
+          }
+          pc.onicecandidate = (ev) => {
+            if (ev.candidate && rtcChannelRef.current) {
+              rtcChannelRef.current.postMessage({
+                type: 'ICE',
+                from: user.uid,
+                to: remoteUid,
+                candidate: ev.candidate.toJSON ? ev.candidate.toJSON() : ev.candidate,
+              });
+            }
+          };
+          pc.ontrack = (ev) => {
+            const stream = (ev.streams && ev.streams[0]) || new MediaStream([ev.track]);
+            let el = remoteAudioElsRef.current.get(remoteUid);
+            if (!el) {
+              el = document.createElement('audio');
+              el.autoplay = true;
+              el.playsInline = true;
+              if (remoteAudioHostRef.current) remoteAudioHostRef.current.appendChild(el);
+              remoteAudioElsRef.current.set(remoteUid, el);
+            }
+            el.srcObject = stream;
+            el.muted = !!speakerMuted;
+            el.volume = Math.max(0, Math.min(1, Number(speakerVolume) || 0.85));
+            el.play().catch(() => {});
+            setPeerAudioCount(remoteAudioElsRef.current.size);
+            setAudioStatusMsg(`🔊 Connected live peer audio (${remoteAudioElsRef.current.size})`);
+          };
+          pc.onconnectionstatechange = () => {
+            if (['failed', 'closed', 'disconnected'].includes(pc.connectionState)) {
+              const el = remoteAudioElsRef.current.get(remoteUid);
+              if (el) {
+                el.srcObject = null;
+                el.remove();
+                remoteAudioElsRef.current.delete(remoteUid);
+                setPeerAudioCount(remoteAudioElsRef.current.size);
+              }
+            }
+          };
+          peerConnsRef.current.set(remoteUid, pc);
+          return pc;
+        };
+
+        try {
+          bc = new BroadcastChannel(`live_ba_rtc_v1_${classroom.id}`);
+          rtcChannelRef.current = bc;
+          bc.onmessage = async (evt) => {
+            const d = evt.data || {};
+            if (!d.from || d.from === user.uid) return;
+            if (d.to && d.to !== user.uid) return;
+            try {
+              if (d.type === 'HELLO') {
+                const pc = createPeer(d.from);
+                if (user.uid < d.from) {
+                  const offer = await pc.createOffer({ offerToReceiveAudio: true });
+                  await pc.setLocalDescription(offer);
+                  bc.postMessage({ type: 'OFFER', from: user.uid, to: d.from, sdp: pc.localDescription });
+                }
+              } else if (d.type === 'OFFER' && d.sdp) {
+                const pc = createPeer(d.from);
+                await pc.setRemoteDescription(new RTCSessionDescription(d.sdp));
+                const answer = await pc.createAnswer();
+                await pc.setLocalDescription(answer);
+                bc.postMessage({ type: 'ANSWER', from: user.uid, to: d.from, sdp: pc.localDescription });
+              } else if (d.type === 'ANSWER' && d.sdp) {
+                const pc = peerConnsRef.current.get(d.from);
+                if (pc && pc.signalingState !== 'stable') {
+                  await pc.setRemoteDescription(new RTCSessionDescription(d.sdp));
+                }
+              } else if (d.type === 'ICE' && d.candidate) {
+                const pc = peerConnsRef.current.get(d.from);
+                if (pc) await pc.addIceCandidate(new RTCIceCandidate(d.candidate)).catch(() => {});
+              }
+            } catch {}
+          };
+          bc.postMessage({ type: 'HELLO', from: user.uid });
+        } catch {}
+
+        return () => {
+          peerConnsRef.current.forEach((pc) => { try { pc.close(); } catch {} });
+          peerConnsRef.current.clear();
+          remoteAudioElsRef.current.forEach((el) => { try { el.srcObject = null; el.remove(); } catch {} });
+          remoteAudioElsRef.current.clear();
+          setPeerAudioCount(0);
+          try { if (bc) bc.close(); } catch {}
+          rtcChannelRef.current = null;
+        };
+      }, [classroom.id, user.uid, isKicked, needsWaitingAdmission]);
+
+      const runMicToSpeakerTest = useCallback(async () => {
+        unlockWebAudio();
+        if (isTestingMicEcho) return;
+        if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+          const ok = playPortalChime('test', speakerVolume, speakerMuted);
+          setAudioStatusMsg(ok ? '🔊 Played speaker test chime (Browser mic recording unavailable here).' : '⚠️ Unmute speaker to hear audio.');
+          return;
+        }
+        setIsTestingMicEcho(true);
+        setAudioStatusMsg('🎙️ Recording 2.5s sample — speak now...');
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+          const mime = pickSupportedAudioMimeType();
+          const mr = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+          const chunks = [];
+          mr.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+          mr.onstop = () => {
+            stream.getTracks().forEach((t) => t.stop());
+            setIsTestingMicEcho(false);
+            const blob = new Blob(chunks, { type: mr.mimeType || mime || 'audio/webm' });
+            const url = URL.createObjectURL(blob);
+            try {
+              const audio = echoAudioRef.current || new Audio();
+              echoAudioRef.current = audio;
+              audio.src = url;
+              audio.muted = !!speakerMuted;
+              audio.volume = Math.max(0, Math.min(1, Number(speakerVolume) || 0.85));
+              audio.onended = () => URL.revokeObjectURL(url);
+              audio.play()
+                .then(() => setAudioStatusMsg('🔊 Playing back your 2.5s mic check!'))
+                .catch(() => setAudioStatusMsg('⚠️ Browser blocked playback — unmute Speaker & tap Test Chime.'));
+            } catch {
+              setAudioStatusMsg('Played speaker chime fallback.');
+            }
+          };
+          mr.start();
+          setTimeout(() => {
+            if (mr.state !== 'inactive') mr.stop();
+          }, 2500);
+        } catch {
+          setIsTestingMicEcho(false);
+          playPortalChime('test', speakerVolume, speakerMuted);
+          setAudioStatusMsg('⚠️ Mic permission blocked — played speaker chime instead.');
+        }
+      }, [isTestingMicEcho, speakerMuted, speakerVolume]);
 
       // Clean up streams if kicked
       useEffect(() => {
@@ -8646,9 +9402,15 @@
         }));
       };
 
-      // Real Mic + Live Audio Level Meter (throttled in Chromebook Lite Mode)
+      // Real Mic + Live Audio Level Meter + WebRTC Track Attachment
       useEffect(() => {
-        if (!micOn || isKicked) { setMicLevel(0); return; }
+        if (!micOn || isKicked) {
+          setMicLevel(0);
+          if (micStreamRef.current) {
+            micStreamRef.current.getAudioTracks().forEach((t) => { t.enabled = false; });
+          }
+          return;
+        }
         let cancelled = false;
         let stream, ctx, raf, intervalId;
         (async () => {
@@ -8656,14 +9418,37 @@
             if (!navigator.mediaDevices?.getUserMedia) {
               throw new Error('No mediaDevices');
             }
-            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
             if (cancelled) {
               stream.getTracks().forEach((t) => t.stop());
               return;
             }
+            micStreamRef.current = stream;
+            peerConnsRef.current.forEach((pc, remoteUid) => {
+              try {
+                const senders = pc.getSenders ? pc.getSenders() : [];
+                stream.getAudioTracks().forEach((tr) => {
+                  const existing = senders.find((s) => s.track && s.track.kind === 'audio');
+                  if (existing && typeof existing.replaceTrack === 'function') {
+                    existing.replaceTrack(tr).catch(() => {});
+                  } else {
+                    pc.addTrack(tr, stream);
+                  }
+                });
+                if (rtcChannelRef.current) {
+                  pc.createOffer({ offerToReceiveAudio: true })
+                    .then((offer) => pc.setLocalDescription(offer))
+                    .then(() => {
+                      rtcChannelRef.current?.postMessage({ type: 'OFFER', from: user.uid, to: remoteUid, sdp: pc.localDescription });
+                    })
+                    .catch(() => {});
+                }
+              } catch {}
+            });
+            setAudioStatusMsg('🎙️ Microphone live & streaming to room audio');
             const AudioCtx = window.AudioContext || window.webkitAudioContext;
             if (!AudioCtx) return;
-            ctx = new AudioCtx();
+            ctx = unlockWebAudio() || new AudioCtx();
             const src = ctx.createMediaStreamSource(stream);
             const analyser = ctx.createAnalyser();
             analyser.fftSize = 256;
@@ -8696,15 +9481,17 @@
           cancelled = true;
           if (raf) cancelAnimationFrame(raf);
           if (intervalId) clearInterval(intervalId);
+          micStreamRef.current = null;
           stream?.getTracks().forEach((t) => t.stop());
-          ctx?.close().catch(() => {});
+          if (ctx && ctx !== window.__bayaanAudioCtx) ctx.close().catch(() => {});
         };
-      }, [micOn, liteMode, isKicked, notify]);
+      }, [micOn, liteMode, isKicked, notify, user.uid]);
 
       useEffect(() => () => {
         camStreamRef.current?.getTracks().forEach((t) => t.stop());
         screenStreamRef.current?.getTracks().forEach((t) => t.stop());
         proctorStreamRef.current?.getTracks().forEach((t) => t.stop());
+        micStreamRef.current?.getTracks().forEach((t) => t.stop());
       }, []);
 
       const startDeviceScreenShare = async () => {
@@ -8950,7 +9737,7 @@
               )}
               {classroom.breakoutRoomsOpen && (
                 <span className="px-2 py-0.5 rounded-full bg-purple-900/80 text-purple-200 border border-purple-700 text-[10px] font-bold">
-                  🧩 Breakouts Open ({breakoutRooms.length})
+                  🧩 Breakouts Open ({breakoutRooms.length}){remainingBreakoutSec > 0 ? ` • ${Math.floor(remainingBreakoutSec / 60)}:${String(remainingBreakoutSec % 60).padStart(2, '0')}` : ''}
                 </span>
               )}
               {remainingSec > 0 && (
@@ -8979,6 +9766,42 @@
                   </button>
                 ))}
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  unlockWebAudio();
+                  setSpeakerMuted((m) => !m);
+                }}
+                className={`px-2.5 py-1.5 rounded-xl text-xs font-bold ${
+                  speakerMuted ? 'bg-rose-700 text-white' : 'bg-slate-800 hover:bg-slate-700 text-emerald-300'
+                }`}
+                title="Toggle room speaker audio"
+              >
+                {speakerMuted ? '🔇 Speaker Off' : '🔊 Speaker'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  unlockWebAudio();
+                  setShowAssistantMenu((v) => !v);
+                }}
+                className={`px-2.5 py-1.5 rounded-xl text-xs font-bold ${
+                  showAssistantMenu ? 'bg-amber-500 text-amber-950' : 'bg-slate-800 hover:bg-slate-700 text-amber-300'
+                }`}
+              >
+                🤖 Assistant
+              </button>
+              {(!isStaff && classroom.breakoutRoomsOpen) && (
+                <button
+                  type="button"
+                  onClick={() => setShowBreakoutsPanel((v) => !v)}
+                  className={`px-2.5 py-1.5 rounded-xl text-xs font-bold ${
+                    showBreakoutsPanel ? 'bg-purple-700 text-white' : 'bg-purple-900/70 text-purple-200'
+                  }`}
+                >
+                  🧩 Breakouts
+                </button>
+              )}
               {isStaff && (
                 <>
                   <button
@@ -9508,14 +10331,216 @@
               </div>
             )}
 
+            {/* Class Next-Gen Classroom Assistant & Audio Router Menu */}
+            {showAssistantMenu && (
+              <div className="p-4 rounded-2xl bg-gradient-to-br from-slate-900 via-amber-950/30 to-slate-900 border border-amber-500/60 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-extrabold text-amber-300">
+                      🤖 Class Next-Gen Classroom Assistant &amp; Sound Router
+                    </p>
+                    <p className="text-[11px] text-slate-300">{audioStatusMsg}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-full bg-slate-800 text-[10px] font-bold text-emerald-300">
+                      🎙️ {peerAudioCount} Live Peer Stream{peerAudioCount === 1 ? '' : 's'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowAssistantMenu(false)}
+                      className="text-xs text-slate-400 hover:text-white px-2 py-1"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+
+                {/* Audio Check & Speaker Volume Bar */}
+                <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        unlockWebAudio();
+                        setSpeakerMuted((m) => !m);
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold ${
+                        speakerMuted ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'
+                      }`}
+                    >
+                      {speakerMuted ? '🔇 Speaker Muted' : '🔊 Speaker Active'}
+                    </button>
+                    <label className="flex items-center gap-2 text-[11px] font-bold text-slate-300">
+                      Vol
+                      <input
+                        type="range"
+                        min="0"
+                        max="1"
+                        step="0.05"
+                        value={speakerVolume}
+                        onChange={(e) => {
+                          unlockWebAudio();
+                          setSpeakerVolume(Number(e.target.value));
+                        }}
+                        className="w-24 accent-emerald-500"
+                      />
+                    </label>
+                    <div className="w-20 h-2 bg-slate-800 rounded-full overflow-hidden" title="Live mic VU meter">
+                      <div className="h-full bg-emerald-400 transition-all" style={{ width: `${Math.round(micLevel * 100)}%` }} />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        unlockWebAudio();
+                        const ok = playPortalChime('test', speakerVolume, speakerMuted);
+                        setAudioStatusMsg(ok ? '🔔 Played clean speaker chime — sound output working!' : '⚠️ Unmute speaker first.');
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 text-xs font-bold"
+                    >
+                      🔊 Test Speaker Chime
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isTestingMicEcho}
+                      onClick={runMicToSpeakerTest}
+                      className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-amber-950 text-xs font-extrabold"
+                    >
+                      {isTestingMicEcho ? '🎙️ Recording 2.5s...' : '🎤 2.5s Mic-to-Speaker Test'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Next-Gen Assistant Action Grid */}
+                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                  {isStaff ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const first = raisedHandQueue[0];
+                          if (!first) {
+                            notify('No raised hands in queue right now.');
+                            return;
+                          }
+                          playPortalChime('hand', speakerVolume, speakerMuted);
+                          onUpdateClassroom((c) => ({
+                            ...c,
+                            spotlightUid: first.uid,
+                            liveParticipants: (c.liveParticipants || []).map((p) =>
+                              p.uid === first.uid ? { ...p, handRaised: false, handRaisedAt: 0 } : p
+                            ),
+                          }));
+                          notify(`✋ Called on ${first.name} & spotlit!`);
+                        }}
+                        className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 hover:border-amber-500 text-left text-xs font-bold"
+                      >
+                        ✋ Call Next Hand ({raisedHandQueue.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onUpdateClassroom((c) => ({
+                            ...c,
+                            autoMuteOnJoin: true,
+                            liveParticipants: (c.liveParticipants || []).map((p) =>
+                              p.role === 'STUDENT' ? { ...p, micOn: false } : p
+                            ),
+                          }));
+                          notify('🔇 Muted all student microphones.');
+                        }}
+                        className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 hover:border-rose-500 text-left text-xs font-bold"
+                      >
+                        🔇 Mute All Students
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const liveStudents = stageParticipants.filter((p) => p.role === 'STUDENT');
+                          if (liveStudents.length === 0 || !onAwardBucks) {
+                            notify('No students to award right now.');
+                            return;
+                          }
+                          liveStudents.forEach((st) => onAwardBucks(st.uid, st.name, st.email, 5, 'Live Participation Praise'));
+                          notify(`🪙 Awarded +5 BB praise to ${liveStudents.length} student(s)!`);
+                        }}
+                        className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 hover:border-amber-400 text-left text-xs font-bold text-amber-300"
+                      >
+                        🪙 +5 BB Room Praise
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const summaryText = [
+                            `Live BA Session Summary — ${classroom.title}`,
+                            `Host: ${classroom.liveHostName || user.name}`,
+                            `Participants: ${stageParticipants.length} • Raised Hands: ${raisedHandQueue.length}`,
+                            `Breakout Pods: ${breakoutRooms.length} (${classroom.breakoutRoomsOpen ? 'Open' : 'Closed'})`,
+                            `Messages in Session: ${messages.length}`,
+                          ].join('\n');
+                          copyToClipboard(summaryText);
+                          notify('📋 Copied Live Session Summary to clipboard!');
+                        }}
+                        className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 hover:border-emerald-500 text-left text-xs font-bold"
+                      >
+                        📋 Copy Session Summary
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHandRaised(true);
+                          setHandRaisedAt(Date.now());
+                          playPortalChime('hand', speakerVolume, speakerMuted);
+                          notify('✋ Raised your hand for the teacher!');
+                        }}
+                        className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 hover:border-amber-500 text-left text-xs font-bold"
+                      >
+                        ✋ Raise Hand to Speak
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!myBreakoutRoom) {
+                            notify('Breakout pods are not assigned yet.');
+                            return;
+                          }
+                          setShowBreakoutsPanel(true);
+                          setActiveBreakoutId(myBreakoutRoom.id);
+                        }}
+                        className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 hover:border-purple-500 text-left text-xs font-bold"
+                      >
+                        🧩 Jump to My Breakout Pod
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Class Next-Gen Breakout Rooms Studio (Staff Controls + Student Active Pod) */}
             {(showBreakoutsPanel || classroom.breakoutRoomsOpen) && (
               <div className="p-4 rounded-2xl bg-slate-900 border border-purple-700/60 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="text-xs font-extrabold text-purple-300">
-                      🧩 Breakout Rooms {classroom.breakoutRoomsOpen ? '• LIVE' : '• Standby'}
-                    </p>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="text-xs font-extrabold text-purple-300">
+                        🧩 Breakout Rooms {classroom.breakoutRoomsOpen ? '• LIVE' : '• Standby'}
+                      </p>
+                      {remainingBreakoutSec > 0 && (
+                        <span className="mono px-2 py-0.5 rounded-full bg-purple-950 border border-purple-500 text-[10px] font-extrabold text-purple-200">
+                          ⏱️ {Math.floor(remainingBreakoutSec / 60)}:{String(remainingBreakoutSec % 60).padStart(2, '0')}
+                        </span>
+                      )}
+                      {classroom.breakoutSelfSelect && (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-950 border border-emerald-600 text-[10px] font-bold text-emerald-300">
+                          Self-Select ON
+                        </span>
+                      )}
+                    </div>
                     {classroom.breakoutBroadcast && (
                       <p className="text-[11px] text-amber-300 font-semibold mt-0.5">
                         📣 Broadcast: {classroom.breakoutBroadcast}
@@ -9543,6 +10568,19 @@
                           Auto {cnt} Pods
                         </button>
                       ))}
+                      {[3, 5, 10].map((mins) => (
+                        <button
+                          key={`bt_${mins}`}
+                          type="button"
+                          onClick={() => {
+                            onUpdateClassroom((c) => ({ ...c, breakoutTimerEndMs: Date.now() + mins * 60000 }));
+                            notify(`⏱️ Started ${mins}m Breakout countdown!`);
+                          }}
+                          className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-200 text-[10px] font-bold"
+                        >
+                          ⏱️ {mins}m
+                        </button>
+                      ))}
                       <button
                         type="button"
                         onClick={() => {
@@ -9554,18 +10592,42 @@
                               ? c.breakoutRooms
                               : autoAssignBreakoutRooms({ rooms: [], students: studentList, roomCount: 2 }),
                             breakoutRoomsOpen: !c.breakoutRoomsOpen,
+                            breakoutTimerEndMs: !c.breakoutRoomsOpen ? c.breakoutTimerEndMs : 0,
                           }));
-                          notify(!classroom.breakoutRoomsOpen ? '🧩 Breakout Rooms opened!' : 'Closed Breakout Rooms — returning everyone to Main Stage.');
+                          notify(!classroom.breakoutRoomsOpen ? '🧩 Breakout Rooms opened!' : 'Closed Breakout Rooms — pulled all back to Main Stage.');
                         }}
                         className={`px-3 py-1 rounded-lg text-[11px] font-extrabold ${
                           classroom.breakoutRoomsOpen ? 'bg-rose-600 text-white' : 'bg-purple-600 hover:bg-purple-500 text-white'
                         }`}
                       >
-                        {classroom.breakoutRoomsOpen ? 'Close All Pods' : 'Open Breakouts'}
+                        {classroom.breakoutRoomsOpen ? 'Pull All Back' : 'Open Breakouts'}
                       </button>
                     </div>
                   )}
                 </div>
+
+                {isStaff && (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="inline-flex items-center gap-2 text-[11px] font-semibold text-purple-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={!!classroom.breakoutSelfSelect}
+                        onChange={(e) => onUpdateClassroom((c) => ({ ...c, breakoutSelfSelect: e.target.checked }))}
+                        className="w-3.5 h-3.5 accent-purple-500"
+                      />
+                      Allow students to switch Breakout Pods themselves
+                    </label>
+                    {remainingBreakoutSec > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => onUpdateClassroom((c) => ({ ...c, breakoutTimerEndMs: 0 }))}
+                        className="text-[11px] text-rose-300 hover:underline font-semibold"
+                      >
+                        Clear Timer
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 {isStaff && (
                   <form
@@ -9600,9 +10662,9 @@
                     {breakoutRooms.map((pod) => {
                       const isMine = (pod.memberUids || []).includes(user.uid);
                       const isViewing = focusedBreakoutRoom?.id === pod.id;
-                      const memberNames = (pod.memberUids || []).map((mUid) => {
+                      const memberObjs = (pod.memberUids || []).map((mUid) => {
                         const mp = stageParticipants.find((p) => p.uid === mUid);
-                        return mp ? mp.name : mUid;
+                        return { uid: mUid, name: mp ? mp.name : mUid };
                       });
                       return (
                         <div
@@ -9620,9 +10682,43 @@
                             {pod.helpRequested && <span className="px-1.5 py-0.5 rounded bg-rose-600 text-[9px] font-bold">🙋 Help!</span>}
                           </div>
                           <p className="text-[11px] text-slate-400 truncate">{pod.topic}</p>
-                          <p className="text-[10px] text-purple-200">
-                            {memberNames.length > 0 ? memberNames.join(', ') : 'No members assigned'}
-                          </p>
+                          <div className="space-y-1">
+                            {memberObjs.length === 0 ? (
+                              <p className="text-[10px] text-slate-500">No members assigned</p>
+                            ) : (
+                              memberObjs.map((mem) => (
+                                <div key={mem.uid} className="flex items-center justify-between gap-1 text-[10px] text-purple-200">
+                                  <span className="truncate">• {mem.name}</span>
+                                  {isStaff && breakoutRooms.length > 1 && (
+                                    <select
+                                      aria-label={`Move ${mem.name} to pod`}
+                                      value={pod.id}
+                                      onChange={(e) => {
+                                        const destId = e.target.value;
+                                        if (!destId || destId === pod.id) return;
+                                        onUpdateClassroom((c) => ({
+                                          ...c,
+                                          breakoutRooms: moveParticipantToBreakoutPod({
+                                            rooms: c.breakoutRooms || [],
+                                            participantUid: mem.uid,
+                                            targetRoomId: destId,
+                                          }),
+                                        }));
+                                        notify(`Moved ${mem.name} to another Breakout Pod.`);
+                                      }}
+                                      className="bg-slate-900 border border-slate-700 rounded px-1 py-0.5 text-[9px] text-slate-200"
+                                    >
+                                      {breakoutRooms.map((optPod) => (
+                                        <option key={optPod.id} value={optPod.id}>
+                                          {optPod.id === pod.id ? 'Here' : `→ ${optPod.name}`}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  )}
+                                </div>
+                              ))
+                            )}
+                          </div>
                           <div className="flex flex-wrap gap-1.5">
                             {(isStaff || isMine) && (
                               <button
@@ -9631,6 +10727,26 @@
                                 className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-[10px] font-bold"
                               >
                                 {isViewing ? 'Back to Stage' : 'Enter Pod'}
+                              </button>
+                            )}
+                            {!isStaff && !isMine && classroom.breakoutSelfSelect && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onUpdateClassroom((c) => ({
+                                    ...c,
+                                    breakoutRooms: moveParticipantToBreakoutPod({
+                                      rooms: c.breakoutRooms || [],
+                                      participantUid: user.uid,
+                                      targetRoomId: pod.id,
+                                    }),
+                                  }));
+                                  setActiveBreakoutId(pod.id);
+                                  notify(`Joined ${pod.name}!`);
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-[10px] font-bold"
+                              >
+                                Join Pod
                               </button>
                             )}
                             {!isStaff && isMine && (
@@ -10264,16 +11380,30 @@
           )}
           </div>
 
+          {/* Managed Hidden Audio Output Host for WebRTC Remote Peers */}
+          <div ref={remoteAudioHostRef} className="hidden" aria-hidden="true" />
+
           {/* Bottom Dock */}
           <div className="bg-slate-900 border-t border-slate-800 p-3 flex flex-wrap items-center justify-center gap-2.5">
             <button
               onClick={() => {
+                unlockWebAudio();
                 micUserToggledRef.current = true;
                 setMicOn((v) => !v);
               }}
               className={`px-4 py-2.5 rounded-xl text-xs font-bold ${micOn ? 'bg-emerald-600' : 'bg-rose-900/60'}`}
             >
               {micOn ? '🎙️ Mic On' : '🔇 Muted'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                unlockWebAudio();
+                setSpeakerMuted((v) => !v);
+              }}
+              className={`px-4 py-2.5 rounded-xl text-xs font-bold ${speakerMuted ? 'bg-rose-800' : 'bg-slate-800 hover:bg-slate-700'}`}
+            >
+              {speakerMuted ? '🔇 Audio Off' : '🔊 Audio On'}
             </button>
             <button
               onClick={toggleCamera}
@@ -13094,6 +14224,389 @@
     }
 
     // =========================================================================
+    // MANAGE ACCOUNT, THEMES & DISPLAY MODES MODAL
+    // =========================================================================
+    function ManageAccountModal({
+      user,
+      uiTheme,
+      uiMode,
+      liteMode,
+      targetGrade,
+      onChangeTheme,
+      onChangeMode,
+      onToggleLite,
+      onSaveProfile,
+      onSaveTargetGrade,
+      onOpenBucksVault,
+      onClose,
+    }) {
+      const [name, setName] = useState(user?.name || '');
+      const [institutionName, setInstitutionName] = useState(user?.institutionName || 'Bayaan Academy');
+      const [division, setDivision] = useState(user?.division || 'ALL');
+      const [gradeLevel, setGradeLevel] = useState(user?.gradeLevel || '');
+      const [bio, setBio] = useState(user?.bio || '');
+      const [linkedStudentEmail, setLinkedStudentEmail] = useState(user?.linkedStudentEmail || '');
+      const [dailyProgressEnabled, setDailyProgressEnabled] = useState(user?.dailyProgressEnabled !== false);
+      const [newPassword, setNewPassword] = useState('');
+      const [goalPct, setGoalPct] = useState(targetGrade ? String(targetGrade) : '');
+
+      return (
+        <ModalShell title="⚙️ Manage Account, Themes & Display Modes" onClose={onClose}>
+          <div className="space-y-4">
+            {/* Theme Palette & Mode Studio */}
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                🎨 Portal Color Theme
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {UI_THEMES.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => onChangeTheme(t.id)}
+                    className={`p-2 rounded-xl border text-left text-xs font-bold flex items-center gap-2 transition ${
+                      uiTheme === t.id
+                        ? 'border-slate-900 dark:border-white bg-white dark:bg-slate-900 shadow-sm'
+                        : 'border-slate-200 dark:border-slate-700 opacity-85 hover:opacity-100'
+                    }`}
+                  >
+                    <span className="w-3.5 h-3.5 rounded-full shrink-0" style={{ backgroundColor: t.swatch }} />
+                    <span className="truncate">{t.label}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 pt-1">
+                🌓 Display &amp; Accessibility Mode
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {UI_MODES.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => onChangeMode(m.id)}
+                    className={`px-3 py-1.5 rounded-xl border text-xs font-bold ${
+                      uiMode === m.id
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={onToggleLite}
+                  className={`px-3 py-1.5 rounded-xl border text-xs font-bold ${
+                    liteMode
+                      ? 'bg-amber-400 text-amber-950 border-amber-500'
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  {liteMode ? '⚡ Chromebook Lite ON' : '✨ Smooth Mode'}
+                </button>
+              </div>
+            </div>
+
+            {/* Account Details Form */}
+            <div className="space-y-2.5">
+              <div className="grid sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1">Display Name</label>
+                  <input value={name} onChange={(e) => setName(e.target.value)} className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1">School / Academy</label>
+                  <input value={institutionName} onChange={(e) => setInstitutionName(e.target.value)} className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1">Division</label>
+                  <select value={division} onChange={(e) => setDivision(e.target.value)} className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700">
+                    {DIVISIONS.map((d) => (
+                      <option key={d.code} value={d.code}>{d.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                    {user?.role === 'STUDENT' ? 'Grade Level' : 'Title / Specialty'}
+                  </label>
+                  <input value={gradeLevel} onChange={(e) => setGradeLevel(e.target.value)} placeholder={user?.role === 'STUDENT' ? 'e.g., Grade 7' : 'e.g., Tajweed Lead'} className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+                </div>
+              </div>
+
+              {user?.role === 'PARENT' && (
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1">Linked Student Email</label>
+                  <input type="email" value={linkedStudentEmail} onChange={(e) => setLinkedStudentEmail(e.target.value)} placeholder="student@bayaan.edu" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+                </div>
+              )}
+
+              {user?.role === 'STUDENT' && (
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1">Target Grade Goal (%)</label>
+                  <input type="number" min="50" max="100" value={goalPct} onChange={(e) => setGoalPct(e.target.value)} placeholder="e.g., 90" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-500 mb-1">Short Bio / Notes</label>
+                <textarea rows={2} value={bio} onChange={(e) => setBio(e.target.value)} placeholder="Hifz goals, office hours, or student study notes..." className="w-full p-2.5 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-2.5 items-center">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1">Update Login Password (Optional)</label>
+                  <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="Leave blank to keep current" className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+                </div>
+                <label className="flex items-center justify-between p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold mt-4 sm:mt-5 cursor-pointer">
+                  <span>Daily Progress Tracking</span>
+                  <input type="checkbox" checked={dailyProgressEnabled} onChange={(e) => setDailyProgressEnabled(e.target.checked)} className="w-4 h-4 accent-emerald-600" />
+                </label>
+              </div>
+            </div>
+
+            {user?.role === 'STUDENT' && onOpenBucksVault && (
+              <button
+                type="button"
+                onClick={onOpenBucksVault}
+                className="w-full py-2.5 px-4 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-extrabold flex items-center justify-between"
+              >
+                <span>🔒 Manage BA Bucks Bank Password &amp; Recovery Questions</span>
+                <span>Open →</span>
+              </button>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl border text-xs font-semibold">Close</button>
+              <button
+                type="button"
+                onClick={() => {
+                  onSaveProfile({
+                    name,
+                    institutionName,
+                    division,
+                    gradeLevel,
+                    bio,
+                    linkedStudentEmail,
+                    dailyProgressEnabled,
+                    newPassword,
+                  });
+                  if (user?.role === 'STUDENT' && onSaveTargetGrade) {
+                    onSaveTargetGrade(goalPct.trim() === '' ? null : Number(goalPct));
+                  }
+                  onClose();
+                }}
+                className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold"
+              >
+                Save Account Settings
+              </button>
+            </div>
+          </div>
+        </ModalShell>
+      );
+    }
+
+    // =========================================================================
+    // PARENT–TEACHER & STAFF MEETINGS SCREEN
+    // =========================================================================
+    function MeetingsViewScreen({
+      user,
+      isStaff,
+      classrooms = [],
+      meetings = [],
+      onCreateMeeting,
+      onJoinMeeting,
+      onDeleteMeeting,
+    }) {
+      const [title, setTitle] = useState('');
+      const [meetingType, setMeetingType] = useState('PARENT_TEACHER');
+      const [courseId, setCourseId] = useState(classrooms[0]?.id || '');
+      const [inviteEmailsRaw, setInviteEmailsRaw] = useState('');
+      const [scheduledLabel, setScheduledLabel] = useState('Today • Open Room');
+      const [notes, setNotes] = useState('');
+
+      const liveMeetings = meetings.filter((m) => m.liveSessionActive);
+      const scheduledMeetings = meetings.filter((m) => !m.liveSessionActive);
+
+      return (
+        <div className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+          <div className="rounded-3xl bg-gradient-to-br from-emerald-800 via-teal-800 to-slate-900 text-white p-6 shadow-md flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1">
+              <span className="px-3 py-1 rounded-full bg-white/15 text-[11px] font-extrabold uppercase tracking-wider inline-block">
+                🤝 Live Conferences &amp; Faculty Sync
+              </span>
+              <h2 className="text-2xl font-extrabold">
+                {isStaff ? 'Parent–Teacher & Staff Live Meetings' : 'Parent–Teacher Live Conferences'}
+              </h2>
+              <p className="text-xs text-emerald-100">
+                {isStaff
+                  ? 'Start instant live video & audio conference rooms with parents or collaborate privately with co-teachers and staff.'
+                  : 'Join your scheduled or live Parent–Teacher conference rooms in 1 click with full voice & speaker routing.'}
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <span className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-extrabold">
+                {liveMeetings.length} Live Now
+              </span>
+              <span className="px-3 py-1.5 rounded-xl bg-white/15 text-white text-xs font-bold">
+                {scheduledMeetings.length} Scheduled
+              </span>
+            </div>
+          </div>
+
+          {isStaff && (
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-3">
+              <h3 className="font-bold text-base">📅 Schedule or Launch a Live Meeting</h3>
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <input
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Meeting Title (e.g., Parent Check-In or Staff Sync)"
+                  className="px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700"
+                />
+                <select
+                  value={meetingType}
+                  onChange={(e) => setMeetingType(e.target.value)}
+                  className="px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700"
+                >
+                  <option value="PARENT_TEACHER">👪 Parent–Teacher Conference</option>
+                  <option value="STAFF">👩‍🏫 Staff / Co-Teacher Meeting</option>
+                </select>
+                <select
+                  value={courseId}
+                  onChange={(e) => setCourseId(e.target.value)}
+                  className="px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700"
+                >
+                  <option value="">All School / General</option>
+                  {classrooms.map((c) => (
+                    <option key={c.id} value={c.id}>{c.title}</option>
+                  ))}
+                </select>
+                <input
+                  value={inviteEmailsRaw}
+                  onChange={(e) => setInviteEmailsRaw(e.target.value)}
+                  placeholder="Invite emails (leave blank for all linked parents/staff)"
+                  className="px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700 sm:col-span-2"
+                />
+                <input
+                  value={scheduledLabel}
+                  onChange={(e) => setScheduledLabel(e.target.value)}
+                  placeholder="Time slot (e.g., Thu 4:00 PM)"
+                  className="px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700"
+                />
+              </div>
+              <textarea
+                rows={2}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Agenda or conference notes..."
+                className="w-full p-2.5 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700"
+              />
+              <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={!title.trim()}
+                  onClick={() => {
+                    onCreateMeeting({ title, meetingType, courseId, inviteEmailsRaw, scheduledLabel, notes, startImmediately: false });
+                    setTitle(''); setInviteEmailsRaw(''); setNotes('');
+                  }}
+                  className="px-4 py-2 rounded-xl border border-emerald-600 text-emerald-700 dark:text-emerald-300 disabled:opacity-40 text-xs font-bold"
+                >
+                  📅 Save Scheduled Meeting
+                </button>
+                <button
+                  type="button"
+                  disabled={!title.trim()}
+                  onClick={() => {
+                    onCreateMeeting({ title, meetingType, courseId, inviteEmailsRaw, scheduledLabel, notes, startImmediately: true });
+                    setTitle(''); setInviteEmailsRaw(''); setNotes('');
+                  }}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-extrabold"
+                >
+                  🎥 Start Live Meeting Now
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Active & Scheduled Meetings List */}
+          <div className="space-y-3">
+            <h3 className="font-bold text-base">Available Meetings ({meetings.length})</h3>
+            {meetings.length === 0 ? (
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 text-center text-sm text-slate-500">
+                No conferences or staff meetings scheduled yet.
+              </div>
+            ) : (
+              <div className="grid md:grid-cols-2 gap-4">
+                {meetings.map((m) => (
+                  <div
+                    key={m.id}
+                    className={`bg-white dark:bg-slate-900 rounded-2xl border p-5 shadow-sm space-y-3 ${
+                      m.liveSessionActive ? 'border-rose-400 dark:border-rose-700 ring-1 ring-rose-300' : 'border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {m.liveSessionActive && (
+                            <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold">● LIVE NOW</span>
+                          )}
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                            m.meetingType === 'STAFF'
+                              ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                              : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                          }`}>
+                            {m.meetingType === 'STAFF' ? '👩‍🏫 Staff Sync' : '👪 Parent–Teacher'}
+                          </span>
+                        </div>
+                        <h4 className="font-extrabold text-base">{m.title}</h4>
+                        <p className="text-xs text-slate-500">
+                          Host: <strong>{m.hostName}</strong> • {m.scheduledLabel}
+                          {m.courseTitle ? ` • ${m.courseTitle}` : ''}
+                        </p>
+                      </div>
+                      {isStaff && m.hostUid === user.uid && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteMeeting(m.id)}
+                          className="text-xs text-slate-400 hover:text-rose-600 px-2 py-1"
+                          title="Delete meeting"
+                        >
+                          🗑️
+                        </button>
+                      )}
+                    </div>
+                    {m.notes && <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl">{m.notes}</p>}
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <span className="text-[11px] text-slate-500">
+                        {(m.inviteEmails || []).length > 0 ? `Invited: ${(m.inviteEmails || []).join(', ')}` : 'Open to invited participants'}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={!isStaff && !m.liveSessionActive}
+                        onClick={() => onJoinMeeting(m.id)}
+                        className={`px-4 py-2 rounded-xl text-xs font-extrabold disabled:opacity-40 ${
+                          m.liveSessionActive
+                            ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                            : 'bg-slate-800 hover:bg-slate-700 text-white'
+                        }`}
+                      >
+                        {m.liveSessionActive ? '🎥 Join Live Room' : isStaff ? '🎥 Open Live Room' : 'Waiting for Host'}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
     // PARENT GUARDIAN VIEW (READ-ONLY ACADEMIC & 30-DAY ATTENDANCE DASHBOARD)
     // =========================================================================
     function ParentGuardianViewScreen({
@@ -13105,7 +14618,13 @@
       proctorSessionsMap,
       attendanceMap,
       classLogsMap,
+      messagesMap = {},
+      hubPosts = [],
+      meetings = [],
+      onJoinClassLive,
+      onJoinMeeting,
       onOpenJoinCode,
+      onOpenManageAccount,
       onOpenTutorial,
       notify = () => {},
     }) {
@@ -13123,10 +14642,15 @@
             proctorSessionsMap,
             attendanceMap,
             classLogsMap,
+            messagesMap,
+            hubPosts,
             classFilterId: courseFilterId,
           }),
-        [user, users, classrooms, classworkMap, submissionsMap, proctorSessionsMap, attendanceMap, classLogsMap, courseFilterId]
+        [user, users, classrooms, classworkMap, submissionsMap, proctorSessionsMap, attendanceMap, classLogsMap, messagesMap, hubPosts, courseFilterId]
       );
+
+      const liveChildClasses = snapshot.childClassrooms.filter((c) => c.liveSessionActive);
+      const activeConferences = (meetings || []).filter((m) => m.meetingType === 'PARENT_TEACHER');
 
       return (
         <div className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
@@ -13186,6 +14710,15 @@
               >
                 🖨️ Print Report
               </button>
+              {onOpenManageAccount && (
+                <button
+                  type="button"
+                  onClick={onOpenManageAccount}
+                  className="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold"
+                >
+                  ⚙️ Account &amp; Theme
+                </button>
+              )}
               {onOpenTutorial && (
                 <button
                   type="button"
@@ -13270,6 +14803,82 @@
                 <span className="text-amber-700 dark:text-amber-400">⏰ {snapshot.attendance30d.late} Late</span>
                 <span className="text-rose-600 dark:text-rose-400">✕ {snapshot.attendance30d.absent} Absent</span>
               </div>
+            </div>
+          </div>
+
+          {/* Live Meetings & Parent-Teacher Conferences + Announcements for Child */}
+          <div className="grid lg:grid-cols-2 gap-5">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold text-base">🎥 Live Meetings &amp; Parent–Teacher Conferences</h3>
+                <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">1-Click Join</span>
+              </div>
+              {liveChildClasses.length === 0 && activeConferences.length === 0 ? (
+                <p className="text-xs text-slate-500 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
+                  No live conferences or active classes right now. Teachers can invite you to a live conference anytime.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {activeConferences.map((mtg) => (
+                    <div key={mtg.id} className="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          {mtg.liveSessionActive && <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-extrabold">LIVE</span>}
+                          <p className="font-bold text-xs truncate">{mtg.title}</p>
+                        </div>
+                        <p className="text-[11px] text-slate-500 truncate">{mtg.hostName} • {mtg.scheduledLabel}</p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!mtg.liveSessionActive}
+                        onClick={() => onJoinMeeting?.(mtg.id)}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-bold shrink-0"
+                      >
+                        {mtg.liveSessionActive ? '🎥 Join Live' : 'Pending'}
+                      </button>
+                    </div>
+                  ))}
+                  {liveChildClasses.map((cls) => (
+                    <div key={cls.id} className="p-3.5 rounded-xl bg-rose-50/60 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold text-xs truncate">● LIVE CLASS: {cls.title}</p>
+                        <p className="text-[11px] text-slate-500 truncate">Host: {cls.liveHostName || 'Instructor'}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onJoinClassLive?.(cls.id)}
+                        className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shrink-0"
+                      >
+                        🎥 Observe Live
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold text-base">📢 Announcements for Your Child</h3>
+                <span className="text-[11px] font-semibold text-slate-500">{snapshot.childAnnouncements.length} updates</span>
+              </div>
+              {snapshot.childAnnouncements.length === 0 ? (
+                <p className="text-xs text-slate-500 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
+                  No recent school or course announcements for your child yet.
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                  {snapshot.childAnnouncements.map((ann) => (
+                    <div key={ann.id} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-1 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-extrabold text-emerald-700 dark:text-emerald-400 truncate">{ann.source}</span>
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[10px] font-bold shrink-0">{ann.badge}</span>
+                      </div>
+                      <p className="text-slate-700 dark:text-slate-200 leading-snug">{ann.text}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
@@ -13417,14 +15026,14 @@
       const TUTORIAL_TRACKS = {
         STUDENT: [
           {
-            title: '1. Join Courses & Check Mon–Thu Schedule',
-            summary: 'Live classes run Monday through Thursday, while Fridays show a Jumu’ah No Live Class banner (async BA CW/HW stays open!).',
+            title: '1. Customize Themes, Modes & Manage Account',
+            summary: 'Personalize Live BA class with Emerald, Royal Indigo, Masjid Gold, or Ocean Teal themes plus Light, Dark, High Contrast, and Chromebook Lite modes.',
             bullets: [
-              'Click "Join Code" in the bottom-left sidebar and enter a BA-XX-000 code or invite link.',
-              'Switch between ES, MS, and HS divisions using the School Division filter.',
+              'Click "Account & Theme" in the top bar or sidebar to update your display name, division, bio, and password.',
+              'Students can jump directly to BA Bucks Bank Security from Manage Account.',
             ],
-            action: 'JOIN',
-            actionLabel: '🔗 Open Join Code',
+            action: 'ACCOUNT',
+            actionLabel: '⚙️ Manage Account & Themes',
           },
           {
             title: '2. Track Grades & Set Your Target Grade',
@@ -13441,27 +15050,17 @@
             summary: 'Only Student accounts earn and hold Bayaan Bucks! Lock your earnings safely inside the BA Bucks Bank & Security Vault.',
             bullets: [
               'Set a Bank Password (4+ chars) + 2 Security Recovery Questions in case you forget your password.',
-              'Deposit bucks into your protected Bank Savings Vault or buy rewards with the Buy button (auto-declines if balance is short).',
+              'Deposit bucks into your protected Bank Savings Vault or buy rewards with the Buy button.',
             ],
             action: 'BUCKS',
             actionLabel: '🪙 Open BA Bucks Bank & Store',
           },
           {
-            title: '4. Daily Adab & Focus in Bayaan Hub',
-            summary: 'Visit Bayaan Hub to build your daily Sunnah & Adab streak, share Star Student shout-outs, and study with the Hifz Timer & Mini-Quiz.',
+            title: '4. Class Next-Gen Live Audio, Assistant & Breakouts',
+            summary: 'Inside any Live Room, verify your mic & speakers with one tap, join Breakout Pods, and connect WebRTC live audio!',
             bullets: [
-              'Check off today’s Adab habits to grow your streak and share 100% completion to the wall!',
-              'Test your Tajweed & Seerah knowledge in the Interactive Mini-Quiz.',
-            ],
-            action: 'HUB',
-            actionLabel: '🏛️ Open Bayaan Hub',
-          },
-          {
-            title: '5. Class Next-Gen Live Classroom Tools',
-            summary: 'Inside any Live Room, participate with Podium Seating, Breakout Pods, Pace Signals, and the Pro Whiteboard!',
-            bullets: [
-              'Tap Learning Pulse buttons (Got It, Slow Down, Need Help, Ready) and Raise Hand to join the front-row queue.',
-              'Join your assigned Breakout Pod for small-group practice or tap Ask Help to alert your teacher.',
+              'Tap "🤖 Assistant" in the live room to run the Speaker Chime or 2.5s Mic-to-Speaker Test.',
+              'Switch Breakout Pods smoothly if self-select is enabled, or tap Ask Help to alert your teacher.',
             ],
             action: 'COURSES',
             actionLabel: '🎥 Open Courses',
@@ -13469,63 +15068,61 @@
         ],
         PARENT: [
           {
-            title: '1. Link Your Child’s Student Account',
-            summary: 'Enter your child’s student email and BA Course Code at sign-up or click "Join Code" inside the workspace.',
+            title: '1. Grades, Missing Work & 30-Day Attendance',
+            summary: 'Your dedicated Parent Guardian View gives a clean, read-only snapshot of academics and attendance.',
             bullets: [
-              'Once approved by the teacher, your child’s classes and progress automatically sync.',
-              'Try "Demo: Parent" on the home screen anytime for a full sample preview.',
-            ],
-            action: 'JOIN',
-            actionLabel: '🔗 Link via BA Code',
-          },
-          {
-            title: '2. Read-Only Parent Guardian View',
-            summary: 'Your dedicated Parent Guardian View gives a clean, read-only snapshot of academics and attendance without risking accidental edits.',
-            bullets: [
-              'Check Overall Academic Grade (percentage + letter + per-course breakdown).',
-              'Review all Missing Assignments and your child’s Attendance Record from the last 30 days.',
+              'Check Overall Academic Grade, Missing Assignments, and your child’s Attendance Record from the last 30 days.',
+              'Scroll to "Announcements for Your Child" for school-wide notices and pinned course updates.',
             ],
             action: 'GUARDIAN',
             actionLabel: '🛡️ Open Parent Guardian View',
           },
           {
-            title: '3. Follow Class Logs & Celebrate in Bayaan Hub',
-            summary: 'Read daily teacher Class Logs inside each course and send encouraging Kudos to the school community wall.',
+            title: '2. Join Live Parent–Teacher Conferences',
+            summary: 'Teachers can launch live Parent–Teacher conference rooms that you can join in one click.',
             bullets: [
-              'Note: Only Students hold BA Bucks wallets—parents focus on academic & attendance supervision.',
-              'Click "Send Kudos to Hub" from any classroom overview card to thank teachers.',
+              'Open "Live Conferences" in the sidebar or click "Join Live" directly on your Parent Guardian dashboard.',
+              'Use the 🤖 Assistant Menu inside the live room to check speaker audio & microphone levels.',
             ],
-            action: 'HUB',
-            actionLabel: '🏛️ Open Bayaan Hub',
+            action: 'MEETINGS',
+            actionLabel: '🤝 View Live Conferences',
+          },
+          {
+            title: '3. Manage Account, Themes & Child Link',
+            summary: 'Update your linked child email, display name, or switch to High Contrast / Dark mode anytime.',
+            bullets: [
+              'Only Students hold BA Bucks wallets—parents have read-only academic, announcement, and conference tools.',
+            ],
+            action: 'ACCOUNT',
+            actionLabel: '⚙️ Manage Account',
           },
         ],
         TEACHER: [
           {
-            title: '1. Create Courses & Invite Co-Teachers',
-            summary: 'New accounts start clean with zero demo clutter. Create courses and collaborate with multiple co-teachers!',
+            title: '1. Create Courses & Host Parent / Staff Meetings',
+            summary: 'Run regular ES/MS/HS courses, collaborate with co-teachers, and host private Parent–Teacher or Staff Sync live rooms.',
             bullets: [
-              'Invite co-teacher emails when creating a course, or manage the Teaching Team anytime in Roster.',
-              'Co-teachers share Live Room hosting, BA CW/HW grading, and Lead Teacher transfer controls.',
+              'Open "Parent & Staff Meetings" in the sidebar to start instant conferences or schedule upcoming rooms.',
+              'Invite co-teachers in Course Creation or Roster anytime.',
             ],
-            action: 'CREATE_COURSE',
-            actionLabel: '+ Create New Course',
+            action: 'MEETINGS',
+            actionLabel: '🤝 Open Parent & Staff Meetings',
           },
           {
-            title: '2. Class Next-Gen Live Studio & Breakouts',
-            summary: 'Run modern live classes with Podium Seating, Waiting Room admission, Breakout Pods, Fair Student Picker, and Pro Whiteboard.',
+            title: '2. Next-Gen Assistant Menu, Breakouts & Live Audio',
+            summary: 'Control WebRTC classroom audio, speaker volume, raised-hand queues, and Breakout Pods in real time.',
             bullets: [
-              'Use Teaching Tools for the Fair Cold-Call Picker, Live Agenda steps, and 1-Click Comprehension Polls.',
-              'Auto-assign 2–4 Breakout Pods, broadcast banners, and sync Live Attendance directly to Roster.',
+              'Open "🤖 Assistant" to test audio/mic echo, call next raised hand, mute all students, or award +5 BB room praise.',
+              'Auto-assign 2–4 Breakout Pods, move members between pods, set 3m/5m/10m timers, or enable Student Self-Select.',
             ],
             action: 'TRENDS',
             actionLabel: '📊 Open Attendance Trends',
           },
           {
-            title: '3. Award BA Bucks & Approve Student Rewards',
-            summary: 'Teachers cannot hold personal BA Bucks, but can award +5/+10/+15/+25 presets to students and review Lead approvals.',
+            title: '3. Award BA Bucks & Grade Submissions',
+            summary: 'Award +5/+10/+15/+25 BB presets to motivate students and approve Lead Reward redemptions.',
             bullets: [
-              'Use "Award Student BA Bucks" in the sidebar or quick "+10 BB" buttons in the Roster & Live Room.',
-              'Approve or decline Pending Lead Approval reward requests with optional teacher notes.',
+              'Use "Award Student BA Bucks" in the sidebar or quick "+5 BB" buttons in Roster & Live Room.',
             ],
             action: 'BUCKS',
             actionLabel: '🏆 Open Award BA Bucks',
@@ -13533,14 +15130,14 @@
         ],
         ADMIN: [
           {
-            title: '1. School-Wide ES / MS / HS Oversight',
-            summary: 'Admins have full visibility across Elementary, Middle, and High School courses, Teaching Teams, and Parent link approvals.',
+            title: '1. School-Wide ES / MS / HS & Conference Oversight',
+            summary: 'Admins oversee all Elementary, Middle, and High School classrooms, faculty sync rooms, and parent links.',
             bullets: [
-              'Create courses across divisions or assign Lead & Co-Teachers to any classroom.',
-              'Approve pending Parent supervision requests inside the Roster tab.',
+              'Start faculty meetings in "Parent & Staff Meetings" or supervise any live room.',
+              'Switch color themes and display modes globally via "Account & Theme".',
             ],
-            action: 'COURSES',
-            actionLabel: '🏫 View All Courses',
+            action: 'MEETINGS',
+            actionLabel: '🤝 Open Meetings',
           },
           {
             title: '2. Attendance Analytics & Lead Reward Approvals',

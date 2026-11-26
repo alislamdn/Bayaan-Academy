@@ -52,13 +52,17 @@ import androidx.compose.material.icons.automirrored.rounded.ScreenShare
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.StopScreenShare
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BackHand
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.Cameraswitch
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -136,6 +140,7 @@ import com.example.data.model.LiveParticipant
 import com.example.data.model.LivePoll
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
+import com.example.media.AppAudioRouter
 import com.example.media.PermissionUtils
 import com.example.media.ScreenShareHolder
 import com.example.media.ScreenShareService
@@ -156,7 +161,12 @@ import com.example.ui.theme.Slate700
 import com.example.ui.theme.Slate800
 import com.example.ui.theme.Slate900
 import com.example.ui.theme.Slate950
+import com.example.ui.viewmodel.LiveBreakoutPod
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 private data class WhiteboardStroke(
@@ -201,14 +211,25 @@ fun LiveClassroomScreen(
     onFeedback: (String) -> Unit,
     onMinimize: () -> Unit,
     onEndSessionForAll: () -> Unit,
-    onLeaveRoom: () -> Unit
+    onLeaveRoom: () -> Unit,
+    breakoutPods: List<LiveBreakoutPod> = emptyList(),
+    breakoutSelfSelect: Boolean = true,
+    breakoutTimerEndMs: Long = 0L,
+    onAutoAssignBreakoutPods: (Int) -> Unit = {},
+    onMoveBreakoutParticipant: (uid: String, displayName: String, targetPodId: String) -> Unit = { _, _, _ -> },
+    onToggleBreakoutSelfSelect: (Boolean) -> Unit = {},
+    onJoinBreakoutPod: (String) -> Unit = {},
+    onStartBreakoutTimer: (Int) -> Unit = {},
+    onCloseBreakoutPods: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val isStaff = profile.parsedRole.isStaff
 
     var hasCameraPerm by remember { mutableStateOf(PermissionUtils.hasCamera(context)) }
     var hasAudioPerm by remember { mutableStateOf(PermissionUtils.hasAudio(context)) }
 
+    var speakerEnabled by remember { mutableStateOf(true) }
     var cameraEnabled by remember { mutableStateOf(hasCameraPerm && isStaff) }
     var useFrontCamera by remember { mutableStateOf(true) }
     var micMuted by remember { mutableStateOf(!hasAudioPerm || !isStaff || classroom.autoMuteOnJoin) }
@@ -218,6 +239,8 @@ fun LiveClassroomScreen(
     var showCreatePollDialog by remember { mutableStateOf(false) }
     var showShareScreenDialog by remember { mutableStateOf(false) }
     var showClassControlsDialog by remember { mutableStateOf(false) }
+    var showAssistantSheet by remember { mutableStateOf(false) }
+    var showBreakoutSheet by remember { mutableStateOf(false) }
     var showPollsSheet by remember { mutableStateOf(true) }
     var showLiveChatSheet by remember { mutableStateOf(false) }
     var seenMessagesCount by remember { mutableIntStateOf(messages.size) }
@@ -225,6 +248,22 @@ fun LiveClassroomScreen(
     LaunchedEffect(showLiveChatSheet, messages.size) {
         if (showLiveChatSheet) {
             seenMessagesCount = messages.size
+        }
+    }
+
+    LaunchedEffect(speakerEnabled) {
+        AppAudioRouter.enableCommunicationSpeaker(context, speakerOn = speakerEnabled)
+    }
+
+    LaunchedEffect(classroom.id) {
+        if (speakerEnabled) {
+            AppAudioRouter.playClassroomChime(context, "JOIN")
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            AppAudioRouter.restoreAudio(context)
         }
     }
 
@@ -278,16 +317,19 @@ fun LiveClassroomScreen(
         }
     }
 
-    // Countdown tick for Lesson Focus Timer
+    // Countdown tick for Lesson Focus Timer & Breakout Timer
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(classroom.lessonTimerEndMs) {
-        while (classroom.lessonTimerEndMs > System.currentTimeMillis()) {
+    LaunchedEffect(classroom.lessonTimerEndMs, breakoutTimerEndMs) {
+        val targetEnd = maxOf(classroom.lessonTimerEndMs, breakoutTimerEndMs)
+        while (targetEnd > System.currentTimeMillis()) {
             nowMs = System.currentTimeMillis()
             delay(1000L)
         }
         nowMs = System.currentTimeMillis()
     }
     val remainingTimerSec = ((classroom.lessonTimerEndMs - nowMs) / 1000L).coerceAtLeast(0L)
+    val remainingBreakoutSec = ((breakoutTimerEndMs - nowMs) / 1000L).coerceAtLeast(0L)
+    val myBreakoutPod = breakoutPods.firstOrNull { profile.uid in it.memberUids }
 
     // Real microphone RMS amplitude metering when mic is unmuted
     var micLevel by remember { mutableFloatStateOf(0f) }
@@ -451,6 +493,39 @@ fun LiveClassroomScreen(
                         }
                     }
                 }
+                IconButton(
+                    onClick = {
+                        speakerEnabled = !speakerEnabled
+                        onFeedback(if (speakerEnabled) "Speaker audio ON" else "Speaker muted")
+                    },
+                    modifier = Modifier.size(48.dp).testTag("live_speaker_toggle_button")
+                ) {
+                    Icon(
+                        imageVector = if (speakerEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
+                        contentDescription = if (speakerEnabled) "Mute room speaker" else "Unmute room speaker",
+                        tint = if (speakerEnabled) EmeraldLight else RoseDanger
+                    )
+                }
+                IconButton(
+                    onClick = { showBreakoutSheet = true },
+                    modifier = Modifier.size(48.dp).testTag("live_breakout_pods_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Groups,
+                        contentDescription = "Breakout Pods",
+                        tint = if (breakoutPods.isNotEmpty()) EmeraldLight else PureWhite
+                    )
+                }
+                IconButton(
+                    onClick = { showAssistantSheet = true },
+                    modifier = Modifier.size(48.dp).testTag("live_assistant_menu_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = "Classroom Assistant Menu & Audio Check",
+                        tint = AmberWarning
+                    )
+                }
                 if (isStaff) {
                     IconButton(
                         onClick = { showClassControlsDialog = true },
@@ -460,16 +535,6 @@ fun LiveClassroomScreen(
                             imageVector = if (classroom.classLocked) Icons.Rounded.Lock else Icons.Rounded.Tune,
                             contentDescription = "Class Controls & Lock",
                             tint = if (classroom.classLocked) AmberWarning else PureWhite
-                        )
-                    }
-                    IconButton(
-                        onClick = onMuteAllStudents,
-                        modifier = Modifier.size(48.dp).testTag("live_mute_all_button")
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.VolumeOff,
-                            contentDescription = "Mute all students",
-                            tint = AmberWarning
                         )
                     }
                 }
@@ -1373,6 +1438,390 @@ fun LiveClassroomScreen(
             onToggleAutoMuteOnJoin = onToggleAutoMuteOnJoin,
             onStartLessonTimer = onStartLessonTimer
         )
+    }
+
+    if (showAssistantSheet) {
+        val assistantSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        var echoStatus by remember { mutableStateOf("Tap Test Speaker or Mic Echo to verify audio routing.") }
+        var isRunningEcho by remember { mutableStateOf(false) }
+
+        ModalBottomSheet(
+            onDismissRequest = { showAssistantSheet = false },
+            sheetState = assistantSheetState,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 24.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = EmeraldPrimary)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Classroom Assistant Menu",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "${classroom.title} • Audio Check, Queue & Quick Actions",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Slate700
+                        )
+                    }
+                    IconButton(onClick = { showAssistantSheet = false }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close assistant menu")
+                    }
+                }
+
+                // Sound & Audio Diagnostics Card
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = EmeraldContainer.copy(alpha = 0.45f)),
+                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, tint = EmeraldDeep)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Sound & Microphone Check",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = EmeraldDeep,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = speakerEnabled,
+                                onCheckedChange = { speakerEnabled = it },
+                                modifier = Modifier.testTag("assistant_speaker_switch")
+                            )
+                        }
+                        Text(
+                            text = "Live Mic Level (${if (micMuted) "Muted" else "Active"})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Slate700
+                        )
+                        LinearProgressIndicator(
+                            progress = { if (micMuted) 0f else micLevel.coerceIn(0f, 1f) },
+                            color = EmeraldPrimary,
+                            trackColor = Slate200,
+                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50))
+                        )
+                        Text(text = echoStatus, style = MaterialTheme.typography.bodySmall, color = EmeraldDeep)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = {
+                                    speakerEnabled = true
+                                    scope.launch {
+                                        AppAudioRouter.playClassroomChime(context, "TEST")
+                                        echoStatus = "Played speaker chime via device loudspeaker."
+                                    }
+                                },
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("assistant_test_speaker_button")
+                            ) {
+                                Text("Test Speaker", maxLines = 1)
+                            }
+                            Button(
+                                onClick = {
+                                    if (!hasAudioPerm) {
+                                        permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+                                    } else if (!isRunningEcho) {
+                                        isRunningEcho = true
+                                        speakerEnabled = true
+                                        scope.launch {
+                                            AppAudioRouter.runMicToSpeakerLoopbackTest(context) { status ->
+                                                echoStatus = status
+                                            }
+                                            AppAudioRouter.enableCommunicationSpeaker(context, speakerOn = speakerEnabled)
+                                            isRunningEcho = false
+                                        }
+                                    }
+                                },
+                                enabled = !isRunningEcho,
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("assistant_mic_echo_button")
+                            ) {
+                                Text(if (isRunningEcho) "Testing..." else "Mic Echo Test", maxLines = 1)
+                            }
+                        }
+                    }
+                }
+
+                if (isStaff) {
+                    Text("Host & Next-Gen Controls", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                val next = raisedHands.firstOrNull()
+                                if (next != null) {
+                                    onCallOnStudent(next.uid)
+                                    showAssistantSheet = false
+                                } else {
+                                    onFeedback("No raised hands in queue.")
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                            modifier = Modifier.height(48.dp).testTag("assistant_call_next_button")
+                        ) {
+                            Icon(Icons.Rounded.BackHand, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Call Next (${raisedHands.size})")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                onMuteAllStudents()
+                                showAssistantSheet = false
+                            },
+                            modifier = Modifier.height(48.dp).testTag("assistant_mute_all_button")
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.VolumeOff, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Mute All")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val targets = participants.filter { !it.parsedRole.isStaff }
+                                if (targets.isEmpty()) {
+                                    onFeedback("No student participants in room to praise.")
+                                } else {
+                                    targets.forEach { p ->
+                                        onQuickAwardBucks(p.uid, p.name, "", 5L, "Active participation in ${classroom.title}")
+                                    }
+                                    onFeedback("Awarded +5 BB to ${targets.size} student(s)!")
+                                }
+                            },
+                            modifier = Modifier.height(48.dp).testTag("assistant_praise_all_button")
+                        ) {
+                            Icon(Icons.Rounded.MonetizationOn, contentDescription = null, tint = AmberWarning, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("+5 BB Room")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                showAssistantSheet = false
+                                showBreakoutSheet = true
+                            },
+                            modifier = Modifier.height(48.dp).testTag("assistant_open_breakouts_button")
+                        ) {
+                            Icon(Icons.Rounded.Groups, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Breakout Pods (${breakoutPods.size})")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                showAssistantSheet = false
+                                showClassControlsDialog = true
+                            },
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Moderation")
+                        }
+                    }
+                } else {
+                    Text(
+                        text = if (myBreakoutPod != null) {
+                            "Current Room: ${myBreakoutPod.title}"
+                        } else {
+                            "Current Room: Main Classroom"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = {
+                                showAssistantSheet = false
+                                showBreakoutSheet = true
+                            },
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Text("Breakout Pods")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                showAssistantSheet = false
+                                showLiveChatSheet = true
+                            },
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Text("Session Chat")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showBreakoutSheet) {
+        val breakoutSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showBreakoutSheet = false },
+            sheetState = breakoutSheetState,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 24.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.Groups, contentDescription = null, tint = EmeraldPrimary)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Breakout Pods", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (remainingBreakoutSec > 0L) {
+                                String.format(Locale.US, "Pod timer: %d:%02d remaining", remainingBreakoutSec / 60L, remainingBreakoutSec % 60L)
+                            } else {
+                                "Small-group study & recitation pods"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Slate700
+                        )
+                    }
+                    IconButton(onClick = { showBreakoutSheet = false }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close breakout sheet")
+                    }
+                }
+
+                if (isStaff) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Allow Student Self-Select", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text("Students can switch pods freely", style = MaterialTheme.typography.bodySmall, color = Slate700)
+                        }
+                        Switch(
+                            checked = breakoutSelfSelect,
+                            onCheckedChange = onToggleBreakoutSelfSelect,
+                            modifier = Modifier.testTag("breakout_self_select_switch")
+                        )
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(2, 3, 4).forEach { count ->
+                            Button(
+                                onClick = { onAutoAssignBreakoutPods(count) },
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                                modifier = Modifier.height(44.dp).testTag("breakout_auto_${count}_button")
+                            ) {
+                                Text("Auto $count Pods")
+                            }
+                        }
+                        if (breakoutPods.isNotEmpty()) {
+                            listOf(3, 5, 10).forEach { mins ->
+                                OutlinedButton(
+                                    onClick = { onStartBreakoutTimer(mins) },
+                                    modifier = Modifier.height(44.dp)
+                                ) {
+                                    Text("${mins}m Timer")
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = onCloseBreakoutPods,
+                                modifier = Modifier.height(44.dp).testTag("breakout_pull_all_button")
+                            ) {
+                                Text("Pull All Back", color = RoseDanger)
+                            }
+                        }
+                    }
+                }
+
+                if (breakoutPods.isEmpty()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (isStaff) {
+                                "Tap Auto 2/3/4 Pods above to divide students into small groups."
+                            } else {
+                                "No breakout pods are active right now — everyone is in the Main Room."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                } else {
+                    breakoutPods.forEach { pod ->
+                        val isInPod = profile.uid in pod.memberUids
+                        Card(
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isInPod) EmeraldContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                            ),
+                            border = BorderStroke(1.dp, if (isInPod) EmeraldPrimary else MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "${pod.title} (${pod.memberUids.size})",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (isStaff || breakoutSelfSelect) {
+                                        OutlinedButton(
+                                            onClick = { onJoinBreakoutPod(pod.id) },
+                                            enabled = !isInPod,
+                                            modifier = Modifier.height(38.dp)
+                                        ) {
+                                            Text(if (isInPod) "Current Pod" else "Join Pod")
+                                        }
+                                    }
+                                }
+                                if (pod.memberUids.isEmpty()) {
+                                    Text("Empty pod", style = MaterialTheme.typography.bodySmall, color = Slate700)
+                                } else {
+                                    pod.memberUids.forEach { memberUid ->
+                                        val memberName = pod.memberNames[memberUid] ?: memberUid
+                                        var showMoveMenu by remember(pod.id, memberUid) { mutableStateOf(false) }
+                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                            Text("• $memberName", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                            if (isStaff && breakoutPods.size > 1) {
+                                                Box {
+                                                    TextButton(onClick = { showMoveMenu = true }) {
+                                                        Text("Move")
+                                                    }
+                                                    DropdownMenu(
+                                                        expanded = showMoveMenu,
+                                                        onDismissRequest = { showMoveMenu = false }
+                                                    ) {
+                                                        breakoutPods.filter { it.id != pod.id }.forEach { dest ->
+                                                            DropdownMenuItem(
+                                                                text = { Text("Move to ${dest.title}") },
+                                                                onClick = {
+                                                                    showMoveMenu = false
+                                                                    onMoveBreakoutParticipant(memberUid, memberName, dest.id)
+                                                                }
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

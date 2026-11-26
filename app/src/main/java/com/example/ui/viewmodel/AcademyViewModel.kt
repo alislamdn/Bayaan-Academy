@@ -46,6 +46,13 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+data class LiveBreakoutPod(
+    val id: String,
+    val title: String,
+    val memberUids: List<String> = emptyList(),
+    val memberNames: Map<String, String> = emptyMap()
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class AcademyViewModel(
     private val repository: AcademyRepository,
@@ -81,6 +88,15 @@ class AcademyViewModel(
 
     private val _selectedDivisionFilter = MutableStateFlow(CourseDivision.ALL)
     val selectedDivisionFilter: StateFlow<CourseDivision> = _selectedDivisionFilter.asStateFlow()
+
+    private val _breakoutPodsState = MutableStateFlow<List<LiveBreakoutPod>>(emptyList())
+    val breakoutPodsState: StateFlow<List<LiveBreakoutPod>> = _breakoutPodsState.asStateFlow()
+
+    private val _breakoutSelfSelectState = MutableStateFlow(true)
+    val breakoutSelfSelectState: StateFlow<Boolean> = _breakoutSelfSelectState.asStateFlow()
+
+    private val _breakoutTimerEndMs = MutableStateFlow(0L)
+    val breakoutTimerEndMs: StateFlow<Long> = _breakoutTimerEndMs.asStateFlow()
 
     val profileState: StateFlow<UiState<UserProfile?>> =
         repository.observeUserProfile(currentUserId)
@@ -1348,6 +1364,171 @@ class AcademyViewModel(
             }
         }
         return total.coerceAtLeast(0L)
+    }
+
+    fun updateAccountProfile(
+        name: String,
+        institutionName: String,
+        dailyProgressEnabled: Boolean,
+        linkedStudentEmail: String
+    ) {
+        val current = (profileState.value as? UiState.Success)?.data ?: return
+        val cleanName = name.trim()
+        if (cleanName.length < 2) {
+            _feedbackMessage.value = "Display name must be at least 2 characters."
+            return
+        }
+        viewModelScope.launch {
+            _isMutating.value = true
+            repository.saveUserProfile(
+                uid = current.uid,
+                name = cleanName,
+                email = current.email,
+                role = current.parsedRole,
+                institutionName = institutionName.trim().ifBlank { "Bayaan Academy" },
+                dailyProgressEnabled = dailyProgressEnabled,
+                linkedStudentEmail = linkedStudentEmail.trim().lowercase()
+            ).onSuccess {
+                _feedbackMessage.value = "Account settings saved!"
+            }.onFailure {
+                _feedbackMessage.value = it.localizedMessage ?: "Unable to update account settings."
+            }
+            _isMutating.value = false
+        }
+    }
+
+    fun autoAssignBreakoutPods(roomCount: Int) {
+        val count = roomCount.coerceIn(2, 4)
+        val participants = (liveParticipantsState.value as? UiState.Success)?.data.orEmpty()
+        val studentsFirst = participants.filter { !it.parsedRole.isStaff }.ifEmpty { participants }
+        val pods = (1..count).map { idx ->
+            LiveBreakoutPod(id = "pod_$idx", title = "Breakout Pod $idx")
+        }.toMutableList()
+
+        studentsFirst.forEachIndexed { idx, p ->
+            val targetIdx = idx % count
+            val pod = pods[targetIdx]
+            pods[targetIdx] = pod.copy(
+                memberUids = pod.memberUids + p.uid,
+                memberNames = pod.memberNames + (p.uid to p.name)
+            )
+        }
+        _breakoutPodsState.value = pods
+        _feedbackMessage.value = "Assigned ${studentsFirst.size} participant(s) across $count breakout pods."
+    }
+
+    fun moveBreakoutParticipant(uid: String, displayName: String, targetPodId: String) {
+        val current = _breakoutPodsState.value
+        if (current.isEmpty()) return
+        val updated = current.map { pod ->
+            val cleanedUids = pod.memberUids.filterNot { it == uid }
+            val cleanedNames = pod.memberNames - uid
+            if (pod.id == targetPodId) {
+                pod.copy(
+                    memberUids = cleanedUids + uid,
+                    memberNames = cleanedNames + (uid to displayName)
+                )
+            } else {
+                pod.copy(memberUids = cleanedUids, memberNames = cleanedNames)
+            }
+        }
+        _breakoutPodsState.value = updated
+        val targetTitle = updated.firstOrNull { it.id == targetPodId }?.title ?: "Pod"
+        _feedbackMessage.value = "Moved $displayName to $targetTitle."
+    }
+
+    fun toggleBreakoutSelfSelect(enabled: Boolean) {
+        _breakoutSelfSelectState.value = enabled
+        _feedbackMessage.value = if (enabled) {
+            "Students can now switch Breakout Pods freely."
+        } else {
+            "Breakout Pods locked to teacher assignments."
+        }
+    }
+
+    fun joinBreakoutPod(podId: String) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        if (!_breakoutSelfSelectState.value && !profile.parsedRole.isStaff) {
+            _feedbackMessage.value = "Breakout pod switching is locked by the teacher."
+            return
+        }
+        moveBreakoutParticipant(profile.uid, profile.name, podId)
+    }
+
+    fun startBreakoutTimer(minutes: Int) {
+        val endMs = if (minutes > 0) System.currentTimeMillis() + minutes * 60_000L else 0L
+        _breakoutTimerEndMs.value = endMs
+        _feedbackMessage.value = if (minutes > 0) {
+            "Breakout countdown set for ${minutes}m."
+        } else {
+            "Breakout timer cleared."
+        }
+    }
+
+    fun closeAllBreakoutPods() {
+        _breakoutPodsState.value = emptyList()
+        _breakoutTimerEndMs.value = 0L
+        _feedbackMessage.value = "Pulled all participants back to the Main Room."
+    }
+
+    fun createStaffOrParentMeeting(
+        title: String,
+        isParentMeeting: Boolean,
+        inviteEmailsRaw: String,
+        notes: String
+    ) {
+        val profile = (profileState.value as? UiState.Success)?.data ?: return
+        if (!profile.parsedRole.isStaff) {
+            _feedbackMessage.value = "Only teachers or admins can start new meetings."
+            return
+        }
+        val cleanTitle = title.trim()
+        if (cleanTitle.length < 2) {
+            _feedbackMessage.value = "Meeting title must be at least 2 characters."
+            return
+        }
+        val tag = if (isParentMeeting) "[PARENT_MEETING]" else "[STAFF_MEETING]"
+        val desc = buildString {
+            append(tag)
+            append(" ")
+            append(notes.trim().ifBlank {
+                if (isParentMeeting) "Parent–Teacher live conference room" else "Faculty & staff planning sync"
+            })
+        }
+        val emails = inviteEmailsRaw.split(',', ';', '\n', ' ')
+            .map { it.trim().lowercase() }
+            .filter { it.contains("@") }
+            .distinct()
+
+        viewModelScope.launch {
+            _isMutating.value = true
+            repository.createClassroom(
+                ownerProfile = profile,
+                title = cleanTitle,
+                description = desc,
+                channelType = ChannelType.GENERAL_CHAT,
+                dailyProgressEnabled = false,
+                division = CourseDivision.ALL,
+                baCourseCode = ""
+            ).onSuccess { newId ->
+                val allClasses = (classroomsState.value as? UiState.Success)?.data.orEmpty()
+                val created = allClasses.firstOrNull { it.id == newId }
+                if (created != null && emails.isNotEmpty()) {
+                    repository.enrollStudentEmails(created, emails)
+                }
+                _selectedClassId.value = newId
+                _activeLiveClassId.value = newId
+                _isLiveMinimized.value = false
+                _isInLiveRoom.value = true
+                if (created != null) {
+                    repository.setLiveSessionActive(created, true, profile.name)
+                }
+                _feedbackMessage.value = "Started live meeting '$cleanTitle'."
+            }.onFailure {
+                _feedbackMessage.value = it.localizedMessage ?: "Could not start meeting."
+            }
+            _isMutating.value = false
+        }
     }
 
     private fun nowTime(): String =
