@@ -2,11 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Live BA class by Bayaan Academy — 100% Web Browser Portal with live classrooms, BA CW/HW, Bayaan Bucks Store, Bayaan Hub, and screen-share proctoring." />
+  <meta name="description" content="Live BA class by Bayaan Academy — Made By Al-Islam MD. 100% Web Browser Portal with live classrooms, BA CW/HW, Bayaan Bucks Store, Bayaan Hub, and screen-share proctoring." />
+  <meta name="author" content="Al-Islam MD" />
   <meta name="theme-color" content="#047857" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23047857'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='34' font-weight='bold' fill='white'%3E%D8%A8%3C/text%3E%3C/svg%3E" />
-  <title>Live BA class — Bayaan Academy Web Portal</title>
+  <title>Live BA class — Bayaan Academy • Made By Al-Islam MD</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
@@ -46,6 +48,25 @@
     }
     .lite-mode .shadow-xl, .lite-mode .shadow-2xl, .lite-mode .shadow-lg {
       box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08) !important;
+    }
+    .participant-status-pill {
+      transition: background-color 280ms cubic-bezier(0.22, 1, 0.36, 1),
+                  color 280ms cubic-bezier(0.22, 1, 0.36, 1),
+                  border-color 280ms cubic-bezier(0.22, 1, 0.36, 1),
+                  box-shadow 280ms cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+                  opacity 220ms ease;
+    }
+    .participant-tile-card {
+      transition: background-color 300ms ease,
+                  border-color 300ms ease,
+                  box-shadow 300ms ease;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .participant-status-pill,
+      .participant-tile-card {
+        transition-duration: 0ms !important;
+      }
     }
 
     /* Multi-Palette Theme Overrides (Indigo, Gold, Teal) */
@@ -100,6 +121,58 @@
     </div>
   </div>
 
+  <script>
+    /* Windows 8 / Legacy Chromebook / Older Browser ES5 Compatibility Polyfills */
+    (function () {
+      try {
+        if (typeof window !== 'undefined' && typeof window.globalThis === 'undefined') {
+          window.globalThis = window;
+        }
+        if (typeof Object.hasOwn !== 'function') {
+          Object.hasOwn = function (obj, prop) {
+            return obj != null && Object.prototype.hasOwnProperty.call(obj, prop);
+          };
+        }
+        if (typeof Array.prototype.at !== 'function') {
+          Object.defineProperty(Array.prototype, 'at', {
+            value: function (n) {
+              n = Math.trunc(n) || 0;
+              if (n < 0) n += this.length;
+              if (n < 0 || n >= this.length) return undefined;
+              return this[n];
+            },
+            writable: true,
+            configurable: true,
+          });
+        }
+        if (typeof String.prototype.replaceAll !== 'function') {
+          String.prototype.replaceAll = function (str, newStr) {
+            if (Object.prototype.toString.call(str).toLowerCase() === '[object regexp]') {
+              return this.replace(str, newStr);
+            }
+            return this.split(str).join(newStr);
+          };
+        }
+        if (typeof window.AudioContext === 'undefined' && typeof window.webkitAudioContext !== 'undefined') {
+          window.AudioContext = window.webkitAudioContext;
+        }
+        if (typeof window.structuredClone !== 'function') {
+          window.structuredClone = function (val) {
+            return JSON.parse(JSON.stringify(val));
+          };
+        }
+        if (typeof window.crypto !== 'undefined' && typeof window.crypto.randomUUID !== 'function') {
+          window.crypto.randomUUID = function () {
+            return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+              var r = (Math.random() * 16) | 0;
+              var v = c === 'x' ? r : (r & 0x3) | 0x8;
+              return v.toString(16);
+            });
+          };
+        }
+      } catch (e) {}
+    })();
+  </script>
   <script type="text/babel">
     const { useState, useEffect, useMemo, useRef, useCallback } = React;
 
@@ -569,6 +642,16 @@
 
     const DEFAULT_GOOGLE_WEB_CLIENT_ID = '893023895595-rnvjt7bt9ugvqrg6h83edfb8mgbal0ub.apps.googleusercontent.com';
     const BOOTSTRAP_ADMIN_EMAIL = 'dawude627@gmail.com';
+    const OWNER_EMAILS = [
+      'dawude627@gmail.com',
+      'dawud.ehtasham@student.bayaanacademy.com',
+    ];
+    const isOwnerEmail = (email) => OWNER_EMAILS.includes(String(email || '').trim().toLowerCase());
+    const isOwnerUser = (user) => !!(
+      user &&
+      !Object.values(DEMO_UIDS).includes(user.uid) &&
+      isOwnerEmail(user.email)
+    );
     const GOOGLE_CLIENT_STORAGE_KEY = 'bayaan_google_client_id';
     const REMEMBER_ME_STORAGE_KEY = 'bayaan_remember_me';
 
@@ -1307,6 +1390,7 @@
 
     const roleBadgeClasses = (role) => {
       switch (role) {
+        case 'OWNER': return 'bg-amber-400 text-amber-950 border-amber-600';
         case 'ADMIN': return 'bg-emerald-900 text-white border-emerald-950';
         case 'TEACHER': return 'bg-emerald-100 text-emerald-800 border-emerald-300';
         case 'CO_TEACHER': return 'bg-teal-100 text-teal-800 border-teal-300';
@@ -1316,10 +1400,12 @@
       }
     };
 
-    const isStaffRole = (role) => role === 'ADMIN' || role === 'TEACHER' || role === 'CO_TEACHER';
+    const isStaffRole = (role) => role === 'OWNER' || role === 'ADMIN' || role === 'TEACHER' || role === 'CO_TEACHER';
+    const hasStaffControl = (user) => !!(user && (isStaffRole(user.role) || isOwnerUser(user)));
 
     const formatRoleLabel = (role) => {
       switch (role) {
+        case 'OWNER': return 'Owner';
         case 'ADMIN': return 'Principal / Admin';
         case 'TEACHER': return 'Teacher';
         case 'CO_TEACHER': return 'Co-Teacher';
@@ -1332,10 +1418,14 @@
       if (!participant) return 'STUDENT';
       const uid = String(participant.uid || '');
       const emailLower = String(participant.email || '').trim().toLowerCase();
+      if (isOwnerEmail(emailLower) && !Object.values(DEMO_UIDS).includes(uid)) {
+        return 'OWNER';
+      }
       const matchedUser = (users || []).find(
         (u) => (uid && u.uid === uid) || (emailLower && String(u.email || '').trim().toLowerCase() === emailLower)
       ) || null;
       if (matchedUser) {
+        if (isOwnerUser(matchedUser)) return 'OWNER';
         if (isStaffRole(matchedUser.role)) return matchedUser.role;
         if (matchedUser.role === 'PARENT') return 'PARENT';
         // Never allow a Student account to display as Co-Teacher unless explicitly granted staff role & permission
@@ -3127,7 +3217,9 @@
         if (saved === '0') return false;
         const ua = navigator.userAgent || '';
         const cores = navigator.hardwareConcurrency || 8;
-        return ua.includes('CrOS') || cores <= 4;
+        const mem = navigator.deviceMemory || 8;
+        const isLegacyWin = ua.includes('Windows NT 6.1') || ua.includes('Windows NT 6.2') || ua.includes('Windows NT 6.3');
+        return ua.includes('CrOS') || isLegacyWin || cores <= 4 || mem <= 4;
       } catch {
         return false;
       }
@@ -3355,6 +3447,120 @@
         if ((tx.txType === 'DONATE' || tx.txType === 'REDEEM') && isSender) return acc - Number(tx.amount || 0);
         return acc;
       }, 0);
+    };
+
+    const isAuthenticatedStudentUser = (user, isDemoSession = false) => {
+      if (!user || isDemoSession) return false;
+      if (user.role !== 'STUDENT') return false;
+      if (user.authProvider === 'DEMO') return false;
+      if (Object.values(DEMO_UIDS).includes(user.uid)) return false;
+      return Boolean(String(user.uid || '').trim() && String(user.email || '').trim());
+    };
+
+    const computeStudentEarnedLeaderboard = ({
+      transactions = [],
+      classrooms = [],
+      users = [],
+      currentUser = null,
+      maxEntries = 5,
+    }) => {
+      const demoUidSet = new Set(Object.values(DEMO_UIDS));
+      const staffEmails = new Set();
+      const staffUids = new Set();
+      (users || []).forEach((u) => {
+        if (u && u.role && u.role !== 'STUDENT') {
+          if (u.email) staffEmails.add(String(u.email).trim().toLowerCase());
+          if (u.uid) staffUids.add(String(u.uid).trim());
+        }
+      });
+      (classrooms || []).forEach((c) => {
+        if (!c) return;
+        if (c.ownerId) staffUids.add(String(c.ownerId).trim());
+        (c.staffUids || []).forEach((id) => { if (id) staffUids.add(String(id).trim()); });
+        (c.coTeacherEmails || []).forEach((em) => { if (em) staffEmails.add(String(em).trim().toLowerCase()); });
+      });
+
+      const currentUid = String(currentUser?.uid || '').trim();
+      const currentEmail = String(currentUser?.email || '').trim().toLowerCase();
+      const userByEmail = new Map();
+      const userByUid = new Map();
+      (users || []).forEach((u) => {
+        if (!u || u.isDemoOnly || demoUidSet.has(u.uid)) return;
+        if (u.email) userByEmail.set(String(u.email).trim().toLowerCase(), u);
+        if (u.uid) userByUid.set(String(u.uid).trim(), u);
+      });
+
+      const earners = new Map();
+      const ensureEarner = (rawUid, rawEmail, rawName) => {
+        const cleanEmail = String(rawEmail || '').trim().toLowerCase();
+        const cleanUid = String(rawUid || '').trim();
+        if (!cleanEmail && !cleanUid) return null;
+        if (cleanUid && demoUidSet.has(cleanUid) && cleanUid !== currentUid) return null;
+        if (cleanEmail && staffEmails.has(cleanEmail) && cleanEmail !== currentEmail) return null;
+        if (cleanUid && staffUids.has(cleanUid) && cleanUid !== currentUid) return null;
+
+        const key = cleanEmail || `uid:${cleanUid}`;
+        const matchedUser = (cleanEmail && userByEmail.get(cleanEmail)) || (cleanUid && userByUid.get(cleanUid)) || null;
+        const isSelf = (currentEmail && cleanEmail === currentEmail) || (currentUid && cleanUid === currentUid);
+        const fallback = cleanEmail ? cleanEmail.split('@')[0] : 'Student';
+        const resolvedName = String(matchedUser?.name || rawName || '').trim() || fallback;
+
+        const existing = earners.get(key);
+        if (existing) {
+          if (resolvedName && existing.displayName === fallback) existing.displayName = resolvedName;
+          if (!existing.email && cleanEmail) existing.email = cleanEmail;
+          if (isSelf) existing.isCurrentUser = true;
+          return existing;
+        }
+        const entry = {
+          key,
+          displayName: resolvedName,
+          email: cleanEmail,
+          totalEarned: 0,
+          awardCount: 0,
+          isCurrentUser: Boolean(isSelf),
+        };
+        earners.set(key, entry);
+        return entry;
+      };
+
+      (classrooms || [])
+        .filter((c) => c && !c.isDemoOnly && !c.archived && c.channelType === 'CLASS')
+        .forEach((c) => {
+          (c.enrolledEmails || []).forEach((em) => ensureEarner('', em, ''));
+        });
+
+      if (currentUser) {
+        ensureEarner(currentUser.uid, currentUser.email, currentUser.name);
+      }
+
+      (transactions || []).forEach((tx) => {
+        if (!tx || tx.isDemoOnly || tx.status === 'DECLINED') return;
+        const amt = Number(tx.amount || 0);
+        if (!Number.isFinite(amt) || amt <= 0) return;
+        if (tx.txType === 'AWARD' || tx.txType === 'DONATE') {
+          const earner = ensureEarner(tx.toUid, tx.toEmail, tx.toName);
+          if (earner) {
+            earner.totalEarned += amt;
+            earner.awardCount += 1;
+          }
+        }
+      });
+
+      const sorted = Array.from(earners.values())
+        .sort((a, b) => {
+          if (b.totalEarned !== a.totalEarned) return b.totalEarned - a.totalEarned;
+          if (b.awardCount !== a.awardCount) return b.awardCount - a.awardCount;
+          return a.displayName.localeCompare(b.displayName);
+        })
+        .map((row, idx) => ({ ...row, rank: idx + 1 }));
+
+      return {
+        entries: sorted.slice(0, Math.max(1, maxEntries)),
+        currentUserEntry: sorted.find((r) => r.isCurrentUser) || null,
+        leaderEarned: sorted[0]?.totalEarned || 0,
+        totalCohortEarned: sorted.reduce((acc, r) => acc + r.totalEarned, 0),
+      };
     };
 
     const createInitialStore = () => {
@@ -4703,6 +4909,7 @@
       const [showClassControlsModal, setShowClassControlsModal] = useState(false);
       const [showTutorialModal, setShowTutorialModal] = useState(false);
       const [showManageAccountModal, setShowManageAccountModal] = useState(false);
+      const [showTeacherOnboardingModal, setShowTeacherOnboardingModal] = useState(false);
       const [dismissedBannerIds, setDismissedBannerIds] = useState({});
 
       const channelRef = useRef(null);
@@ -4948,9 +5155,10 @@
       const visibleClassrooms = useMemo(() => {
         if (!currentUser) return [];
         const emailLower = (currentUser.email || '').trim().toLowerCase();
+        const ownerActive = isOwnerUser(currentUser);
         return store.classrooms.filter((c) => {
           if (!isDemoSession && c.isDemoOnly) return false;
-          if (currentUser.role === 'ADMIN') return true;
+          if (currentUser.role === 'ADMIN' || ownerActive) return true;
           if (currentUser.role === 'TEACHER' || currentUser.role === 'CO_TEACHER') {
             return (
               c.ownerId === currentUser.uid ||
@@ -5063,9 +5271,10 @@
       const visibleMeetings = useMemo(() => {
         if (!currentUser) return [];
         const emailLower = (currentUser.email || '').trim().toLowerCase();
+        const ownerActive = isOwnerUser(currentUser);
         return (store.meetings || []).filter((m) => {
           if (!isDemoSession && m.isDemoOnly) return false;
-          if (currentUser.role === 'ADMIN') return true;
+          if (currentUser.role === 'ADMIN' || ownerActive) return true;
           if (currentUser.role === 'TEACHER' || currentUser.role === 'CO_TEACHER') {
             return (
               m.meetingType === 'STAFF' ||
@@ -5158,7 +5367,8 @@
         };
       }, [visibleClassrooms, store.meetings, liveClassId, currentUser]);
 
-      const isStaff = !!(currentUser && isStaffRole(currentUser.role));
+      const isOwner = isOwnerUser(currentUser);
+      const isStaff = hasStaffControl(currentUser);
       const allClassItems = useMemo(
         () => visibleClassrooms.filter((c) => c.channelType === 'CLASS' && !c.archived),
         [visibleClassrooms]
@@ -5321,6 +5531,7 @@
         const nameClean = String(googleProfile?.name || '').trim() || emailClean.split('@')[0];
         const avatarClean = String(googleProfile?.picture || '').trim();
         const googleSubClean = String(googleProfile?.sub || '').trim();
+        const ownerEmailMatch = isOwnerEmail(emailClean);
         const existing = storeRef.current.users.find((u) => (u.email || '').toLowerCase() === emailClean);
         if (existing) {
           const existingIsDemo = Object.values(DEMO_UIDS).includes(existing.uid);
@@ -5337,7 +5548,7 @@
           const existingCoursesCount = storeRef.current.classrooms.filter((c) => {
             if (!existingIsDemo && c.isDemoOnly) return false;
             if (c.channelType !== 'CLASS') return false;
-            if (resolvedRole === 'ADMIN') return true;
+            if (resolvedRole === 'ADMIN' || ownerEmailMatch) return true;
             if (resolvedRole === 'TEACHER' || resolvedRole === 'CO_TEACHER') {
               return (
                 c.ownerId === existing.uid ||
@@ -5374,7 +5585,11 @@
           setDivisionFilter('ALL');
           if (starterPrimaryId) setSelectedClassId(starterPrimaryId);
           setViewMode(resolvedRole === 'PARENT' ? 'PARENT_GUARDIAN' : 'CLASSROOM');
-          notify(`Signed in with Google as ${updatedUser.name} (${formatRoleLabel(resolvedRole)})`);
+          const needsTeacherWizard = !existingIsDemo && (resolvedRole === 'TEACHER' || resolvedRole === 'CO_TEACHER') && !updatedUser.teacherOnboardingDone;
+          if (needsTeacherWizard) {
+            setShowTeacherOnboardingModal(true);
+          }
+          notify(`Signed in with Google as ${updatedUser.name} (${formatRoleLabel(resolvedRole)}${ownerEmailMatch ? ' • 👑 Owner' : ''})`);
           return;
         }
 
@@ -5392,6 +5607,7 @@
           googleSub: googleSubClean,
           authProvider: 'GOOGLE',
           emailVerified: true,
+          teacherOnboardingDone: !(resolvedNewRole === 'TEACHER' || resolvedNewRole === 'CO_TEACHER'),
           institutionName: resolvedNewRole === 'ADMIN' ? (authInstitution.trim() || 'Bayaan Academy') : 'Bayaan Academy',
           dailyProgressEnabled: resolvedNewRole === 'ADMIN' ? authDailyProgress : true,
           linkedStudentEmail: resolvedNewRole === 'PARENT' ? authStudentIdentifier.trim().toLowerCase() : '',
@@ -5417,7 +5633,10 @@
         setDivisionFilter('ALL');
         if (starterClassId) setSelectedClassId(starterClassId);
         setViewMode(resolvedNewRole === 'PARENT' ? 'PARENT_GUARDIAN' : 'CLASSROOM');
-        notify(`Welcome ${nameClean}! Signed in with Google (${formatRoleLabel(resolvedNewRole)})`);
+        if (resolvedNewRole === 'TEACHER' || resolvedNewRole === 'CO_TEACHER') {
+          setShowTeacherOnboardingModal(true);
+        }
+        notify(`Welcome ${nameClean}! Signed in with Google (${formatRoleLabel(resolvedNewRole)}${ownerEmailMatch ? ' • 👑 Owner' : ''})`);
       }, [signupRole, authSwitchRoleOnSignin, authIncludeStarter, authInstitution, authDailyProgress, authStudentIdentifier, updateStore, notify]);
 
       const handleCustomSignupOrSignin = (e) => {
@@ -5429,6 +5648,7 @@
         }
         const passTrim = authPassword.trim();
         const passHash = passTrim ? simpleHash(passTrim) : '';
+        const ownerEmailMatch = isOwnerEmail(emailClean);
         const existing = store.users.find((u) => (u.email || '').toLowerCase() === emailClean);
         if (existing) {
           const existingIsDemo = Object.values(DEMO_UIDS).includes(existing.uid);
@@ -5453,7 +5673,7 @@
           const existingCoursesCount = store.classrooms.filter((c) => {
             if (!existingIsDemo && c.isDemoOnly) return false;
             if (c.channelType !== 'CLASS') return false;
-            if (resolvedRole === 'ADMIN') return true;
+            if (resolvedRole === 'ADMIN' || ownerEmailMatch) return true;
             if (resolvedRole === 'TEACHER' || resolvedRole === 'CO_TEACHER') {
               return (
                 c.ownerId === existing.uid ||
@@ -5483,14 +5703,14 @@
           if (resolvedRole === 'PARENT') {
             setViewMode('PARENT_GUARDIAN');
             notify(`Welcome back, ${targetUserObj.name}! Parent Guardian View loaded.`);
-          } else if (!existingIsDemo && existingCoursesCount === 0 && !authIncludeStarter && isStaffRole(resolvedRole)) {
+          } else if (!existingIsDemo && existingCoursesCount === 0 && !authIncludeStarter && (isStaffRole(resolvedRole) || ownerEmailMatch)) {
             setSelectedClassId('');
             setViewMode('ALL_COURSES');
             setShowCreateClassModal(true);
             notify(`Welcome back, ${targetUserObj.name}! Create your first course to get started.`);
           } else {
             setViewMode('CLASSROOM');
-            notify(`Welcome back, ${targetUserObj.name} (${formatRoleLabel(resolvedRole)})!`);
+            notify(`Welcome back, ${targetUserObj.name} (${formatRoleLabel(resolvedRole)}${ownerEmailMatch ? ' • 👑 Owner' : ''})!`);
           }
           return;
         }
@@ -5552,7 +5772,7 @@
         if (signupRole === 'PARENT') {
           setViewMode('PARENT_GUARDIAN');
           notify('Parent account created! Review your Parent Guardian View or join a course via BA code.');
-        } else if (!authIncludeStarter && isStaffRole(signupRole)) {
+        } else if (!authIncludeStarter && (isStaffRole(signupRole) || ownerEmailMatch)) {
           setViewMode('ALL_COURSES');
           setShowCreateClassModal(true);
           notify(`Welcome, ${nameClean}! Create your first course now.`);
@@ -5633,7 +5853,7 @@
           notify('No active course matched that code. Ask your teacher to copy & send the Portable Invite URL (includes class pack for any browser/device).');
           return false;
         }
-        if ((matched.classLocked || matched.joinPolicy === 'LOCKED') && !isStaffRole(user.role)) {
+        if ((matched.classLocked || matched.joinPolicy === 'LOCKED') && !hasStaffControl(user)) {
           notify('Enrollment/entry for this course is currently locked by the instructor.');
           return false;
         }
@@ -5642,7 +5862,7 @@
           ...prev,
           classrooms: prev.classrooms.map((c) => {
             if (c.id !== matched.id) return c;
-            if (isStaffRole(user.role)) {
+            if (hasStaffControl(user)) {
               return {
                 ...c,
                 staffUids: (c.staffUids || []).includes(user.uid) ? c.staffUids : [...(c.staffUids || []), user.uid],
@@ -6077,7 +6297,7 @@
         notes,
         startImmediately,
       }) => {
-        if (!currentUser || !isStaffRole(currentUser.role)) return null;
+        if (!hasStaffControl(currentUser)) return null;
         const cleanTitle = (title || '').trim();
         if (!cleanTitle) return null;
         const selectedCourse = (store.classrooms || []).find((c) => c.id === courseId) || null;
@@ -6124,7 +6344,7 @@
         const target = (store.meetings || []).find((m) => m.id === meetingId);
         if (!target || !currentUser) return;
         unlockWebAudio();
-        if (isStaffRole(currentUser.role) && !target.liveSessionActive) {
+        if (hasStaffControl(currentUser) && !target.liveSessionActive) {
           updateClassroom(target.id, (m) => ({
             ...m,
             liveSessionActive: true,
@@ -6139,7 +6359,7 @@
       const enterLiveForClass = async (classId) => {
         const target = visibleClassrooms.find((c) => c.id === classId);
         if (!target || !currentUser) return;
-        const staff = isStaffRole(currentUser.role);
+        const staff = hasStaffControl(currentUser);
         if (target.classLocked && !staff) {
           notify('Class is locked by the teacher.');
           return;
@@ -6180,7 +6400,7 @@
       };
 
       const handleCreateMultipleCourses = (courseEntries, rawEmails, dailyProgressEnabled, rawCoTeacherEmails = '') => {
-        if (!currentUser || !isStaffRole(currentUser.role)) return;
+        if (!hasStaffControl(currentUser)) return;
         const validCourses = courseEntries.filter((e) => e.title.trim());
         if (validCourses.length === 0) return;
         const invitedEmails = parseEmailList(rawEmails);
@@ -6188,7 +6408,7 @@
           (em) => em !== (currentUser.email || '').toLowerCase()
         );
         const matchedCoTeacherUids = store.users
-          .filter((u) => isStaffRole(u.role) && coTeacherEmails.includes((u.email || '').toLowerCase()))
+          .filter((u) => hasStaffControl(u) && coTeacherEmails.includes((u.email || '').toLowerCase()))
           .map((u) => u.uid);
         const combinedStaffUids = Array.from(new Set([currentUser.uid, ...matchedCoTeacherUids]));
 
@@ -6313,7 +6533,7 @@
       };
 
       const handleAwardBayaanBucks = (classroom, toUid, toName, toEmail, amount, reason) => {
-        if (!currentUser || !isStaffRole(currentUser.role)) return;
+        if (!hasStaffControl(currentUser)) return;
         const cleanEmail = (toEmail || '').trim().toLowerCase();
         const targetUser = store.users.find(
           (u) => (toUid && u.uid === toUid) || (cleanEmail && (u.email || '').toLowerCase() === cleanEmail)
@@ -6341,7 +6561,7 @@
       };
 
       const handleAwardWholeClassBucks = (classroom, amount, reason) => {
-        if (!classroom || !isStaffRole(currentUser?.role)) return;
+        if (!classroom || !hasStaffControl(currentUser)) return;
         const emails = (classroom.enrolledEmails || []).filter((em) => {
           const matchedUser = store.users.find((u) => (u.email || '').toLowerCase() === em.toLowerCase());
           return !matchedUser || matchedUser.role === 'STUDENT';
@@ -6639,7 +6859,7 @@
       };
 
       const handleApproveBucksRedemption = (txId, reviewNote = '') => {
-        if (!currentUser || !isStaffRole(currentUser.role)) return;
+        if (!hasStaffControl(currentUser)) return;
         updateStore((prev) => ({
           ...prev,
           bucksTransactions: (prev.bucksTransactions || []).map((tx) =>
@@ -6659,7 +6879,7 @@
       };
 
       const handleDeclineBucksRedemption = (tx, reviewNote = '') => {
-        if (!currentUser || !isStaffRole(currentUser.role) || !tx) return;
+        if (!hasStaffControl(currentUser) || !tx) return;
         const cleanNote = (reviewNote || '').trim();
         const refundTx = {
           id: uidGen('tx_ref'),
@@ -6791,7 +7011,7 @@
       };
 
       const handleAddCampusEvent = (eventObj) => {
-        if (!currentUser || !isStaffRole(currentUser.role)) return false;
+        if (!hasStaffControl(currentUser)) return false;
         const cleanTitle = (eventObj?.title || '').trim();
         const cleanDate = (eventObj?.dateLabel || '').trim();
         if (!cleanTitle || !cleanDate) return false;
@@ -6814,7 +7034,7 @@
       };
 
       const handleDeleteCampusEvent = (eventId) => {
-        if (!currentUser || !isStaffRole(currentUser.role)) return;
+        if (!hasStaffControl(currentUser)) return;
         updateStore((prev) => ({
           ...prev,
           campusEvents: (prev.campusEvents || BAYAAN_CALENDAR_EVENTS).filter((ev) => ev.id !== eventId),
@@ -7356,6 +7576,7 @@
                   <div className="min-w-0">
                     <h1 className="font-bold text-base leading-tight">Live BA class</h1>
                     <p className="text-[11px] text-emerald-100 truncate">Bayaan Academy • {currentUser.institutionName || 'BA CW/HW'}</p>
+                    <p className="text-[10px] font-bold text-amber-200 truncate">Made By Al-Islam MD</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
@@ -7391,6 +7612,11 @@
                       {currentUser.authProvider === 'GOOGLE' && (
                         <span className="px-1.5 py-0.2 rounded-full bg-white text-slate-900 text-[9px] font-extrabold shrink-0" title="Signed in with Google">
                           G
+                        </span>
+                      )}
+                      {isOwner && (
+                        <span className="px-1.5 py-0.2 rounded-full bg-amber-400 text-amber-950 border border-amber-600 text-[9px] font-extrabold shrink-0" title="Academy Owner Rank — auto controls all classes">
+                          👑 OWNER
                         </span>
                       )}
                       {myDevBetaProfile.badgeLabels.map((lbl) => (
@@ -7521,6 +7747,19 @@
                       : 'bg-indigo-100 text-indigo-800'
                   }`}>
                     {plannerSummary.totalBadgeCount}
+                  </span>
+                </button>
+                <button
+                  onClick={() => { setViewMode('GAMES_ARCADE'); setMobileSidebarOpen(false); }}
+                  className={`w-full px-3 py-2.5 rounded-xl flex items-center justify-between text-xs font-bold border transition ${
+                    viewMode === 'GAMES_ARCADE'
+                      ? 'bg-violet-600 text-white border-violet-600 shadow-sm'
+                      : 'bg-violet-50/70 dark:bg-violet-950/30 text-violet-900 dark:text-violet-200 border-violet-200 dark:border-violet-800 hover:border-violet-400'
+                  }`}
+                >
+                  <span>🎮 Fun Games &amp; Arcade</span>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${viewMode === 'GAMES_ARCADE' ? 'bg-white/20 text-white' : 'bg-violet-100 text-violet-800'}`}>
+                    Play
                   </span>
                 </button>
                 <button
@@ -7840,6 +8079,9 @@
                   Sign Out
                 </button>
               </div>
+              <p className="text-center text-[10px] font-bold text-slate-400 dark:text-slate-500 pt-1">
+                Made By Al-Islam MD
+              </p>
             </div>
           </aside>
 
@@ -7891,6 +8133,9 @@
                     <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
                       💻 Laptop Web Mode
                     </span>
+                    <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800">
+                      ✨ Made By Al-Islam MD
+                    </span>
                     <span
                       title="Cross-device cloud signaling status for Live Voice, Breakout Chat & BA Codes"
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
@@ -7910,6 +8155,8 @@
                         ? 'Bayaan Academy Campus & Calendar (2026–2027)'
                         : viewMode === 'STUDY_PLANNER'
                         ? 'Study & Quran Hifz Planner'
+                        : viewMode === 'GAMES_ARCADE'
+                        ? '🎮 Fun Games & Bayaan Arcade'
                         : viewMode === 'DEV_BETA_APPLY'
                         ? 'Bayaan Developer & Beta Program'
                         : viewMode === 'TEACHER_ADMIN_CENTER'
@@ -7935,6 +8182,11 @@
                     <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${roleBadgeClasses(currentUser.role)}`}>
                       {formatRoleLabel(currentUser.role)}
                     </span>
+                    {isOwner && (
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-400 text-amber-950 border border-amber-600 shadow-sm">
+                        👑 OWNER RANK
+                      </span>
+                    )}
                     {myDevBetaProfile.badgeLabels.map((lbl) => (
                       <span key={lbl} className="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-sky-100 text-sky-900 border border-sky-300">
                         {lbl}
@@ -7964,6 +8216,17 @@
 
               {/* Organized Right Action Toolbar (generous spacing & visual dividers) */}
               <div className="flex flex-wrap items-center gap-3 shrink-0">
+                {viewMode !== 'GAMES_ARCADE' && (
+                  <>
+                    <button
+                      onClick={() => setViewMode('GAMES_ARCADE')}
+                      className="px-3.5 py-2 rounded-xl border border-violet-200 dark:border-violet-800 bg-violet-50/80 dark:bg-violet-950/40 text-violet-800 dark:text-violet-200 hover:bg-violet-100 text-xs font-extrabold flex items-center gap-1.5"
+                    >
+                      🎮 Games
+                    </button>
+                    <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 hidden sm:block" />
+                  </>
+                )}
                 {viewMode !== 'LIVE_SECTION' && (
                   <>
                     <button
@@ -8234,6 +8497,15 @@
                 }}
                 notify={notify}
               />
+            ) : viewMode === 'GAMES_ARCADE' ? (
+              <StudentGamesArcadeScreen
+                user={currentUser}
+                liteMode={liteMode}
+                darkMode={darkMode}
+                bucksBalance={myBucksBalance}
+                onOpenClassrooms={() => setViewMode('CLASSROOM')}
+                notify={notify}
+              />
             ) : viewMode === 'DEV_BETA_APPLY' ? (
               <DevBetaPortalScreen
                 user={currentUser}
@@ -8352,6 +8624,12 @@
                             📦 Archived ({archivedClassItems.length})
                           </button>
                         )}
+                        <button
+                          onClick={() => setShowTeacherOnboardingModal(true)}
+                          className="px-3.5 py-2 rounded-xl border border-emerald-300 text-emerald-800 dark:text-emerald-200 text-xs font-bold hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                        >
+                          🎯 ES/MS/HS Setup Wizard
+                        </button>
                         <button
                           onClick={() => setShowCreateClassModal(true)}
                           className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm"
@@ -8583,8 +8861,11 @@
                 {currentUser.role === 'STUDENT' && (
                   <StudentDashboardCard
                     user={currentUser}
+                    isDemoSession={isDemoSession}
                     activeClassroom={activeClassroom}
                     classrooms={allClassItems}
+                    users={store.users}
+                    bucksTransactions={visibleBucksTxs}
                     classworkMap={store.classwork}
                     submissionsMap={store.submissions}
                     proctorSessionsMap={store.proctorSessions}
@@ -8604,6 +8885,7 @@
                       setActiveTab(1);
                       setClassworkSubTab(3);
                     }}
+                    onOpenGames={() => setViewMode('GAMES_ARCADE')}
                     notify={notify}
                   />
                 )}
@@ -8977,6 +9259,7 @@
                 if (action === 'LIVE_SECTION') setViewMode('LIVE_SECTION');
                 else if (action === 'CAMPUS_CALENDAR') setViewMode('CAMPUS_CALENDAR');
                 else if (action === 'STUDY_PLANNER') setViewMode('STUDY_PLANNER');
+                else if (action === 'GAMES_ARCADE') setViewMode('GAMES_ARCADE');
                 else if (action === 'DEV_BETA_APPLY') setViewMode('DEV_BETA_APPLY');
                 else if (action === 'TEACHER_ADMIN_CENTER' && isStaff) setViewMode('TEACHER_ADMIN_CENTER');
                 else if (action === 'IT_DEPT_CENTER' && (isStaff || myDevBetaProfile.isDeveloper || myDevBetaProfile.isBetaTester)) setViewMode('IT_DEPT_CENTER');
@@ -8989,6 +9272,32 @@
                 else if (action === 'ACCOUNT') setShowManageAccountModal(true);
                 else if (action === 'JOIN') setShowJoinBaModal(true);
                 else if (action === 'CREATE_COURSE' && isStaff) setShowCreateClassModal(true);
+              }}
+            />
+          )}
+
+          {showTeacherOnboardingModal && currentUser && (
+            <TeacherGoogleOnboardingModal
+              user={currentUser}
+              onClose={() => {
+                updateStore((prev) => ({
+                  ...prev,
+                  users: prev.users.map((u) => (u.uid === currentUser.uid ? { ...u, teacherOnboardingDone: true } : u)),
+                }));
+                setShowTeacherOnboardingModal(false);
+              }}
+              onComplete={({ courses, inviteEmailsRaw, coTeacherEmailsRaw, selectedLevels }) => {
+                handleCreateMultipleCourses(courses, inviteEmailsRaw, true, coTeacherEmailsRaw);
+                updateStore((prev) => ({
+                  ...prev,
+                  users: prev.users.map((u) =>
+                    u.uid === currentUser.uid
+                      ? { ...u, teacherOnboardingDone: true, teachingDivisions: selectedLevels }
+                      : u
+                  ),
+                }));
+                setShowTeacherOnboardingModal(false);
+                notify(`🎓 Setup complete! Created ${courses.length} course(s) across ${selectedLevels.join(', ')}!`);
               }}
             />
           )}
@@ -9342,10 +9651,12 @@
             <div className="rounded-3xl bg-gradient-to-br from-emerald-600 via-emerald-700 to-emerald-900 text-white p-6 sm:p-8 shadow-lg relative overflow-hidden">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-bold mb-3">
+                  <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-bold mb-3">
                     <span>💻 Laptop &amp; Desktop Web Portal</span>
                     <span>•</span>
-                    <span>Browser &amp; Chromebook Ready (No Phone App Required)</span>
+                    <span>Browser &amp; Chromebook Ready</span>
+                    <span>•</span>
+                    <span className="px-2 py-0.5 rounded-full bg-amber-300 text-emerald-950 font-extrabold">Made By Al-Islam MD</span>
                   </div>
                   <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight">Live BA class &amp; BA CW/HW Web Portal</h1>
                   <p className="mt-2 text-emerald-100 text-sm sm:text-base max-w-3xl">
@@ -9800,6 +10111,10 @@
                 </div>
               </section>
             </div>
+
+            <footer className="text-center py-3 text-xs font-bold text-slate-500 dark:text-slate-400">
+              Live BA class • Bayaan Academy — <span className="text-emerald-700 dark:text-emerald-300 font-extrabold">Made By Al-Islam MD</span>
+            </footer>
           </div>
 
           {showCampusModal && (
@@ -10761,12 +11076,155 @@
     }
 
     // =========================================================================
+    // STUDENT DASHBOARD LEADERBOARD (AUTHENTICATED STUDENTS ONLY)
+    // =========================================================================
+    function StudentBucksLeaderboard({
+      user,
+      isDemoSession = false,
+      classrooms = [],
+      users = [],
+      transactions = [],
+      onOpenBucksCenter,
+    }) {
+      if (!isAuthenticatedStudentUser(user, isDemoSession)) return null;
+
+      const summary = useMemo(
+        () =>
+          computeStudentEarnedLeaderboard({
+            transactions,
+            classrooms,
+            users,
+            currentUser: user,
+            maxEntries: 5,
+          }),
+        [transactions, classrooms, users, user]
+      );
+
+      const rankBadge = (rank) => {
+        if (rank === 1) return { icon: '🥇', cls: 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-700' };
+        if (rank === 2) return { icon: '🥈', cls: 'bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-700' };
+        if (rank === 3) return { icon: '🥉', cls: 'bg-sky-100 text-sky-900 border-sky-300 dark:bg-sky-950/60 dark:text-sky-200 dark:border-sky-700' };
+        return { icon: `#${rank}`, cls: 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700' };
+      };
+
+      const renderRow = (entry) => {
+        const badge = rankBadge(entry.rank);
+        const pct = summary.leaderEarned > 0 ? Math.max(4, Math.round((entry.totalEarned / summary.leaderEarned) * 100)) : 0;
+        return (
+          <div
+            key={entry.key}
+            className={`p-2.5 rounded-xl border flex items-center gap-3 text-xs ${
+              entry.isCurrentUser
+                ? 'bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700'
+                : entry.rank === 1
+                ? 'bg-amber-50/60 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800/70'
+                : 'bg-slate-50/70 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800'
+            }`}
+          >
+            <span className={`w-8 h-8 rounded-full border font-extrabold text-xs flex items-center justify-center shrink-0 ${badge.cls}`}>
+              {badge.icon}
+            </span>
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className={`truncate ${entry.isCurrentUser ? 'font-extrabold text-emerald-950 dark:text-emerald-100' : 'font-bold text-slate-800 dark:text-slate-100'}`}>
+                  {entry.displayName}
+                </span>
+                {entry.isCurrentUser && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-emerald-600 text-white text-[9px] font-extrabold">
+                    You
+                  </span>
+                )}
+                {entry.awardCount > 0 && (
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                    • {entry.awardCount} {entry.awardCount === 1 ? 'award' : 'awards'}
+                  </span>
+                )}
+              </div>
+              <div className="h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-700 overflow-hidden">
+                <div
+                  className={`h-full rounded-full ${entry.rank === 1 ? 'bg-amber-500' : 'bg-emerald-600'}`}
+                  style={{ width: `${entry.totalEarned > 0 ? pct : 0}%` }}
+                />
+              </div>
+            </div>
+            <span className="px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 font-extrabold text-[11px] shrink-0">
+              🪙 {entry.totalEarned} B
+            </span>
+          </div>
+        );
+      };
+
+      return (
+        <div
+          aria-label="Top Students Bayaan Bucks Leaderboard"
+          className="rounded-xl bg-white/95 dark:bg-slate-900/90 border border-amber-200 dark:border-amber-900/60 overflow-hidden shadow-sm"
+        >
+          <div className="px-3.5 py-2.5 bg-gradient-to-r from-amber-50 via-amber-50/60 to-emerald-50 dark:from-amber-950/40 dark:via-slate-900 dark:to-emerald-950/30 border-b border-amber-200/70 dark:border-amber-900/50 flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs sm:text-sm font-extrabold text-emerald-950 dark:text-emerald-100">
+                  🏆 Top Students Leaderboard
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 text-[10px] font-bold">
+                  ✓ Authenticated Students Only
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Ranked by total Bayaan Bucks earned (awards &amp; peer kudos)
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {summary.currentUserEntry && (
+                <span className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800 text-[11px] font-extrabold text-emerald-800 dark:text-emerald-200">
+                  Your Rank: #{summary.currentUserEntry.rank} ({summary.currentUserEntry.totalEarned} B earned)
+                </span>
+              )}
+              {onOpenBucksCenter && (
+                <button
+                  type="button"
+                  onClick={onOpenBucksCenter}
+                  className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-amber-950 text-[11px] font-extrabold transition"
+                >
+                  Bucks Center →
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="p-3.5 space-y-2">
+            {summary.totalCohortEarned <= 0 ? (
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-300 dark:border-slate-700 text-center space-y-1">
+                <p className="text-xs font-bold text-slate-700 dark:text-slate-200">No Bayaan Bucks earned yet</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Earn awards from your teachers for Tajweed, Hifz, and BA CW/HW effort to rank on the leaderboard.
+                </p>
+              </div>
+            ) : (
+              <>
+                {summary.entries.map((entry) => renderRow(entry))}
+                {summary.currentUserEntry && !summary.entries.some((e) => e.key === summary.currentUserEntry.key) && (
+                  <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 space-y-1">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Your Position</p>
+                    {renderRow(summary.currentUserEntry)}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
     // STUDENT DASHBOARD SUMMARY CARD (TOP OF CLASSROOM VIEW)
     // =========================================================================
     function StudentDashboardCard({
       user,
+      isDemoSession = false,
       activeClassroom,
       classrooms,
+      users = [],
+      bucksTransactions = [],
       classworkMap,
       submissionsMap,
       proctorSessionsMap,
@@ -11290,6 +11748,17 @@
                   View Class Log →
                 </button>
               </div>
+
+              {isAuthenticatedStudentUser(user, isDemoSession) && (
+                <StudentBucksLeaderboard
+                  user={user}
+                  isDemoSession={isDemoSession}
+                  classrooms={classrooms}
+                  users={users}
+                  transactions={bucksTransactions}
+                  onOpenBucksCenter={onOpenBucksCenter}
+                />
+              )}
             </>
           )}
         </section>
@@ -19008,11 +19477,11 @@
 
             {/* Local Video / Audio Stage (Hidden in Focus Mode when content is presenting) */}
             {viewLayout !== 'FOCUS' && (
-              <div className={`h-56 rounded-3xl bg-slate-900 border-2 flex items-center justify-center relative overflow-hidden ${
-                micLevel > 0.14 ? 'border-emerald-400' : 'border-slate-800'
+              <div className={`h-56 rounded-3xl bg-slate-900 border-2 flex items-center justify-center relative overflow-hidden participant-tile-card ${
+                micLevel > 0.14 ? 'border-emerald-400 shadow-lg shadow-emerald-500/15' : 'border-slate-800'
               }`}>
                 {(recentReaction || latestLiveReaction) && (
-                  <div className="absolute top-3 right-3 px-3 py-1 rounded-full bg-slate-800/90 border border-emerald-500 text-sm font-bold z-10 flex items-center gap-1.5">
+                  <div className="absolute top-3 right-3 px-3 py-1 rounded-full bg-slate-800/90 border border-emerald-500 text-sm font-bold z-10 flex items-center gap-1.5 participant-status-pill">
                     <span className="text-lg">{recentReaction || latestLiveReaction?.emoji}</span>
                     {!recentReaction && latestLiveReaction?.name && (
                       <span className="text-[11px] text-emerald-200">{latestLiveReaction.name}</span>
@@ -19032,10 +19501,24 @@
                     <p className="font-bold text-sm">
                       {user.name} {handRaised && '✋'} {myPulseSignal && PULSE_SIGNAL_META[myPulseSignal]?.emoji}
                     </p>
-                    <p className="text-xs text-slate-400">
-                      {micOn ? '🎙️ Microphone Live' : '🔇 Muted • Tap Mic or Camera below'}
-                      {camStatus === 'PERMISSION_DENIED' && ' • ⚠️ Camera Permission Needed'}
-                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-1.5 text-[11px]">
+                      <span className={`px-2 py-0.5 rounded-full border font-bold participant-status-pill ${
+                        micOn
+                          ? 'bg-emerald-900/80 text-emerald-100 border-emerald-500/60 shadow-sm shadow-emerald-500/20'
+                          : 'bg-slate-800/90 text-slate-300 border-slate-700'
+                      }`}>
+                        {micOn ? '🎙️ Mic Live' : '🔇 Muted'}
+                      </span>
+                      <span className={`px-2 py-0.5 rounded-full border font-bold participant-status-pill ${
+                        camStatus === 'PERMISSION_DENIED'
+                          ? 'bg-rose-900/80 text-rose-100 border-rose-500/60'
+                          : cameraOn
+                          ? 'bg-emerald-900/80 text-emerald-100 border-emerald-500/60'
+                          : 'bg-slate-800/90 text-slate-300 border-slate-700'
+                      }`}>
+                        {camStatus === 'PERMISSION_DENIED' ? '⚠️ Cam Blocked' : cameraOn ? '📹 Cam ON' : '📷 Cam OFF'}
+                      </span>
+                    </div>
                   </div>
                 )}
               </div>
@@ -19217,7 +19700,7 @@
                   </p>
                   <div className="grid sm:grid-cols-2 gap-2.5">
                     {podiumParticipants.map((p) => (
-                      <div key={p.uid} className="p-2.5 rounded-xl bg-slate-950 border border-emerald-600/60 flex items-center justify-between gap-2 text-xs">
+                      <div key={p.uid} className="p-2.5 rounded-xl bg-slate-950 border border-emerald-600/60 flex items-center justify-between gap-2 text-xs participant-tile-card">
                         <div className="min-w-0">
                           <p className="font-extrabold truncate text-white">
                             {classroom.spotlightUid === p.uid ? '⭐ ' : '🎓 '}
@@ -19225,9 +19708,22 @@
                           </p>
                           <p className="text-[10px] text-emerald-300">{formatRoleLabel(p.role)} • Front-of-Room Podium</p>
                         </div>
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${p.cameraOn ? 'bg-emerald-800 text-emerald-100' : 'bg-slate-800 text-slate-300'}`}>
-                          {p.cameraOn ? '📹 ON' : isStaffRole(p.role) ? '🎙️ Host' : '🎤 Spotlit'}
-                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold participant-status-pill ${
+                            p.micOn
+                              ? 'bg-emerald-900/80 text-emerald-100 border-emerald-500/60 shadow-sm shadow-emerald-500/20'
+                              : 'bg-slate-800/90 text-slate-300 border-slate-700'
+                          }`}>
+                            {p.micOn ? '🎙️ ON' : '🔇 Muted'}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded border text-[10px] font-bold participant-status-pill ${
+                            p.cameraOn
+                              ? 'bg-emerald-800/90 text-emerald-100 border-emerald-500/60 shadow-sm shadow-emerald-500/20'
+                              : 'bg-slate-800/90 text-slate-300 border-slate-700'
+                          }`}>
+                            {p.cameraOn ? '📹 ON' : isStaffRole(p.role) ? '🎙️ Host' : '🎤 Spotlit'}
+                          </span>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -19252,9 +19748,9 @@
                   return (
                     <div
                       key={p.uid}
-                      className={`p-3 rounded-xl border text-xs space-y-2 ${
+                      className={`p-3 rounded-xl border text-xs space-y-2 participant-tile-card ${
                         isSpotlit
-                          ? 'bg-emerald-950/60 border-emerald-400'
+                          ? 'bg-emerald-950/60 border-emerald-400 shadow-sm shadow-emerald-500/20'
                           : handRank
                           ? 'bg-amber-950/30 border-amber-500/70'
                           : 'bg-slate-950/70 border-slate-800'
@@ -19267,16 +19763,35 @@
                             {p.name} {handRank ? `✋ #${handRank}` : p.handRaised ? '✋' : ''}
                           </p>
                           <p className="text-[10px] text-slate-400 truncate">
-                            {seatKey ? `🪑 ${seatKey} • ` : ''}{p.role} • {p.offlinePreview ? 'Enrolled' : 'In Room'} • Cam: {p.camStatus || (p.cameraOn ? 'ON' : 'OFF')}
+                            {seatKey ? `🪑 ${seatKey} • ` : ''}{p.role} • {p.offlinePreview ? 'Enrolled' : 'In Room'}
                           </p>
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
                           {pPulseMeta && (
-                            <span className={`px-1.5 py-0.5 rounded border text-[9px] font-bold ${pPulseMeta.badge}`} title={pPulseMeta.label}>
+                            <span className={`px-1.5 py-0.5 rounded border text-[9px] font-bold participant-status-pill ${pPulseMeta.badge}`} title={pPulseMeta.label}>
                               {pPulseMeta.emoji}
                             </span>
                           )}
-                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${p.cameraOn ? 'bg-emerald-800 text-emerald-100' : pForced ? 'bg-rose-800 text-rose-100' : 'bg-slate-800 text-slate-300'}`}>
+                          <span
+                            className={`px-1.5 py-0.5 rounded border text-[10px] font-bold participant-status-pill ${
+                              p.micOn
+                                ? 'bg-emerald-900/80 text-emerald-100 border-emerald-500/60 shadow-sm shadow-emerald-500/20'
+                                : 'bg-slate-800/90 text-slate-400 border-slate-700'
+                            }`}
+                            title={p.micOn ? 'Microphone ON' : 'Microphone Muted'}
+                          >
+                            {p.micOn ? '🎙️' : '🔇'}
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded border text-[10px] font-bold participant-status-pill ${
+                              p.cameraOn
+                                ? 'bg-emerald-800/90 text-emerald-100 border-emerald-500/60 shadow-sm shadow-emerald-500/20'
+                                : pForced
+                                ? 'bg-rose-800/90 text-rose-100 border-rose-500/60'
+                                : 'bg-slate-800/90 text-slate-300 border-slate-700'
+                            }`}
+                            title={p.cameraOn ? 'Camera ON' : pForced ? 'Camera Required' : 'Camera OFF'}
+                          >
                             {p.cameraOn ? '📹 ON' : pForced ? '📹 REQ' : '📷 OFF'}
                           </span>
                         </div>
@@ -19609,12 +20124,26 @@
                       {staffStageParticipants
                         .filter((p) => !participantSearch.trim() || (p.name || '').toLowerCase().includes(participantSearch.toLowerCase()) || (p.email || '').toLowerCase().includes(participantSearch.toLowerCase()))
                         .map((p) => (
-                          <div key={`sp_${p.uid}`} className="p-2.5 rounded-xl bg-emerald-950/35 border border-emerald-700/60 flex items-center justify-between gap-2 text-xs">
-                            <div className="min-w-0">
+                          <div key={`sp_${p.uid}`} className="p-2.5 rounded-xl bg-emerald-950/35 border border-emerald-700/60 flex items-center justify-between gap-2 text-xs participant-tile-card">
+                            <div className="min-w-0 space-y-1">
                               <p className="font-bold text-white truncate">{p.name}</p>
-                              <p className="text-[10px] text-emerald-300 truncate">
-                                {formatRoleLabel(p.role)} • {p.micOn ? '🎙️ Mic' : '🔇 Muted'} • {p.cameraOn ? '📹 Cam' : '📷 Off'}
-                              </p>
+                              <div className="flex items-center gap-1 flex-wrap text-[10px]">
+                                <span className="text-emerald-300 truncate">{formatRoleLabel(p.role)}</span>
+                                <span className={`px-1.5 py-0.2 rounded border font-bold participant-status-pill ${
+                                  p.micOn
+                                    ? 'bg-emerald-900/80 text-emerald-100 border-emerald-500/60'
+                                    : 'bg-slate-800/90 text-slate-300 border-slate-700'
+                                }`}>
+                                  {p.micOn ? '🎙️ Mic' : '🔇 Muted'}
+                                </span>
+                                <span className={`px-1.5 py-0.2 rounded border font-bold participant-status-pill ${
+                                  p.cameraOn
+                                    ? 'bg-emerald-900/80 text-emerald-100 border-emerald-500/60'
+                                    : 'bg-slate-800/90 text-slate-300 border-slate-700'
+                                }`}>
+                                  {p.cameraOn ? '📹 Cam' : '📷 Off'}
+                                </span>
+                              </div>
                             </div>
                             {p.uid !== user.uid && (
                               <button
@@ -19649,15 +20178,39 @@
                           const pTimedOut = (classroom.mutedChatStudentUids || []).some((x) => x.toLowerCase() === p.uid.toLowerCase() || (pEmail && x.toLowerCase() === pEmail));
                           const pForced = classroom.forceStudentCamerasOn || (classroom.forceCameraStudentUids || []).some((x) => x.toLowerCase() === p.uid.toLowerCase() || (pEmail && x.toLowerCase() === pEmail));
                           return (
-                            <div key={`st_${p.uid}`} className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2 text-xs">
+                            <div key={`st_${p.uid}`} className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2 text-xs participant-tile-card">
                               <div className="flex items-center justify-between gap-2">
-                                <div className="min-w-0">
+                                <div className="min-w-0 space-y-1">
                                   <p className="font-bold text-white truncate">
                                     {p.name} {handRank ? `✋ #${handRank}` : p.handRaised ? '✋' : ''}
                                   </p>
-                                  <p className="text-[10px] text-slate-400 truncate">
-                                    {seatKey ? `🪑 ${seatKey} • ` : ''}{formatRoleLabel(p.role)} • {p.offlinePreview ? 'Enrolled' : 'Live'} • {p.micOn ? '🎙️' : '🔇'} {p.cameraOn ? '📹' : '📷'}
-                                  </p>
+                                  <div className="flex items-center gap-1 flex-wrap text-[10px]">
+                                    <span className="text-slate-400 truncate">
+                                      {seatKey ? `🪑 ${seatKey} • ` : ''}{formatRoleLabel(p.role)} • {p.offlinePreview ? 'Enrolled' : 'Live'}
+                                    </span>
+                                    <span
+                                      className={`px-1.5 py-0.2 rounded border font-bold participant-status-pill ${
+                                        p.micOn
+                                          ? 'bg-emerald-900/80 text-emerald-100 border-emerald-500/60'
+                                          : 'bg-slate-800/90 text-slate-400 border-slate-700'
+                                      }`}
+                                      title={p.micOn ? 'Mic ON' : 'Mic Muted'}
+                                    >
+                                      {p.micOn ? '🎙️' : '🔇'}
+                                    </span>
+                                    <span
+                                      className={`px-1.5 py-0.2 rounded border font-bold participant-status-pill ${
+                                        p.cameraOn
+                                          ? 'bg-emerald-800/90 text-emerald-100 border-emerald-500/60'
+                                          : pForced
+                                          ? 'bg-rose-800/90 text-rose-100 border-rose-500/60'
+                                          : 'bg-slate-800/90 text-slate-400 border-slate-700'
+                                      }`}
+                                      title={p.cameraOn ? 'Camera ON' : pForced ? 'Camera Required' : 'Camera OFF'}
+                                    >
+                                      {p.cameraOn ? '📹' : pForced ? '📹 REQ' : '📷'}
+                                    </span>
+                                  </div>
                                 </div>
                                 <div className="flex items-center gap-1 shrink-0">
                                   {p.uid !== user.uid && (isStaff || liveChatLockMode === 'OPEN') && (

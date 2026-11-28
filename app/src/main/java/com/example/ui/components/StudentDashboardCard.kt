@@ -61,8 +61,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.model.BayaanBucksTx
 import com.example.data.model.Classroom
 import com.example.data.model.ClassworkItem
+import com.example.data.model.UserProfile
 import com.example.data.model.ClassworkSubmission
 import com.example.data.model.ClassworkType
 import com.example.data.model.ProctorSession
@@ -277,7 +279,12 @@ fun StudentDashboardCard(
     modifier: Modifier = Modifier,
     targetGradePct: Int? = null,
     onSetTargetGrade: ((Int?) -> Unit)? = null,
-    scheduleStatus: AcademyScheduleStatus = remember { AcademyScheduleHelper.evaluate() }
+    scheduleStatus: AcademyScheduleStatus = remember { AcademyScheduleHelper.evaluate() },
+    currentProfile: UserProfile? = null,
+    isAuthenticatedSession: Boolean = false,
+    isDemoMode: Boolean = true,
+    bucksTransactions: List<BayaanBucksTx> = emptyList(),
+    studentClassrooms: List<Classroom> = listOf(classroom)
 ) {
     var expanded by remember(classroom.id) { mutableStateOf(true) }
     var editingTarget by remember { mutableStateOf(false) }
@@ -910,6 +917,17 @@ fun StudentDashboardCard(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Bayaan Bucks Center ($bayaanBucksBalance BB)", fontWeight = FontWeight.SemiBold)
                         }
+                    }
+
+                    if (isAuthenticatedStudentSession(currentProfile, isAuthenticatedSession, isDemoMode)) {
+                        StudentBucksLeaderboardCard(
+                            profile = currentProfile,
+                            isAuthenticatedSession = isAuthenticatedSession,
+                            isDemoMode = isDemoMode,
+                            transactions = bucksTransactions,
+                            classrooms = studentClassrooms,
+                            onOpenBucksCenter = onOpenBucksCenter
+                        )
                     }
                 }
             }

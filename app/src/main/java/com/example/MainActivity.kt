@@ -161,7 +161,8 @@ fun BayaanAcademyApp(
                         viewModel = demoVm,
                         profile = profile,
                         onSwitchDemoRole = { nextRole -> demoRole = nextRole },
-                        onSignOut = { demoRole = null }
+                        onSignOut = { demoRole = null },
+                        isAuthenticatedSession = false
                     )
                 } else {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -285,7 +286,8 @@ fun BayaanAcademyApp(
                                 onSwitchDemoRole = null,
                                 onSignOut = {
                                     signOutFromFirebase(credentialManager, scope)
-                                }
+                                },
+                                isAuthenticatedSession = signedInUser != null
                             )
                         }
                     }

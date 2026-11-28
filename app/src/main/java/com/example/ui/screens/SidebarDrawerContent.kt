@@ -62,9 +62,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.data.model.ChannelType
 import com.example.data.model.Classroom
 import com.example.data.model.CourseDivision
@@ -153,6 +156,14 @@ fun SidebarDrawerContent(
                     text = profile.institutionName.ifBlank { "Bayaan Academy" },
                     style = MaterialTheme.typography.labelSmall,
                     color = EmeraldPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = stringResource(R.string.brand_credit),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = EmeraldDeep,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -593,6 +604,15 @@ fun SidebarDrawerContent(
             Spacer(modifier = Modifier.width(8.dp))
             Text(if (isDemoMode) "Exit Demo" else "Sign Out")
         }
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = stringResource(R.string.brand_credit),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = Slate600,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 
     if (showCreateDialog) {

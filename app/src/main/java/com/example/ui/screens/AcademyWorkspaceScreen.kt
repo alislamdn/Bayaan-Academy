@@ -147,7 +147,8 @@ fun AcademyWorkspaceScreen(
     viewModel: AcademyViewModel,
     profile: UserProfile,
     onSwitchDemoRole: ((UserRole) -> Unit)?,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    isAuthenticatedSession: Boolean = !viewModel.isDemoMode
 ) {
     val classroomsState by viewModel.classroomsState.collectAsStateWithLifecycle()
     val selectedClassroom by viewModel.selectedClassroom.collectAsStateWithLifecycle()
@@ -1098,6 +1099,7 @@ fun AcademyWorkspaceScreen(
                                     proctorSessions = proctorList
                                 )
                             }
+                            val allClassrooms = (classroomsState as? UiState.Success)?.data.orEmpty()
                             StudentDashboardCard(
                                 classroom = currentClass,
                                 metrics = dashboardMetrics,
@@ -1112,6 +1114,11 @@ fun AcademyWorkspaceScreen(
                                     }
                                 },
                                 scheduleStatus = scheduleStatus,
+                                currentProfile = profile,
+                                isAuthenticatedSession = isAuthenticatedSession,
+                                isDemoMode = viewModel.isDemoMode,
+                                bucksTransactions = bucksTransactions,
+                                studentClassrooms = allClassrooms,
                                 onOpenBucksCenter = { showBucksCenter = true },
                                 onOpenCwHw = {
                                     classworkSubTab = 0

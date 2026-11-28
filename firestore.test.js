@@ -1043,6 +1043,23 @@ test("Moderation & Force Student Camera ON (Staff + Approved Parent) and Bayaan 
   );
 });
 
+test("Owner Rank (dawud.ehtasham@student.bayaanacademy.com): auto-controls any classroom without being ownerId", async () => {
+  await seedQuranClassroom();
+  const ownerDb = testEnv.authenticatedContext("owner_dawud_uid", {
+    email: "Dawud.Ehtasham@student.bayaanacademy.com",
+    email_verified: true,
+  }).firestore();
 
+  // Can list and read classrooms even though not ownerId or in staffUids/studentUids
+  await assertSucceeds(ownerDb.collection("classrooms").get());
+  await assertSucceeds(ownerDb.collection("classrooms").doc("quran_tajweed").get());
 
-
+  // Can update class moderation/controls on another teacher's course
+  await assertSucceeds(
+    ownerDb.collection("classrooms").doc("quran_tajweed").update({
+      muteStudentChat: true,
+      classLocked: true,
+      updatedAt: pastDate(),
+    })
+  );
+});

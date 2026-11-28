@@ -4,6 +4,7 @@ import com.example.data.bacwhw.BaCwHwClient
 import com.example.data.model.AssessmentQuiz
 import com.example.data.model.AttendanceRecord
 import com.example.data.model.AttendanceStatus
+import com.example.data.model.BayaanBucksTx
 import com.example.data.model.BucksTxType
 import com.example.data.model.Classroom
 import com.example.data.model.ClassworkItem
@@ -32,9 +33,11 @@ import com.example.ui.components.AttendanceRiskLevel
 import com.example.ui.components.buildCourseGradebook
 import com.example.ui.components.computeAttendanceTrends
 import com.example.ui.components.computeStudentDashboardMetrics
+import com.example.ui.components.computeStudentEarnedLeaderboard
 import com.example.ui.components.computeTargetGoalProgress
 import com.example.ui.components.formatGradebookSummary
 import com.example.ui.components.inferCwHwKind
+import com.example.ui.components.isAuthenticatedStudentSession
 import com.example.ui.components.isClassLogEntry
 import com.example.ui.components.matchesStudentIdentity
 import com.example.ui.screens.BayaanCampusCatalog
@@ -651,5 +654,106 @@ class LiveBaClassUnitTest {
         )
         assertEquals(90, emailMetrics.overallGradePct)
         assertEquals(2, emailMetrics.gradedCount)
+    }
+
+    @Test
+    fun studentDashboardLeaderboard_ranksByTotalEarnedAndRequiresAuthenticatedStudent() {
+        val authStudent = UserProfile(
+            uid = "uid_amina",
+            name = "Amina Hassan",
+            email = "amina@bayaan.edu",
+            role = UserRole.STUDENT.name
+        )
+        val teacher = authStudent.copy(uid = "uid_teacher", role = UserRole.TEACHER.name)
+        val parent = authStudent.copy(uid = "uid_parent", role = UserRole.PARENT.name)
+        val admin = authStudent.copy(uid = "uid_admin", role = UserRole.ADMIN.name)
+
+        // Strict visibility gate: only authenticated non-demo STUDENT role passes
+        assertTrue(isAuthenticatedStudentSession(authStudent, isAuthenticatedSession = true, isDemoMode = false))
+        assertFalse(isAuthenticatedStudentSession(authStudent, isAuthenticatedSession = false, isDemoMode = false))
+        assertFalse(isAuthenticatedStudentSession(authStudent, isAuthenticatedSession = true, isDemoMode = true))
+        assertFalse(isAuthenticatedStudentSession(null, isAuthenticatedSession = true, isDemoMode = false))
+        assertFalse(isAuthenticatedStudentSession(teacher, isAuthenticatedSession = true, isDemoMode = false))
+        assertFalse(isAuthenticatedStudentSession(parent, isAuthenticatedSession = true, isDemoMode = false))
+        assertFalse(isAuthenticatedStudentSession(admin, isAuthenticatedSession = true, isDemoMode = false))
+
+        val classroom = Classroom(
+            id = "c1",
+            title = "Tajweed 101",
+            ownerId = "uid_teacher",
+            staffUids = listOf("uid_teacher"),
+            enrolledEmails = listOf("amina@bayaan.edu", "zayd@bayaan.edu", "fatima@bayaan.edu")
+        )
+        val txs = listOf(
+            // Amina earned 60 + 20 = 80 total, even after redeeming 50 BB in store
+            BayaanBucksTx(
+                id = "t1",
+                txType = BucksTxType.AWARD.name,
+                amount = 60L,
+                toUid = "uid_amina",
+                toName = "Amina Hassan",
+                toEmail = "amina@bayaan.edu"
+            ),
+            BayaanBucksTx(
+                id = "t2",
+                txType = BucksTxType.DONATE.name,
+                amount = 20L,
+                fromUid = "uid_zayd",
+                fromName = "Zayd Ali",
+                fromEmail = "zayd@bayaan.edu",
+                toUid = "uid_amina",
+                toName = "Amina Hassan",
+                toEmail = "amina@bayaan.edu"
+            ),
+            BayaanBucksTx(
+                id = "t3",
+                txType = BucksTxType.REDEEM.name,
+                amount = 50L,
+                fromUid = "uid_amina",
+                fromName = "Amina Hassan",
+                fromEmail = "amina@bayaan.edu",
+                toUid = "bayaan_shop",
+                toName = "Bayaan Rewards Shop"
+            ),
+            // Zayd earned 95 total
+            BayaanBucksTx(
+                id = "t4",
+                txType = BucksTxType.AWARD.name,
+                amount = 95L,
+                toUid = "uid_zayd",
+                toName = "Zayd Ali",
+                toEmail = "zayd@bayaan.edu"
+            ),
+            // Fatima earned 40 total
+            BayaanBucksTx(
+                id = "t5",
+                txType = BucksTxType.AWARD.name,
+                amount = 40L,
+                toUid = "uid_fatima",
+                toName = "Fatima Noor",
+                toEmail = "fatima@bayaan.edu"
+            )
+        )
+
+        val summary = computeStudentEarnedLeaderboard(
+            transactions = txs,
+            classrooms = listOf(classroom),
+            currentProfile = authStudent,
+            maxEntries = 5
+        )
+        assertEquals(3, summary.entries.size)
+        assertEquals("zayd@bayaan.edu", summary.entries[0].email)
+        assertEquals(95L, summary.entries[0].totalEarned)
+        assertEquals(1, summary.entries[0].rank)
+
+        assertEquals("amina@bayaan.edu", summary.entries[1].email)
+        assertEquals(80L, summary.entries[1].totalEarned)
+        assertEquals(2, summary.entries[1].rank)
+        assertTrue(summary.entries[1].isCurrentUser)
+
+        assertEquals("fatima@bayaan.edu", summary.entries[2].email)
+        assertEquals(40L, summary.entries[2].totalEarned)
+        assertEquals(3, summary.entries[2].rank)
+        assertEquals(215L, summary.totalCohortEarned)
     }
 }

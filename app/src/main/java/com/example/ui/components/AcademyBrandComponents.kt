@@ -149,6 +149,19 @@ fun BayaanHeroBanner(
                 style = MaterialTheme.typography.bodyMedium,
                 color = PureWhite.copy(alpha = 0.88f)
             )
+            Spacer(modifier = Modifier.height(10.dp))
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = PureWhite.copy(alpha = 0.16f)
+            ) {
+                Text(
+                    text = "Made By Al-Islam MD",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFFEF3C7),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
         }
     }
 }
