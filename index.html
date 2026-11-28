@@ -31,6 +31,7 @@
   <script src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js"></script>
   <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     body { font-family: 'Inter', system-ui, sans-serif; }
     .mono { font-family: 'JetBrains Mono', monospace; }
@@ -206,6 +207,147 @@
       { id: 'CONTRAST', label: '👁️ High Contrast' },
     ];
 
+    const ROOM_THEME_DAYS = [
+      { key: 'Mon', label: 'Monday', index: 1 },
+      { key: 'Tue', label: 'Tuesday', index: 2 },
+      { key: 'Wed', label: 'Wednesday', index: 3 },
+      { key: 'Thu', label: 'Thursday', index: 4 },
+      { key: 'Fri', label: 'Friday (Jumuah)', index: 5 },
+      { key: 'Sat', label: 'Saturday', index: 6 },
+      { key: 'Sun', label: 'Sunday', index: 0 },
+    ];
+
+    const ROOM_THEMES = [
+      {
+        id: 'EMERALD_CLASSIC',
+        label: 'Emerald Academy',
+        emoji: '🌿',
+        swatch: '#059669',
+        ambiance: 'Calm Focused Study',
+        stageBg: 'linear-gradient(160deg, #020617 0%, #022c22 52%, #020617 100%)',
+        headerBg: 'linear-gradient(90deg, rgba(6,78,59,0.92) 0%, rgba(15,23,42,0.96) 100%)',
+        bannerBg: 'linear-gradient(90deg, rgba(5,150,105,0.24) 0%, rgba(15,23,42,0.85) 100%)',
+        cardTint: 'rgba(6, 78, 59, 0.14)',
+      },
+      {
+        id: 'SAPPHIRE_SKY',
+        label: 'Sapphire Focus',
+        emoji: '💎',
+        swatch: '#0284c7',
+        ambiance: 'Deep Tech & Stem',
+        stageBg: 'linear-gradient(160deg, #020617 0%, #082f49 52%, #020617 100%)',
+        headerBg: 'linear-gradient(90deg, rgba(12,74,110,0.92) 0%, rgba(15,23,42,0.96) 100%)',
+        bannerBg: 'linear-gradient(90deg, rgba(2,132,199,0.24) 0%, rgba(15,23,42,0.85) 100%)',
+        cardTint: 'rgba(12, 74, 110, 0.14)',
+      },
+      {
+        id: 'MASJID_GOLD',
+        label: 'Masjid Gold',
+        emoji: '🕌',
+        swatch: '#d97706',
+        ambiance: 'Warm Hifz & Seerah',
+        stageBg: 'linear-gradient(160deg, #09090b 0%, #451a03 50%, #020617 100%)',
+        headerBg: 'linear-gradient(90deg, rgba(120,53,15,0.92) 0%, rgba(15,23,42,0.96) 100%)',
+        bannerBg: 'linear-gradient(90deg, rgba(217,119,6,0.26) 0%, rgba(15,23,42,0.85) 100%)',
+        cardTint: 'rgba(146, 64, 14, 0.16)',
+      },
+      {
+        id: 'RAMADAN_CRESCENT',
+        label: 'Crescent Night',
+        emoji: '🌙',
+        swatch: '#6366f1',
+        ambiance: 'Nightly Tafsir & Reflection',
+        stageBg: 'linear-gradient(160deg, #020617 0%, #1e1b4b 54%, #020617 100%)',
+        headerBg: 'linear-gradient(90deg, rgba(49,46,129,0.92) 0%, rgba(15,23,42,0.96) 100%)',
+        bannerBg: 'linear-gradient(90deg, rgba(99,102,241,0.26) 0%, rgba(15,23,42,0.85) 100%)',
+        cardTint: 'rgba(49, 46, 129, 0.16)',
+      },
+      {
+        id: 'JUMUAH_MINT',
+        label: 'Jumu’ah Noor',
+        emoji: '✨',
+        swatch: '#0d9488',
+        ambiance: 'Bright Sunnah & Adab',
+        stageBg: 'linear-gradient(160deg, #020617 0%, #134e4a 52%, #020617 100%)',
+        headerBg: 'linear-gradient(90deg, rgba(17,94,89,0.92) 0%, rgba(15,23,42,0.96) 100%)',
+        bannerBg: 'linear-gradient(90deg, rgba(13,148,136,0.25) 0%, rgba(15,23,42,0.85) 100%)',
+        cardTint: 'rgba(17, 94, 89, 0.15)',
+      },
+      {
+        id: 'ROSEWOOD_SCHOLAR',
+        label: 'Scholar Rosewood',
+        emoji: '📜',
+        swatch: '#be185d',
+        ambiance: 'Debate & Presentation',
+        stageBg: 'linear-gradient(160deg, #020617 0%, #500724 50%, #020617 100%)',
+        headerBg: 'linear-gradient(90deg, rgba(131,24,67,0.92) 0%, rgba(15,23,42,0.96) 100%)',
+        bannerBg: 'linear-gradient(90deg, rgba(190,24,93,0.25) 0%, rgba(15,23,42,0.85) 100%)',
+        cardTint: 'rgba(131, 24, 67, 0.15)',
+      },
+      {
+        id: 'SUNLIGHT_MORNING',
+        label: 'Sunrise Halaqa',
+        emoji: '☀️',
+        swatch: '#ea580c',
+        ambiance: 'Energetic Morning Warmup',
+        stageBg: 'linear-gradient(160deg, #09090b 0%, #431407 50%, #020617 100%)',
+        headerBg: 'linear-gradient(90deg, rgba(124,45,18,0.92) 0%, rgba(15,23,42,0.96) 100%)',
+        bannerBg: 'linear-gradient(90deg, rgba(234,88,12,0.26) 0%, rgba(15,23,42,0.85) 100%)',
+        cardTint: 'rgba(124, 45, 18, 0.16)',
+      },
+    ];
+
+    const DEFAULT_DAILY_THEMES = {
+      Mon: { themeId: 'EMERALD_CLASSIC', dayTitle: 'Monday Foundations & Tajweed Warmup', ambiance: 'Fresh Start & Focus' },
+      Tue: { themeId: 'SAPPHIRE_SKY', dayTitle: 'Tuesday Guided Mastery & Skill Lab', ambiance: 'Analytical Thinking' },
+      Wed: { themeId: 'JUMUAH_MINT', dayTitle: 'Wednesday Breakout Drills & Teamwork', ambiance: 'Peer Collaboration' },
+      Thu: { themeId: 'MASJID_GOLD', dayTitle: 'Thursday Showcase, Check-In & BA Bucks', ambiance: 'Celebration & Review' },
+      Fri: { themeId: 'RAMADAN_CRESCENT', dayTitle: 'Jumu’ah Async Reflection & Surah Al-Kahf', ambiance: 'Peaceful Contemplation' },
+      Sat: { themeId: 'SUNLIGHT_MORNING', dayTitle: 'Saturday Hifz & Coding Workshop', ambiance: 'Hands-On Practice' },
+      Sun: { themeId: 'ROSEWOOD_SCHOLAR', dayTitle: 'Sunday Study Prep & Reading Circle', ambiance: 'Quiet Preparation' },
+    };
+
+    const normalizeDailyThemes = (rawDaily) => {
+      const out = {};
+      ROOM_THEME_DAYS.forEach((d) => {
+        const def = DEFAULT_DAILY_THEMES[d.key] || { themeId: 'EMERALD_CLASSIC', dayTitle: '', ambiance: '' };
+        const src = rawDaily && typeof rawDaily === 'object' && rawDaily[d.key] ? rawDaily[d.key] : {};
+        out[d.key] = {
+          themeId: ROOM_THEMES.some((t) => t.id === src.themeId) ? src.themeId : def.themeId,
+          dayTitle: typeof src.dayTitle === 'string' ? src.dayTitle : def.dayTitle,
+          ambiance: typeof src.ambiance === 'string' ? src.ambiance : def.ambiance,
+        };
+      });
+      return out;
+    };
+
+    const resolveEffectiveRoomTheme = (classroom, dateObj = new Date()) => {
+      const idx = dateObj instanceof Date ? dateObj.getDay() : new Date().getDay();
+      const dayEntry = ROOM_THEME_DAYS.find((d) => d.index === idx) || ROOM_THEME_DAYS[0];
+      const dayKey = dayEntry.key;
+      const dailyMap = normalizeDailyThemes(classroom?.dailyThemes);
+      const dayConfig = dailyMap[dayKey] || DEFAULT_DAILY_THEMES.Mon;
+      const mode = classroom?.roomThemeMode === 'AUTO_BY_DAY' ? 'AUTO_BY_DAY' : 'MANUAL';
+      const targetThemeId = mode === 'AUTO_BY_DAY'
+        ? (dayConfig.themeId || classroom?.roomTheme || 'EMERALD_CLASSIC')
+        : (classroom?.roomTheme || dayConfig.themeId || 'EMERALD_CLASSIC');
+      const theme = ROOM_THEMES.find((t) => t.id === targetThemeId) || ROOM_THEMES[0];
+      const accentHex = (classroom?.roomAccentHex || '').trim() || theme.swatch;
+      const dayTitle = (classroom?.roomBannerText || '').trim() || (dayConfig.dayTitle || '');
+      const ambiance = (classroom?.roomAmbiance || '').trim() || (dayConfig.ambiance || theme.ambiance);
+      return {
+        theme,
+        mode,
+        dayKey,
+        dayLabel: dayEntry.label,
+        dayConfig,
+        dailyMap,
+        dayTitle,
+        ambiance,
+        accentHex,
+      };
+    };
+
     const unlockWebAudio = async () => {
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -280,15 +422,21 @@
       return candidates.find((c) => MediaRecorder.isTypeSupported(c)) || '';
     };
 
-    // Cross-Device Web Relay Bridge (BroadcastChannel + Public TLS WSS MQTT fallback-safe)
+    // Cross-Device Web Relay Bridge (BroadcastChannel + Dual Public TLS WSS MQTT fallback-safe)
     const TAB_INSTANCE_ID = `tab_${Math.random().toString(36).slice(2, 10)}_${Date.now().toString(36)}`;
-    const BAYAAN_MQTT_BROKER = 'wss://broker.emqx.io:8084/mqtt';
+    const BAYAAN_MQTT_BROKERS = [
+      'wss://broker.emqx.io:8084/mqtt',
+      'wss://broker.hivemq.com:8884/mqtt',
+    ];
+    const BAYAAN_MQTT_BROKER = BAYAAN_MQTT_BROKERS[0];
     const BAYAAN_MQTT_PREFIX = 'bayaan_academy/live_ba/v1';
 
     const createCrossDeviceRelay = ({ topicKey, onMessage, onStatus }) => {
       let bc = null;
       let mqttClient = null;
       let closed = false;
+      let brokerIdx = 0;
+      let fallbackTimer = null;
       const seenIds = new Set();
       const fullTopic = `${BAYAAN_MQTT_PREFIX}/${String(topicKey || 'global').replace(/[^a-zA-Z0-9_/-]/g, '_')}`;
 
@@ -316,16 +464,34 @@
         emitStatus('LOCAL');
       } catch {}
 
-      try {
-        if (typeof window !== 'undefined' && window.mqtt && typeof window.mqtt.connect === 'function') {
-          emitStatus('CONNECTING');
-          mqttClient = window.mqtt.connect(BAYAAN_MQTT_BROKER, {
+      const connectBroker = (idx) => {
+        if (closed || typeof window === 'undefined' || !window.mqtt || typeof window.mqtt.connect !== 'function') return;
+        const brokerUrl = BAYAAN_MQTT_BROKERS[idx] || BAYAAN_MQTT_BROKERS[0];
+        if (mqttClient) {
+          try { mqttClient.end(true); } catch {}
+          mqttClient = null;
+        }
+        emitStatus('CONNECTING');
+        let connectedOnce = false;
+        if (fallbackTimer) clearTimeout(fallbackTimer);
+        if (idx + 1 < BAYAAN_MQTT_BROKERS.length) {
+          fallbackTimer = setTimeout(() => {
+            if (!closed && !connectedOnce && brokerIdx === idx) {
+              brokerIdx = idx + 1;
+              connectBroker(brokerIdx);
+            }
+          }, 4500);
+        }
+        try {
+          mqttClient = window.mqtt.connect(brokerUrl, {
             clientId: `ba_${TAB_INSTANCE_ID}_${Math.random().toString(36).slice(2, 6)}`,
             clean: true,
-            connectTimeout: 5000,
-            reconnectPeriod: 4500,
+            connectTimeout: 4500,
+            reconnectPeriod: 5000,
           });
           mqttClient.on('connect', () => {
+            connectedOnce = true;
+            if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
             if (closed) return;
             mqttClient.subscribe(fullTopic, { qos: 0 }, (err) => {
               emitStatus(err ? 'LOCAL' : 'CLOUD_LIVE');
@@ -339,7 +505,22 @@
             } catch {}
           });
           mqttClient.on('offline', () => emitStatus('LOCAL'));
-          mqttClient.on('error', () => emitStatus('LOCAL'));
+          mqttClient.on('error', () => {
+            if (!connectedOnce && idx + 1 < BAYAAN_MQTT_BROKERS.length && brokerIdx === idx) {
+              brokerIdx = idx + 1;
+              connectBroker(brokerIdx);
+            } else {
+              emitStatus('LOCAL');
+            }
+          });
+        } catch {
+          emitStatus('LOCAL');
+        }
+      };
+
+      try {
+        if (typeof window !== 'undefined' && window.mqtt && typeof window.mqtt.connect === 'function') {
+          connectBroker(0);
         }
       } catch {
         emitStatus('LOCAL');
@@ -363,6 +544,7 @@
         },
         close: () => {
           closed = true;
+          if (fallbackTimer) clearTimeout(fallbackTimer);
           try { if (bc) bc.close(); } catch {}
           try { if (mqttClient) mqttClient.end(true); } catch {}
         },
@@ -380,8 +562,58 @@
     const DEMO_UIDS = {
       ADMIN: 'demo_admin_uid',
       TEACHER: 'demo_teacher_uid',
+      CO_TEACHER: 'demo_coteacher_uid',
       STUDENT: 'demo_student_uid',
       PARENT: 'demo_parent_uid',
+    };
+
+    const DEFAULT_GOOGLE_WEB_CLIENT_ID = '893023895595-rnvjt7bt9ugvqrg6h83edfb8mgbal0ub.apps.googleusercontent.com';
+    const BOOTSTRAP_ADMIN_EMAIL = 'dawude627@gmail.com';
+    const GOOGLE_CLIENT_STORAGE_KEY = 'bayaan_google_client_id';
+    const REMEMBER_ME_STORAGE_KEY = 'bayaan_remember_me';
+
+    const getConfiguredGoogleClientId = () => {
+      try {
+        const params = new URLSearchParams(window.location.search || '');
+        const fromUrl = (params.get('gclient') || '').trim();
+        if (fromUrl && fromUrl.includes('.apps.googleusercontent.com')) {
+          localStorage.setItem(GOOGLE_CLIENT_STORAGE_KEY, fromUrl);
+          return fromUrl;
+        }
+        const saved = (localStorage.getItem(GOOGLE_CLIENT_STORAGE_KEY) || '').trim();
+        if (saved && saved.includes('.apps.googleusercontent.com')) return saved;
+      } catch {}
+      return DEFAULT_GOOGLE_WEB_CLIENT_ID;
+    };
+
+    const setConfiguredGoogleClientId = (val) => {
+      const clean = String(val || '').trim();
+      try {
+        if (!clean || clean === DEFAULT_GOOGLE_WEB_CLIENT_ID) {
+          localStorage.removeItem(GOOGLE_CLIENT_STORAGE_KEY);
+          return DEFAULT_GOOGLE_WEB_CLIENT_ID;
+        }
+        localStorage.setItem(GOOGLE_CLIENT_STORAGE_KEY, clean);
+        return clean;
+      } catch {
+        return clean || DEFAULT_GOOGLE_WEB_CLIENT_ID;
+      }
+    };
+
+    const decodeGoogleJwtPayload = (credentialJwt) => {
+      try {
+        const parts = String(credentialJwt || '').split('.');
+        if (parts.length < 2) return null;
+        const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const pad = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+        const bin = atob(pad);
+        const utf8 = decodeURIComponent(
+          Array.from(bin).map((c) => `%${c.charCodeAt(0).toString(16).padStart(2, '0')}`).join('')
+        );
+        return JSON.parse(utf8);
+      } catch {
+        return null;
+      }
     };
 
     const DIVISIONS = [
@@ -715,6 +947,11 @@
       return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`;
     };
 
+    const simpleHash = (secret) => {
+      const clean = String(secret || '').trim();
+      return clean ? hashVaultSecret('bayaan_acct_v1', clean) : '';
+    };
+
     const verifyVaultSecret = (salt, candidate, storedHash, normalize = false) => {
       if (!storedHash || !candidate) return false;
       const val = normalize ? normalizeVaultAnswer(candidate) : String(candidate).trim();
@@ -785,6 +1022,287 @@
           authorName,
         },
       ];
+    };
+
+    const cloneStarterCourseForUser = (template, targetUser) => {
+      const uid = targetUser?.uid || '';
+      const emailLower = (targetUser?.email || '').trim().toLowerCase();
+      const staff = isStaffRole(targetUser?.role);
+      const isParent = targetUser?.role === 'PARENT';
+      const newId = `course_${(template.baCourseCode || 'ba').toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${uidGen('c')}`;
+      const cls = {
+        muteStudentChat: false,
+        chatLockMode: 'OPEN',
+        chatSlowModeSec: 0,
+        proctorModeActive: template.baCourseCode === 'BA-MS-101',
+        screenShareProctorRequired: false,
+        dailyProgressEnabled: true,
+        pinnedAnnouncementId: '',
+        pinnedAnnouncementText: `Assalamu alaikum! Welcome to ${template.title} (${template.baCourseCode}).`,
+        liveSessionActive: template.baCourseCode === 'BA-MS-101',
+        liveHostName: staff ? (targetUser.name || 'Instructor') : 'Ustadha Maryam Aziz',
+        classLocked: false,
+        whiteboardLocked: false,
+        screenShareAllowedForStudents: true,
+        spotlightUid: '',
+        screenShareActive: false,
+        screenSharePresenterUid: '',
+        screenSharePresenterName: '',
+        screenShareTitle: '',
+        screenShareBody: '',
+        lessonTimerEndMs: 0,
+        breakoutTimerEndMs: 0,
+        breakoutSelfSelect: true,
+        division: template.division || 'MS',
+        gradeLevel: template.division === 'ES' ? 'Grade 3' : template.division === 'HS' ? 'Grade 10' : 'Grade 7',
+        sectionLabel: 'Section A',
+        baCourseCode: template.baCourseCode || generateBaCourseCode(template.division, template.title),
+        forceStudentCamerasOn: false,
+        forceCameraStudentUids: [],
+        mutedChatStudentUids: [],
+        kickedLiveUids: [],
+        reactionsLocked: false,
+        autoMuteOnJoin: false,
+        coTeacherEmails: staff && emailLower ? [emailLower] : ['maryam@bayaan.edu'],
+        liveParticipants: [],
+        waitingRoomEnabled: false,
+        waitingRoomUids: [],
+        admittedLiveUids: [],
+        breakoutRoomsOpen: false,
+        breakoutBroadcast: '',
+        breakoutRooms: [
+          { id: uidGen('pod'), name: 'Breakout Room 1', topic: 'Guided Practice Pod', memberUids: uid && !staff ? [uid] : [], helpRequested: false, messages: [] },
+          { id: uidGen('pod'), name: 'Breakout Room 2', topic: 'Partner Review Pod', memberUids: [], helpRequested: false, messages: [] },
+        ],
+        liveAgenda: [
+          { id: uidGen('ag'), title: '1. Opening Dua & Check-In', done: true },
+          { id: uidGen('ag'), title: '2. Main Concept Guided Practice', done: false },
+          { id: uidGen('ag'), title: '3. Breakout Review & Exit Ticket', done: false },
+        ],
+        pulseSignals: {},
+        liveTranscripts: [],
+        qnaQueue: [],
+        activeFlashcard: {
+          id: uidGen('fc'),
+          prompt: `${template.title} — Key Takeaway Check`,
+          answer: 'Review today’s core rule with 1 clear example from class.',
+          revealedByUids: [],
+        },
+        exitTicketPrompt: '',
+        exitTicketResponses: [],
+        liveReactions: [],
+        isRecordingTranscript: false,
+        seatingConfig: { ...DEFAULT_SEATING_CONFIG },
+        gradingConfig: { ...DEFAULT_GRADING_CONFIG },
+        scheduleDays: ['Mon', 'Tue', 'Wed', 'Thu'],
+        scheduleTime: '4:00 PM – 5:30 PM',
+        joinPolicy: 'CODE_AND_INVITE',
+        roomTheme: template.division === 'HS' ? 'SAPPHIRE_SKY' : template.division === 'ES' ? 'JUMUAH_MINT' : 'EMERALD_CLASSIC',
+        roomThemeMode: 'MANUAL',
+        roomAccentHex: '',
+        roomBannerText: '',
+        roomAmbiance: '',
+        dailyThemes: normalizeDailyThemes(null),
+        archived: false,
+        isDemoOnly: false,
+        id: newId,
+        title: template.title,
+        description: template.description,
+        channelType: 'CLASS',
+        ownerId: staff ? uid : 'starter_faculty_uid',
+        staffUids: staff ? [uid] : ['starter_faculty_uid'],
+        studentUids: !staff && !isParent && uid ? [uid] : [],
+        enrolledEmails: !staff && !isParent && emailLower ? [emailLower] : [],
+        approvedParentUids: isParent && uid ? [uid] : [],
+      };
+      const items = buildCwHwPackForDivision(cls.division, cls.title, cls.liveHostName);
+      const msgs = [
+        {
+          id: uidGen('msg'),
+          senderId: cls.ownerId,
+          senderName: cls.liveHostName,
+          senderRole: 'TEACHER',
+          text: `Assalamu alaikum ${targetUser?.name || ''}! Welcome to ${cls.title} (${cls.baCourseCode}). Explore Live Class, BA CW/HW, Proctor, Seating & Room Themes!`,
+          pinned: true,
+          createdAt: Date.now(),
+        },
+      ];
+      return { classroom: cls, classwork: items, messages: msgs };
+    };
+
+    const provisionStarterPackForUser = (prevStore, targetUser) => {
+      if (!targetUser || !targetUser.uid) return { nextStore: prevStore, primaryClassId: '' };
+      const uid = targetUser.uid;
+      const emailLower = (targetUser.email || '').trim().toLowerCase();
+      const staff = isStaffRole(targetUser.role);
+      const isParent = targetUser.role === 'PARENT';
+      let nextClassrooms = [...(prevStore.classrooms || [])];
+      const nextClasswork = { ...(prevStore.classwork || {}) };
+      const nextMessages = { ...(prevStore.messages || {}) };
+
+      // Ensure shared non-demo campus channels exist so General Chat & Announcements are always available
+      const nonDemoChannels = nextClassrooms.filter((c) => !c.isDemoOnly && c.channelType !== 'CLASS');
+      if (!nonDemoChannels.some((c) => c.channelType === 'GENERAL_CHAT')) {
+        const genId = 'ch_general_live_ba';
+        nextClassrooms.push({
+          muteStudentChat: false,
+          chatLockMode: 'OPEN',
+          chatSlowModeSec: 0,
+          division: 'ALL',
+          channelType: 'GENERAL_CHAT',
+          id: genId,
+          title: 'General School Chat',
+          description: 'Campus-wide discussion lounge for Bayaan Academy students, parents & teachers.',
+          ownerId: uid,
+          staffUids: staff ? [uid] : [],
+          coTeacherEmails: [],
+          studentUids: !staff && !isParent ? [uid] : [],
+          enrolledEmails: !staff && !isParent && emailLower ? [emailLower] : [],
+          approvedParentUids: isParent ? [uid] : [],
+          roomTheme: 'EMERALD_CLASSIC',
+          roomThemeMode: 'MANUAL',
+          dailyThemes: normalizeDailyThemes(null),
+          isDemoOnly: false,
+        });
+        nextMessages[genId] = nextMessages[genId] || [
+          {
+            id: uidGen('msg'),
+            senderId: uid,
+            senderName: 'Bayaan Academy',
+            senderRole: 'ADMIN',
+            text: 'Assalamu alaikum! Welcome to the General School Chat channel.',
+            pinned: true,
+            createdAt: Date.now(),
+          },
+        ];
+      }
+      if (!nonDemoChannels.some((c) => c.channelType === 'ANNOUNCEMENTS')) {
+        const annId = 'ch_announcements_live_ba';
+        nextClassrooms.push({
+          muteStudentChat: true,
+          chatLockMode: 'STAFF_ONLY',
+          chatSlowModeSec: 0,
+          division: 'ALL',
+          channelType: 'ANNOUNCEMENTS',
+          id: annId,
+          title: 'Campus Announcements',
+          description: 'Official Mon–Thu schedule notices, school calendar & program updates.',
+          ownerId: uid,
+          staffUids: staff ? [uid] : [],
+          coTeacherEmails: [],
+          studentUids: !staff && !isParent ? [uid] : [],
+          enrolledEmails: !staff && !isParent && emailLower ? [emailLower] : [],
+          approvedParentUids: isParent ? [uid] : [],
+          roomTheme: 'MASJID_GOLD',
+          roomThemeMode: 'MANUAL',
+          dailyThemes: normalizeDailyThemes(null),
+          isDemoOnly: false,
+        });
+        nextMessages[annId] = nextMessages[annId] || [
+          {
+            id: uidGen('msg'),
+            senderId: uid,
+            senderName: 'Bayaan Academy Administration',
+            senderRole: 'ADMIN',
+            text: 'Live classes run Monday through Thursday (EST). Explore Study Planner, Campus Calendar & Bayaan Dev/Beta Program anytime!',
+            pinned: true,
+            createdAt: Date.now(),
+          },
+        ];
+      }
+
+      // Starter courses for the signed-in user (clones ES/MS/HS starters cleanly as non-demo)
+      const userRealClasses = nextClassrooms.filter((c) => {
+        if (c.isDemoOnly || c.channelType !== 'CLASS' || c.archived) return false;
+        if (targetUser.role === 'ADMIN') return true;
+        if (staff) return c.ownerId === uid || (c.staffUids || []).includes(uid) || (emailLower && (c.coTeacherEmails || []).map((e) => e.toLowerCase()).includes(emailLower));
+        if (isParent) return (c.approvedParentUids || []).includes(uid);
+        return (c.studentUids || []).includes(uid) || (emailLower && (c.enrolledEmails || []).map((e) => e.toLowerCase()).includes(emailLower));
+      });
+
+      let primaryClassId = userRealClasses[0]?.id || '';
+      if (userRealClasses.length === 0) {
+        const starterTemplates = [
+          STARTER_DIVISION_COURSES[0], // BA-ES-101
+          STARTER_DIVISION_COURSES[2], // BA-MS-101
+          STARTER_DIVISION_COURSES[5], // BA-HS-101
+        ];
+        const cloned = starterTemplates.map((tmpl) => cloneStarterCourseForUser(tmpl, targetUser));
+        cloned.forEach((pack) => {
+          nextClassrooms.push(pack.classroom);
+          nextClasswork[pack.classroom.id] = pack.classwork;
+          nextMessages[pack.classroom.id] = pack.messages;
+        });
+        primaryClassId = cloned[1]?.classroom?.id || cloned[0]?.classroom?.id || '';
+      }
+
+      // Welcome Hub post (non-demo) if none exist
+      const existingHub = prevStore.bayaanHub?.posts || [];
+      let nextHubPosts = existingHub;
+      if (!existingHub.some((p) => !p.isDemoOnly)) {
+        nextHubPosts = [
+          {
+            id: uidGen('hub'),
+            category: 'ANNOUNCEMENT',
+            title: `Welcome to Bayaan Academy Web Portal, ${targetUser.name}! 🌙`,
+            body: 'Your workspace includes Live Classrooms (WebRTC voice, Breakout pods, Teacher Room Themes), BA CW/HW & Gradebook, Campus Calendar, Study & Hifz Planner, and the Student Dev & Beta Program.',
+            authorUid: uid,
+            authorName: 'Bayaan Academy',
+            authorRole: 'ADMIN',
+            pinned: true,
+            priority: 'IMPORTANT',
+            targetScope: 'WHOLE_SCHOOL',
+            targetDivision: 'ALL',
+            includeParents: true,
+            reactions: { star: [], clap: [], heart: [], dua: [] },
+            isDemoOnly: false,
+            createdAt: Date.now(),
+          },
+          ...existingHub,
+        ];
+      }
+
+      // Welcome Bayaan Bucks for regular Students so Bank & Store work immediately
+      let nextBucks = prevStore.bucksTransactions || [];
+      if (
+        targetUser.role === 'STUDENT' &&
+        !nextBucks.some((tx) => !tx.isDemoOnly && (tx.toUid === uid || (emailLower && (tx.toEmail || '').toLowerCase() === emailLower)))
+      ) {
+        nextBucks = [
+          {
+            id: uidGen('tx'),
+            txType: 'AWARD',
+            amount: 25,
+            fromUid: 'starter_faculty_uid',
+            fromName: 'Bayaan Academy Welcome',
+            fromEmail: 'admissions@bayaan.edu',
+            toUid: uid,
+            toName: targetUser.name,
+            toEmail: emailLower,
+            reason: 'Welcome Starter Bayaan Bucks Bonus',
+            classId: primaryClassId,
+            classTitle: 'MS Quran & Tajweed',
+            isDemoOnly: false,
+            createdAt: Date.now(),
+          },
+          ...nextBucks,
+        ];
+      }
+
+      return {
+        primaryClassId,
+        nextStore: {
+          ...prevStore,
+          classrooms: nextClassrooms,
+          classwork: nextClasswork,
+          messages: nextMessages,
+          bucksTransactions: nextBucks,
+          bayaanHub: {
+            ...(prevStore.bayaanHub || { checkins: {}, studySessions: {} }),
+            posts: nextHubPosts,
+          },
+        },
+      };
     };
 
     const roleBadgeClasses = (role) => {
@@ -2898,6 +3416,12 @@
         scheduleDays: ['Mon', 'Tue', 'Wed', 'Thu'],
         scheduleTime: '4:00 PM – 5:30 PM',
         joinPolicy: 'CODE_AND_INVITE',
+        roomTheme: 'EMERALD_CLASSIC',
+        roomThemeMode: 'MANUAL',
+        roomAccentHex: '',
+        roomBannerText: '',
+        roomAmbiance: '',
+        dailyThemes: normalizeDailyThemes(null),
         archived: false,
         isDemoOnly: true,
       };
@@ -2920,6 +3444,17 @@
             name: 'Ustadha Maryam Aziz',
             email: 'maryam@bayaan.edu',
             role: 'TEACHER',
+            division: 'MS',
+            gradeLevel: 'Grade 7',
+            sectionLabel: 'Section A',
+            institutionName: 'Bayaan Academy',
+            dailyProgressEnabled: true,
+          },
+          {
+            uid: DEMO_UIDS.CO_TEACHER,
+            name: 'Ustadh Bilal Mansoor',
+            email: 'bilal.coteacher@bayaan.edu',
+            role: 'CO_TEACHER',
             division: 'MS',
             gradeLevel: 'Grade 7',
             sectionLabel: 'Section A',
@@ -3991,6 +4526,12 @@
         scheduleDays: Array.isArray(c?.scheduleDays) ? c.scheduleDays : ['Mon', 'Tue', 'Wed', 'Thu'],
         scheduleTime: c?.scheduleTime || '4:00 PM – 5:30 PM',
         joinPolicy: c?.joinPolicy || 'CODE_AND_INVITE',
+        roomTheme: ROOM_THEMES.some((t) => t.id === c?.roomTheme) ? c.roomTheme : 'EMERALD_CLASSIC',
+        roomThemeMode: c?.roomThemeMode === 'AUTO_BY_DAY' ? 'AUTO_BY_DAY' : 'MANUAL',
+        roomAccentHex: typeof c?.roomAccentHex === 'string' ? c.roomAccentHex : '',
+        roomBannerText: typeof c?.roomBannerText === 'string' ? c.roomBannerText : '',
+        roomAmbiance: typeof c?.roomAmbiance === 'string' ? c.roomAmbiance : '',
+        dailyThemes: normalizeDailyThemes(c?.dailyThemes),
         archived: !!c?.archived,
       })),
       meetings: (Array.isArray(parsed.meetings) ? parsed.meetings : []).map((m) => ({
@@ -4000,8 +4541,14 @@
         scheduledLabel: 'Open Room',
         notes: '',
         liveSessionActive: false,
+        roomTheme: 'EMERALD_CLASSIC',
+        roomThemeMode: 'MANUAL',
+        roomAccentHex: '',
+        roomBannerText: '',
+        roomAmbiance: '',
         isDemoOnly: false,
         ...m,
+        dailyThemes: normalizeDailyThemes(m?.dailyThemes),
         staffUids: Array.isArray(m?.staffUids) ? m.staffUids : [],
         inviteEmails: Array.isArray(m?.inviteEmails) ? m.inviteEmails : [],
         liveParticipants: Array.isArray(m?.liveParticipants) ? m.liveParticipants : [],
@@ -4085,8 +4632,15 @@
     // =========================================================================
     function App() {
       const [store, setStore] = useState(loadStore);
+      const [rememberMe, setRememberMe] = useState(() => {
+        try { return localStorage.getItem(REMEMBER_ME_STORAGE_KEY) !== '0'; } catch { return true; }
+      });
       const [currentUserUid, setCurrentUserUid] = useState(() => {
-        try { return localStorage.getItem('bayaan_active_uid') || ''; } catch { return ''; }
+        try {
+          return sessionStorage.getItem('bayaan_active_uid') || localStorage.getItem('bayaan_active_uid') || '';
+        } catch {
+          return '';
+        }
       });
       const [selectedClassId, setSelectedClassId] = useState('quran_tajweed');
       const [viewMode, setViewMode] = useState('CLASSROOM'); // 'CLASSROOM' | 'ALL_COURSES' | 'BUCKS_CENTER'
@@ -4124,12 +4678,15 @@
       const [unlockedVaultUids, setUnlockedVaultUids] = useState({});
 
       // Auth / Landing UI state
+      const [authMode, setAuthMode] = useState('SIGNUP'); // 'SIGNUP' | 'SIGNIN'
       const [signupRole, setSignupRole] = useState('STUDENT');
       const [authName, setAuthName] = useState('');
       const [authEmail, setAuthEmail] = useState('');
       const [authPassword, setAuthPassword] = useState('');
       const [authInstitution, setAuthInstitution] = useState('Bayaan Academy');
       const [authDailyProgress, setAuthDailyProgress] = useState(true);
+      const [authIncludeStarter, setAuthIncludeStarter] = useState(true);
+      const [authSwitchRoleOnSignin, setAuthSwitchRoleOnSignin] = useState(false);
       const [authStudentIdentifier, setAuthStudentIdentifier] = useState('');
       const [authClassCode, setAuthClassCode] = useState('');
       const [pendingUrlJoin, setPendingUrlJoin] = useState(extractJoinInputFromLocation);
@@ -4352,10 +4909,21 @@
 
       useEffect(() => {
         try {
-          if (currentUserUid) localStorage.setItem('bayaan_active_uid', currentUserUid);
-          else localStorage.removeItem('bayaan_active_uid');
+          localStorage.setItem(REMEMBER_ME_STORAGE_KEY, rememberMe ? '1' : '0');
+          if (currentUserUid) {
+            if (rememberMe) {
+              localStorage.setItem('bayaan_active_uid', currentUserUid);
+              sessionStorage.removeItem('bayaan_active_uid');
+            } else {
+              sessionStorage.setItem('bayaan_active_uid', currentUserUid);
+              localStorage.removeItem('bayaan_active_uid');
+            }
+          } else {
+            localStorage.removeItem('bayaan_active_uid');
+            sessionStorage.removeItem('bayaan_active_uid');
+          }
         } catch {}
-      }, [currentUserUid]);
+      }, [currentUserUid, rememberMe]);
 
       const notify = useCallback((msg) => {
         setToast(msg);
@@ -4581,6 +5149,12 @@
           breakoutRooms: Array.isArray(mtg.breakoutRooms) ? mtg.breakoutRooms : [],
           liveAgenda: Array.isArray(mtg.liveAgenda) ? mtg.liveAgenda : [],
           pulseSignals: mtg.pulseSignals || {},
+          roomTheme: mtg.roomTheme || 'EMERALD_CLASSIC',
+          roomThemeMode: mtg.roomThemeMode || 'MANUAL',
+          roomAccentHex: mtg.roomAccentHex || '',
+          roomBannerText: mtg.roomBannerText || '',
+          roomAmbiance: mtg.roomAmbiance || '',
+          dailyThemes: normalizeDailyThemes(mtg.dailyThemes),
         };
       }, [visibleClassrooms, store.meetings, liveClassId, currentUser]);
 
@@ -4687,15 +5261,164 @@
       // AUTH & BA CW/HW JOIN ACTIONS
       // -----------------------------------------------------------------------
       const handleDemoLogin = (role) => {
-        setCurrentUserUid(DEMO_UIDS[role]);
+        const targetUid = DEMO_UIDS[role];
+        if (!targetUid) return;
+        if (!storeRef.current.users.some((u) => u.uid === targetUid)) {
+          const demoDefaults = createInitialStore().users.find((u) => u.uid === targetUid);
+          if (demoDefaults) {
+            updateStore((prev) => ({
+              ...prev,
+              users: prev.users.some((u) => u.uid === targetUid) ? prev.users : [...prev.users, demoDefaults],
+              classrooms: prev.classrooms.map((c) =>
+                c.isDemoOnly && role === 'CO_TEACHER' && !(c.staffUids || []).includes(targetUid)
+                  ? { ...c, staffUids: [...(c.staffUids || []), targetUid] }
+                  : c
+              ),
+            }));
+          }
+        }
+        setCurrentUserUid(targetUid);
         setUnlockedVaultUids({});
         setActiveQuiz(null);
         setLiveClassId('');
         setLiveMinimized(false);
         setViewMode(role === 'PARENT' ? 'PARENT_GUARDIAN' : 'CLASSROOM');
         setDivisionFilter('ALL');
-        notify(`Signed in as Demo ${role.charAt(0) + role.slice(1).toLowerCase()}`);
+        notify(`Signed in as Demo ${formatRoleLabel(role)}`);
       };
+
+      const handleQuickSavedAccountLogin = (userObj) => {
+        if (!userObj || !userObj.uid) return;
+        setCurrentUserUid(userObj.uid);
+        setUnlockedVaultUids({});
+        setActiveQuiz(null);
+        setLiveClassId('');
+        setLiveMinimized(false);
+        setDivisionFilter('ALL');
+        setViewMode(userObj.role === 'PARENT' ? 'PARENT_GUARDIAN' : 'CLASSROOM');
+        notify(`Signed in as ${userObj.name} (${formatRoleLabel(userObj.role)})`);
+      };
+
+      const handleProvisionStarterForCurrentUser = useCallback(() => {
+        if (!currentUser) return;
+        let chosenClassId = '';
+        updateStore((prev) => {
+          const res = provisionStarterPackForUser(prev, currentUser);
+          chosenClassId = res.primaryClassId;
+          return res.nextStore;
+        });
+        if (chosenClassId) setSelectedClassId(chosenClassId);
+        setViewMode(currentUser.role === 'PARENT' ? 'PARENT_GUARDIAN' : 'CLASSROOM');
+        notify('🚀 Loaded Bayaan Starter Courses, Live Classrooms, Hub & Channels!');
+      }, [currentUser, updateStore, notify]);
+
+      const handleGoogleSignInProfile = useCallback((googleProfile) => {
+        const emailClean = String(googleProfile?.email || '').trim().toLowerCase();
+        if (!emailClean || !emailClean.includes('@')) {
+          notify('Google account email was not returned. Please try again.');
+          return;
+        }
+        const nameClean = String(googleProfile?.name || '').trim() || emailClean.split('@')[0];
+        const avatarClean = String(googleProfile?.picture || '').trim();
+        const googleSubClean = String(googleProfile?.sub || '').trim();
+        const existing = storeRef.current.users.find((u) => (u.email || '').toLowerCase() === emailClean);
+        if (existing) {
+          const existingIsDemo = Object.values(DEMO_UIDS).includes(existing.uid);
+          const resolvedRole = !existingIsDemo && authSwitchRoleOnSignin ? signupRole : existing.role;
+          const updatedUser = {
+            ...existing,
+            role: resolvedRole,
+            name: existing.name || nameClean,
+            avatarUrl: avatarClean || existing.avatarUrl || '',
+            googleSub: googleSubClean || existing.googleSub || '',
+            authProvider: 'GOOGLE',
+            emailVerified: true,
+          };
+          const existingCoursesCount = storeRef.current.classrooms.filter((c) => {
+            if (!existingIsDemo && c.isDemoOnly) return false;
+            if (c.channelType !== 'CLASS') return false;
+            if (resolvedRole === 'ADMIN') return true;
+            if (resolvedRole === 'TEACHER' || resolvedRole === 'CO_TEACHER') {
+              return (
+                c.ownerId === existing.uid ||
+                (c.staffUids || []).includes(existing.uid) ||
+                (c.coTeacherEmails || []).map((em) => em.toLowerCase()).includes(emailClean)
+              );
+            }
+            if (resolvedRole === 'STUDENT') {
+              return (
+                (c.studentUids || []).includes(existing.uid) ||
+                (c.enrolledEmails || []).map((em) => em.toLowerCase()).includes(emailClean)
+              );
+            }
+            return (c.approvedParentUids || []).includes(existing.uid);
+          }).length;
+          let starterPrimaryId = '';
+          updateStore((prev) => {
+            const withUpdated = {
+              ...prev,
+              users: prev.users.map((u) => (u.uid === existing.uid ? updatedUser : u)),
+            };
+            if (!existingIsDemo && existingCoursesCount === 0 && authIncludeStarter) {
+              const res = provisionStarterPackForUser(withUpdated, updatedUser);
+              starterPrimaryId = res.primaryClassId;
+              return res.nextStore;
+            }
+            return withUpdated;
+          });
+          setCurrentUserUid(existing.uid);
+          setUnlockedVaultUids({});
+          setActiveQuiz(null);
+          setLiveClassId('');
+          setLiveMinimized(false);
+          setDivisionFilter('ALL');
+          if (starterPrimaryId) setSelectedClassId(starterPrimaryId);
+          setViewMode(resolvedRole === 'PARENT' ? 'PARENT_GUARDIAN' : 'CLASSROOM');
+          notify(`Signed in with Google as ${updatedUser.name} (${formatRoleLabel(resolvedRole)})`);
+          return;
+        }
+
+        const resolvedNewRole =
+          emailClean === BOOTSTRAP_ADMIN_EMAIL && signupRole === 'STUDENT'
+            ? 'ADMIN'
+            : signupRole;
+        const newUid = uidGen('guser');
+        const newUser = {
+          uid: newUid,
+          name: nameClean,
+          email: emailClean,
+          role: resolvedNewRole,
+          avatarUrl: avatarClean,
+          googleSub: googleSubClean,
+          authProvider: 'GOOGLE',
+          emailVerified: true,
+          institutionName: resolvedNewRole === 'ADMIN' ? (authInstitution.trim() || 'Bayaan Academy') : 'Bayaan Academy',
+          dailyProgressEnabled: resolvedNewRole === 'ADMIN' ? authDailyProgress : true,
+          linkedStudentEmail: resolvedNewRole === 'PARENT' ? authStudentIdentifier.trim().toLowerCase() : '',
+        };
+        let starterClassId = '';
+        updateStore((prev) => {
+          const withUser = {
+            ...prev,
+            users: [...prev.users, newUser],
+          };
+          if (authIncludeStarter) {
+            const res = provisionStarterPackForUser(withUser, newUser);
+            starterClassId = res.primaryClassId;
+            return res.nextStore;
+          }
+          return withUser;
+        });
+        setCurrentUserUid(newUid);
+        setUnlockedVaultUids({});
+        setActiveQuiz(null);
+        setLiveClassId('');
+        setLiveMinimized(false);
+        setDivisionFilter('ALL');
+        if (starterClassId) setSelectedClassId(starterClassId);
+        setViewMode(resolvedNewRole === 'PARENT' ? 'PARENT_GUARDIAN' : 'CLASSROOM');
+        notify(`Welcome ${nameClean}! Signed in with Google (${formatRoleLabel(resolvedNewRole)})`);
+      }, [signupRole, authSwitchRoleOnSignin, authIncludeStarter, authInstitution, authDailyProgress, authStudentIdentifier, updateStore, notify]);
 
       const handleCustomSignupOrSignin = (e) => {
         e.preventDefault();
@@ -4704,21 +5427,41 @@
           notify('Please enter a valid email address.');
           return;
         }
+        const passTrim = authPassword.trim();
+        const passHash = passTrim ? simpleHash(passTrim) : '';
         const existing = store.users.find((u) => (u.email || '').toLowerCase() === emailClean);
         if (existing) {
           const existingIsDemo = Object.values(DEMO_UIDS).includes(existing.uid);
+          if (existing.passwordHash && (!passHash || existing.passwordHash !== passHash)) {
+            notify('⚠️ Incorrect password for this account. Enter the matching password or use another email.');
+            return;
+          }
+          const resolvedRole = !existingIsDemo && authSwitchRoleOnSignin ? signupRole : existing.role;
+          let targetUserObj = existing;
+          if (resolvedRole !== existing.role || (authName.trim() && authName.trim() !== existing.name) || (passHash && !existing.passwordHash)) {
+            targetUserObj = {
+              ...existing,
+              role: resolvedRole,
+              name: authName.trim() || existing.name,
+              passwordHash: existing.passwordHash || passHash,
+            };
+            updateStore((prev) => ({
+              ...prev,
+              users: prev.users.map((u) => (u.uid === existing.uid ? targetUserObj : u)),
+            }));
+          }
           const existingCoursesCount = store.classrooms.filter((c) => {
             if (!existingIsDemo && c.isDemoOnly) return false;
             if (c.channelType !== 'CLASS') return false;
-            if (existing.role === 'ADMIN') return true;
-            if (existing.role === 'TEACHER' || existing.role === 'CO_TEACHER') {
+            if (resolvedRole === 'ADMIN') return true;
+            if (resolvedRole === 'TEACHER' || resolvedRole === 'CO_TEACHER') {
               return (
                 c.ownerId === existing.uid ||
                 (c.staffUids || []).includes(existing.uid) ||
                 (c.coTeacherEmails || []).map((em) => em.toLowerCase()).includes(emailClean)
               );
             }
-            if (existing.role === 'STUDENT') {
+            if (resolvedRole === 'STUDENT') {
               return (
                 (c.studentUids || []).includes(existing.uid) ||
                 (c.enrolledEmails || []).map((em) => em.toLowerCase()).includes(emailClean)
@@ -4726,19 +5469,28 @@
             }
             return (c.approvedParentUids || []).includes(existing.uid);
           }).length;
+          let starterPrimaryId = '';
+          if (!existingIsDemo && existingCoursesCount === 0 && authIncludeStarter) {
+            updateStore((prev) => {
+              const res = provisionStarterPackForUser(prev, targetUserObj);
+              starterPrimaryId = res.primaryClassId;
+              return res.nextStore;
+            });
+          }
           setCurrentUserUid(existing.uid);
           setDivisionFilter('ALL');
-          if (!existingIsDemo && existingCoursesCount === 0 && isStaffRole(existing.role)) {
+          if (starterPrimaryId) setSelectedClassId(starterPrimaryId);
+          if (resolvedRole === 'PARENT') {
+            setViewMode('PARENT_GUARDIAN');
+            notify(`Welcome back, ${targetUserObj.name}! Parent Guardian View loaded.`);
+          } else if (!existingIsDemo && existingCoursesCount === 0 && !authIncludeStarter && isStaffRole(resolvedRole)) {
             setSelectedClassId('');
             setViewMode('ALL_COURSES');
             setShowCreateClassModal(true);
-            notify(`Welcome back, ${existing.name}! Create your first course to get started.`);
-          } else if (existing.role === 'PARENT') {
-            setViewMode('PARENT_GUARDIAN');
-            notify(`Welcome back, ${existing.name}! Parent Guardian View loaded.`);
+            notify(`Welcome back, ${targetUserObj.name}! Create your first course to get started.`);
           } else {
             setViewMode('CLASSROOM');
-            notify(`Welcome back, ${existing.name}! Clean account workspace loaded.`);
+            notify(`Welcome back, ${targetUserObj.name} (${formatRoleLabel(resolvedRole)})!`);
           }
           return;
         }
@@ -4749,10 +5501,12 @@
           name: nameClean,
           email: emailClean,
           role: signupRole,
-          institutionName: signupRole === 'ADMIN' ? authInstitution.trim() : 'Bayaan Academy',
+          passwordHash: passHash,
+          institutionName: signupRole === 'ADMIN' ? (authInstitution.trim() || 'Bayaan Academy') : 'Bayaan Academy',
           dailyProgressEnabled: signupRole === 'ADMIN' ? authDailyProgress : true,
           linkedStudentEmail: signupRole === 'PARENT' ? authStudentIdentifier.trim().toLowerCase() : '',
         };
+        let starterClassId = '';
         updateStore((prev) => {
           let nextRequests = prev.parentRequests;
           if (signupRole === 'PARENT' && authStudentIdentifier.trim() && authClassCode.trim()) {
@@ -4780,26 +5534,35 @@
               ];
             }
           }
-          // Regular accounts NEVER get auto-added to any demo or starter courses
-          return {
+          const withUser = {
             ...prev,
             users: [...prev.users, newUser],
             parentRequests: nextRequests,
           };
+          if (authIncludeStarter) {
+            const provisioned = provisionStarterPackForUser(withUser, newUser);
+            starterClassId = provisioned.primaryClassId;
+            return provisioned.nextStore;
+          }
+          return withUser;
         });
         setCurrentUserUid(newUid);
-        setSelectedClassId('');
+        setSelectedClassId(starterClassId);
         setDivisionFilter('ALL');
-        if (signupRole === 'TEACHER' || signupRole === 'ADMIN') {
-          setViewMode('ALL_COURSES');
-          setShowCreateClassModal(true);
-          notify(`Welcome, ${nameClean}! No courses auto-added — create your first course now.`);
-        } else if (signupRole === 'PARENT') {
+        if (signupRole === 'PARENT') {
           setViewMode('PARENT_GUARDIAN');
           notify('Parent account created! Review your Parent Guardian View or join a course via BA code.');
+        } else if (!authIncludeStarter && isStaffRole(signupRole)) {
+          setViewMode('ALL_COURSES');
+          setShowCreateClassModal(true);
+          notify(`Welcome, ${nameClean}! Create your first course now.`);
         } else {
           setViewMode('CLASSROOM');
-          notify(`Account created for ${emailClean}! Zero demo courses added — join with a BA code or explore Bayaan Hub.`);
+          notify(
+            authIncludeStarter
+              ? `Welcome ${nameClean}! Starter courses, live rooms, channels & Bayaan Hub are ready.`
+              : `Account created for ${emailClean}! Join with a BA code or load Starter Courses anytime.`
+          );
         }
       };
 
@@ -4844,6 +5607,26 @@
               pendingRelayResolversRef.current.set(queryKey, [...curList, onFound]);
               dirRelayRef.current.publish({ type: 'DIR_QUERY', code: queryKey });
             });
+          }
+        }
+        // Fallback: allow built-in Bayaan catalog BA codes (e.g., BA-MS-101) to provision a clean non-demo workspace
+        if (!matched) {
+          const upperQ = (parsed.baCourseCode || parsed.classIdOrCode || '').trim().toUpperCase();
+          const starterTmpl = STARTER_DIVISION_COURSES.find(
+            (t) => t.baCourseCode.toUpperCase() === upperQ || t.title.toUpperCase() === upperQ
+          ) || (upperQ === 'QURAN_TAJWEED' ? STARTER_DIVISION_COURSES[2] : null);
+          if (starterTmpl) {
+            const clonedPack = cloneStarterCourseForUser(starterTmpl, user);
+            updateStore((prev) => ({
+              ...prev,
+              classrooms: [...prev.classrooms, clonedPack.classroom],
+              classwork: { ...prev.classwork, [clonedPack.classroom.id]: clonedPack.classwork },
+              messages: { ...prev.messages, [clonedPack.classroom.id]: clonedPack.messages },
+            }));
+            setSelectedClassId(clonedPack.classroom.id);
+            setViewMode('CLASSROOM');
+            notify(`Joined Bayaan Starter Course "${clonedPack.classroom.title}" (${clonedPack.classroom.baCourseCode})!`);
+            return true;
           }
         }
         if (!matched) {
@@ -6452,6 +7235,9 @@
       // -----------------------------------------------------------------------
       if (!currentUser) {
         const realLandingClasses = store.classrooms.filter((c) => !c.isDemoOnly && c.channelType === 'CLASS');
+        const savedBrowserAccounts = (store.users || []).filter(
+          (u) => !Object.values(DEMO_UIDS).includes(u.uid)
+        );
         return (
           <>
             <LandingScreen
@@ -6460,6 +7246,10 @@
               liteMode={liteMode}
               setLiteMode={setLiteMode}
               onDemoLogin={handleDemoLogin}
+              savedAccounts={savedBrowserAccounts}
+              onQuickAccountLogin={handleQuickSavedAccountLogin}
+              authMode={authMode}
+              setAuthMode={setAuthMode}
               signupRole={signupRole}
               setSignupRole={setSignupRole}
               authName={authName}
@@ -6472,11 +7262,18 @@
               setAuthInstitution={setAuthInstitution}
               authDailyProgress={authDailyProgress}
               setAuthDailyProgress={setAuthDailyProgress}
+              authIncludeStarter={authIncludeStarter}
+              setAuthIncludeStarter={setAuthIncludeStarter}
+              authSwitchRoleOnSignin={authSwitchRoleOnSignin}
+              setAuthSwitchRoleOnSignin={setAuthSwitchRoleOnSignin}
               authStudentIdentifier={authStudentIdentifier}
               setAuthStudentIdentifier={setAuthStudentIdentifier}
               authClassCode={authClassCode}
               setAuthClassCode={setAuthClassCode}
               onSubmitAuth={handleCustomSignupOrSignin}
+              onGoogleSignInProfile={handleGoogleSignInProfile}
+              rememberMe={rememberMe}
+              setRememberMe={setRememberMe}
               baJoinInput={baJoinInput}
               setBaJoinInput={setBaJoinInput}
               onBaEmailJoin={handleLandingBaJoinWithEmail}
@@ -6579,16 +7376,31 @@
                 </div>
               </div>
               <div className="mt-3 pt-3 border-t border-white/15 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <p className="text-xs font-semibold truncate">{currentUser.name}</p>
-                    {myDevBetaProfile.badgeLabels.map((lbl) => (
-                      <span key={lbl} className="px-1.5 py-0.2 rounded-full bg-amber-400 text-amber-950 text-[9px] font-extrabold shrink-0">
-                        {lbl}
-                      </span>
-                    ))}
+                <div className="flex items-center gap-2 min-w-0">
+                  {currentUser.avatarUrl && (
+                    <img
+                      src={currentUser.avatarUrl}
+                      alt={currentUser.name}
+                      referrerPolicy="no-referrer"
+                      className="w-8 h-8 rounded-full border border-white/40 object-cover shrink-0"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <p className="text-xs font-semibold truncate">{currentUser.name}</p>
+                      {currentUser.authProvider === 'GOOGLE' && (
+                        <span className="px-1.5 py-0.2 rounded-full bg-white text-slate-900 text-[9px] font-extrabold shrink-0" title="Signed in with Google">
+                          G
+                        </span>
+                      )}
+                      {myDevBetaProfile.badgeLabels.map((lbl) => (
+                        <span key={lbl} className="px-1.5 py-0.2 rounded-full bg-amber-400 text-amber-950 text-[9px] font-extrabold shrink-0">
+                          {lbl}
+                        </span>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-emerald-200 truncate">{currentUser.email}</p>
                   </div>
-                  <p className="text-[11px] text-emerald-200 truncate">{currentUser.email}</p>
                 </div>
                 <button
                   type="button"
@@ -6605,18 +7417,24 @@
               {isDemoSession && (
                 <div className="bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Demo Sandbox Switch</p>
-                  <div className="grid grid-cols-4 gap-1">
-                    {['ADMIN', 'TEACHER', 'STUDENT', 'PARENT'].map((r) => (
+                  <div className="grid grid-cols-5 gap-1">
+                    {[
+                      { role: 'ADMIN', short: 'Admin' },
+                      { role: 'TEACHER', short: 'Teach' },
+                      { role: 'CO_TEACHER', short: 'Co-T' },
+                      { role: 'STUDENT', short: 'Stud' },
+                      { role: 'PARENT', short: 'Prnt' },
+                    ].map((item) => (
                       <button
-                        key={r}
-                        onClick={() => handleDemoLogin(r)}
+                        key={item.role}
+                        onClick={() => handleDemoLogin(item.role)}
                         className={`py-1 rounded-lg text-[10px] font-bold transition ${
-                          currentUser.role === r
+                          currentUser.role === item.role
                             ? 'bg-emerald-600 text-white shadow-sm'
                             : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-emerald-400'
                         }`}
                       >
-                        {r.slice(0, 5)}
+                        {item.short}
                       </button>
                     ))}
                   </div>
@@ -7005,7 +7823,18 @@
                   </button>
                 )}
                 <button
-                  onClick={() => { setCurrentUserUid(''); setUnlockedVaultUids({}); setActiveQuiz(null); setLiveClassId(''); setLiveMinimized(false); }}
+                  onClick={() => {
+                    try { window.google?.accounts?.id?.disableAutoSelect?.(); } catch {}
+                    try {
+                      localStorage.removeItem('bayaan_active_uid');
+                      sessionStorage.removeItem('bayaan_active_uid');
+                    } catch {}
+                    setCurrentUserUid('');
+                    setUnlockedVaultUids({});
+                    setActiveQuiz(null);
+                    setLiveClassId('');
+                    setLiveMinimized(false);
+                  }}
                   className="flex-1 py-2 px-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-rose-50 hover:text-rose-700 text-xs font-semibold"
                 >
                   Sign Out
@@ -7639,10 +8468,16 @@
                     <div className="sm:col-span-2 lg:col-span-3 p-8 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
                       <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
                         {isStaff
-                          ? 'No courses created yet. Regular accounts start with 0 auto-added courses — create your own course to begin!'
-                          : `No courses joined for ${currentUser.email} yet.`}
+                          ? 'No courses created yet. Load Bayaan Starter Courses (ES/MS/HS) in 1 click or create your own course!'
+                          : `No courses joined for ${currentUser.email} yet. Join via BA Code or load Bayaan Starter Courses!`}
                       </p>
                       <div className="flex flex-wrap gap-2 justify-center">
+                        <button
+                          onClick={handleProvisionStarterForCurrentUser}
+                          className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-extrabold shadow-sm"
+                        >
+                          🚀 Load Starter Courses, Channels &amp; Features
+                        </button>
                         {isStaff ? (
                           <button
                             onClick={() => setShowCreateClassModal(true)}
@@ -7702,6 +8537,42 @@
               </div>
             ) : activeClassroom ? (
               <div className="flex-1 flex flex-col max-w-[1600px] w-full mx-auto px-3 sm:px-6 py-4">
+                {(() => {
+                  const roomThemeInfo = resolveEffectiveRoomTheme(activeClassroom);
+                  return (
+                    <div
+                      className="mb-3 p-3 sm:px-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm flex flex-wrap items-center justify-between gap-2"
+                      style={{ borderLeftWidth: '5px', borderLeftColor: roomThemeInfo.accentHex }}
+                    >
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <span
+                          className="px-2.5 py-1 rounded-full text-xs font-extrabold text-white shadow-sm"
+                          style={{ backgroundColor: roomThemeInfo.accentHex }}
+                        >
+                          {roomThemeInfo.theme.emoji} {roomThemeInfo.theme.label}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                          {roomThemeInfo.mode === 'AUTO_BY_DAY' ? `📅 ${roomThemeInfo.dayLabel} Auto Theme` : '📌 Fixed Room Theme'}
+                        </span>
+                        <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                          {roomThemeInfo.dayTitle}
+                        </span>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                          • ✨ {roomThemeInfo.ambiance}
+                        </span>
+                      </div>
+                      {isStaff && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab(5)}
+                          className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold shrink-0"
+                        >
+                          🎨 Customize Day Theme
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()}
                 <JumuahScheduleBanner
                   schedule={getAcademyScheduleStatus()}
                   onOpenCwHw={() => {
@@ -8033,14 +8904,20 @@
                 <div className="max-w-lg bg-white dark:bg-slate-900 p-8 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
                   <div className="text-4xl">🏫</div>
                   <h3 className="text-lg font-bold">
-                    {isStaff ? 'Create Your First Live BA Course' : 'No Courses Added Yet'}
+                    {isStaff ? 'Create or Load Your BA Courses' : 'No Courses Added Yet'}
                   </h3>
                   <p className="text-sm text-slate-600 dark:text-slate-400">
                     {isStaff
-                      ? 'Regular accounts never add demo or starter courses automatically. Create your own ES, MS, or HS course below to begin.'
-                      : `No courses are pre-added for ${currentUser.email}. Join a course using a BA CW/HW Course Code or explore the interactive Bayaan Hub & BA Bucks Store!`}
+                      ? 'Load Bayaan Starter Courses (ES/MS/HS), Channels & Hub in 1 click, or create your own custom course below.'
+                      : `No courses are added for ${currentUser.email} yet. Load Bayaan Starter Courses or join using a BA CW/HW Course Code (like BA-MS-101)!`}
                   </p>
                   <div className="flex flex-wrap gap-2 justify-center">
+                    <button
+                      onClick={handleProvisionStarterForCurrentUser}
+                      className="px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-extrabold shadow-sm"
+                    >
+                      🚀 Load Starter Courses, Channels &amp; Features
+                    </button>
                     {currentUser.role === 'PARENT' && (
                       <button
                         onClick={() => setViewMode('PARENT_GUARDIAN')}
@@ -8290,15 +9167,21 @@
     // =========================================================================
     function LandingScreen({
       darkMode, setDarkMode, liteMode, setLiteMode, onDemoLogin,
+      savedAccounts = [], onQuickAccountLogin,
+      authMode = 'SIGNUP', setAuthMode,
       signupRole, setSignupRole,
       authName, setAuthName,
       authEmail, setAuthEmail,
       authPassword, setAuthPassword,
       authInstitution, setAuthInstitution,
       authDailyProgress, setAuthDailyProgress,
+      authIncludeStarter = true, setAuthIncludeStarter,
+      authSwitchRoleOnSignin = false, setAuthSwitchRoleOnSignin,
       authStudentIdentifier, setAuthStudentIdentifier,
       authClassCode, setAuthClassCode,
       onSubmitAuth,
+      onGoogleSignInProfile,
+      rememberMe = true, setRememberMe,
       baJoinInput, setBaJoinInput,
       onBaEmailJoin,
       realClasses, onOpenTutorial, toast,
@@ -8306,6 +9189,146 @@
       const [joinName, setJoinName] = useState('');
       const [joinEmail, setJoinEmail] = useState('');
       const [showCampusModal, setShowCampusModal] = useState(false);
+      const [googleClientId, setGoogleClientId] = useState(getConfiguredGoogleClientId);
+      const [clientIdDraft, setClientIdDraft] = useState(getConfiguredGoogleClientId);
+      const [showGoogleSetup, setShowGoogleSetup] = useState(false);
+      const [gsiReady, setGsiReady] = useState(false);
+      const [googleLoading, setGoogleLoading] = useState(false);
+      const [googleError, setGoogleError] = useState('');
+      const gsiBtnHostRef = useRef(null);
+      const onGoogleProfileRef = useRef(onGoogleSignInProfile);
+      onGoogleProfileRef.current = onGoogleSignInProfile;
+
+      useEffect(() => {
+        if (!googleClientId || !onGoogleProfileRef.current) return undefined;
+        let cancelled = false;
+        let attempts = 0;
+
+        const initGoogleGsi = () => {
+          if (cancelled) return true;
+          const gId = window.google?.accounts?.id;
+          if (!gId) return false;
+          try {
+            setGsiReady(true);
+            gId.initialize({
+              client_id: googleClientId,
+              callback: (response) => {
+                const payload = decodeGoogleJwtPayload(response?.credential);
+                if (!payload || !payload.email) {
+                  setGoogleError('Could not verify Google account credential. Please try again.');
+                  return;
+                }
+                setGoogleError('');
+                onGoogleProfileRef.current?.({
+                  email: payload.email,
+                  name: payload.name || payload.given_name || payload.email.split('@')[0],
+                  picture: payload.picture || '',
+                  sub: payload.sub || '',
+                  emailVerified: !!payload.email_verified,
+                });
+              },
+              auto_select: !!rememberMe,
+              cancel_on_tap_outside: true,
+              use_fedcm_for_prompt: true,
+            });
+            if (gsiBtnHostRef.current) {
+              gsiBtnHostRef.current.innerHTML = '';
+              gId.renderButton(gsiBtnHostRef.current, {
+                theme: darkMode ? 'filled_black' : 'outline',
+                size: 'large',
+                shape: 'pill',
+                text: 'continue_with',
+                logo_alignment: 'left',
+                width: 310,
+              });
+            }
+            if (rememberMe) {
+              try { gId.prompt(); } catch {}
+            }
+            return true;
+          } catch {
+            return false;
+          }
+        };
+
+        if (initGoogleGsi()) return undefined;
+        const pollId = setInterval(() => {
+          attempts += 1;
+          if (initGoogleGsi() || attempts > 40) {
+            clearInterval(pollId);
+          }
+        }, 250);
+        return () => {
+          cancelled = true;
+          clearInterval(pollId);
+        };
+      }, [googleClientId, darkMode, rememberMe]);
+
+      const handleGooglePopupSignIn = () => {
+        setGoogleError('');
+        const oauth2 = window.google?.accounts?.oauth2;
+        if (!oauth2 || typeof oauth2.initTokenClient !== 'function') {
+          setGoogleError(
+            'Google Identity script is still loading or blocked by an ad-blocker. Allow accounts.google.com or check Netlify Authorized Origins below.'
+          );
+          setShowGoogleSetup(true);
+          return;
+        }
+        try {
+          setGoogleLoading(true);
+          const tokenClient = oauth2.initTokenClient({
+            client_id: googleClientId,
+            scope: 'openid email profile',
+            callback: async (tokenResp) => {
+              if (!tokenResp || tokenResp.error || !tokenResp.access_token) {
+                setGoogleLoading(false);
+                setGoogleError(
+                  tokenResp?.error_description ||
+                    tokenResp?.error ||
+                    'Google sign-in popup closed or this Netlify URL is not yet added to Google Cloud Authorized JavaScript Origins.'
+                );
+                setShowGoogleSetup(true);
+                return;
+              }
+              try {
+                const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+                  headers: { Authorization: `Bearer ${tokenResp.access_token}` },
+                });
+                const info = await res.json();
+                setGoogleLoading(false);
+                if (!info || !info.email) {
+                  setGoogleError('Google sign-in succeeded but did not return an email address.');
+                  return;
+                }
+                onGoogleProfileRef.current?.({
+                  email: info.email,
+                  name: info.name || info.given_name || info.email.split('@')[0],
+                  picture: info.picture || '',
+                  sub: info.sub || '',
+                  emailVerified: !!info.email_verified,
+                });
+              } catch {
+                setGoogleLoading(false);
+                setGoogleError('Unable to fetch Google profile info. Check internet connection and try again.');
+              }
+            },
+            error_callback: (err) => {
+              setGoogleLoading(false);
+              setGoogleError(
+                err?.message ||
+                  'Google popup was blocked or the current web origin needs to be whitelisted in Google Cloud Console.'
+              );
+              setShowGoogleSetup(true);
+            },
+          });
+          tokenClient.requestAccessToken({ prompt: 'select_account' });
+        } catch (err) {
+          setGoogleLoading(false);
+          setGoogleError('Unable to launch Google Sign-In popup. Check Authorized Origins below.');
+          setShowGoogleSetup(true);
+        }
+      };
+
       return (
         <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 py-8 px-4">
           {toast && (
@@ -8326,7 +9349,7 @@
                   </div>
                   <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight">Live BA class &amp; BA CW/HW Web Portal</h1>
                   <p className="mt-2 text-emerald-100 text-sm sm:text-base max-w-3xl">
-                    Full widescreen web classrooms with live WebRTC voice &amp; speaker routing, breakout room chat, interactive seating charts, weighted gradebook, Parent Guardian View, and screen-share proctoring.
+                    Full widescreen web classrooms with Google Sign-In, live WebRTC voice &amp; speaker routing, customizable daily room themes, breakout room chat, weighted gradebook, Parent Guardian View, and screen-share proctoring.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -8367,15 +9390,18 @@
             </div>
 
             {/* 1-Click Demo Logins (Sandbox Preview Only) */}
-            <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
-              <h2 className="text-lg font-bold mb-1">1-Click Demo Sandbox</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-                Optional preview sandbox with sample ES/MS/HS courses &amp; Bayaan Bucks. Regular accounts signed in below start completely clean with zero demo courses.
-              </p>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+              <div>
+                <h2 className="text-lg font-bold mb-1">1-Click Demo Sandbox</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Preview all 5 academy roles instantly with sample ES/MS/HS courses, custom daily room themes &amp; Bayaan Bucks. Sign in with Google or school email below for persistent accounts.
+                </p>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                 {[
                   { role: 'ADMIN', label: 'Demo: Admin', sub: 'Dr. Yusuf', icon: '🛡️' },
                   { role: 'TEACHER', label: 'Demo: Teacher', sub: 'Ustadha Maryam', icon: '🎓' },
+                  { role: 'CO_TEACHER', label: 'Demo: Co-Teacher', sub: 'Ustadh Bilal', icon: '👩‍🏫' },
                   { role: 'STUDENT', label: 'Demo: Student', sub: 'Amina Hassan', icon: '📖' },
                   { role: 'PARENT', label: 'Demo: Parent', sub: 'Brother Tariq', icon: '👪' },
                 ].map((b) => (
@@ -8390,44 +9416,216 @@
                   </button>
                 ))}
               </div>
+
+              {savedAccounts.length > 0 && onQuickAccountLogin && (
+                <div className="pt-3 border-t border-slate-200 dark:border-slate-800">
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2">
+                    👤 Remembered Accounts on This Browser (1-Click Sign-In)
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {savedAccounts.map((acc) => (
+                      <button
+                        key={acc.uid}
+                        type="button"
+                        onClick={() => onQuickAccountLogin(acc)}
+                        className="px-3 py-2 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/70 dark:bg-teal-950/30 hover:bg-teal-100 dark:hover:bg-teal-950/60 text-left transition flex items-center gap-2"
+                      >
+                        {acc.avatarUrl ? (
+                          <img
+                            src={acc.avatarUrl}
+                            alt={acc.name}
+                            referrerPolicy="no-referrer"
+                            className="w-7 h-7 rounded-full object-cover border border-teal-300 shrink-0"
+                          />
+                        ) : (
+                          <div className="w-7 h-7 rounded-lg bg-teal-600 text-white flex items-center justify-center text-xs font-extrabold shrink-0">
+                            {(acc.name || acc.email || 'U').charAt(0).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                            {acc.name}
+                            {acc.authProvider === 'GOOGLE' && (
+                              <span className="ml-1 px-1 py-0.2 rounded bg-white text-slate-800 border border-slate-300 text-[9px] font-extrabold">G</span>
+                            )}
+                            <span className={`ml-1 px-1.5 py-0.2 rounded-full text-[9px] font-bold border ${roleBadgeClasses(acc.role)}`}>{formatRoleLabel(acc.role)}</span>
+                          </p>
+                          <p className="text-[10px] text-slate-500 truncate">{acc.email}</p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </section>
 
             <div className="grid md:grid-cols-2 gap-6">
-              {/* Role Sign-Up / Email Auto-Sync Sign-In */}
+              {/* Google Sign-In + Role Sign-Up / Email Auto-Sync Sign-In */}
               <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
-                <h2 className="text-lg font-bold mb-1">Sign Up or School Email Sign-In</h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-                  Enter your name and school email to load your enrolled courses automatically (with zero demo clutter) or create an Admin, Teacher, or Parent account.
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <div>
+                    <h2 className="text-lg font-bold">Google Sign-In &amp; School Account</h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Sign in with Google or school email for Student, Teacher, Co-Teacher, Admin, or Parent access.
+                    </p>
+                  </div>
+                  {setAuthMode && (
+                    <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setAuthMode('SIGNUP')}
+                        className={`px-3 py-1 rounded-lg text-xs font-bold transition ${
+                          authMode === 'SIGNUP' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        Create Account
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAuthMode('SIGNIN')}
+                        className={`px-3 py-1 rounded-lg text-xs font-bold transition ${
+                          authMode === 'SIGNIN' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        Sign In
+                      </button>
+                    </div>
+                  )}
+                </div>
 
-                <div className="grid grid-cols-4 gap-1.5 mb-4">
-                  {['STUDENT', 'ADMIN', 'TEACHER', 'PARENT'].map((r) => (
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 mb-3">
+                  {[
+                    { id: 'STUDENT', label: 'STUDENT' },
+                    { id: 'TEACHER', label: 'TEACHER' },
+                    { id: 'CO_TEACHER', label: 'CO-TEACH' },
+                    { id: 'ADMIN', label: 'ADMIN' },
+                    { id: 'PARENT', label: 'PARENT' },
+                  ].map((r) => (
                     <button
                       type="button"
-                      key={r}
-                      onClick={() => setSignupRole(r)}
-                      className={`py-2 rounded-xl text-xs font-bold border transition ${
-                        signupRole === r
+                      key={r.id}
+                      onClick={() => setSignupRole(r.id)}
+                      className={`py-2 px-1 rounded-xl text-[11px] font-bold border transition ${
+                        signupRole === r.id
                           ? 'bg-emerald-600 text-white border-emerald-600'
                           : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                       }`}
                     >
-                      {r}
+                      {r.label}
                     </button>
                   ))}
                 </div>
 
-                <form onSubmit={onSubmitAuth} className="space-y-3">
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">Full Name</label>
-                    <input
-                      type="text"
-                      value={authName}
-                      onChange={(e) => setAuthName(e.target.value)}
-                      placeholder="Your full name"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
-                    />
+                {/* Official Google Sign-In Box */}
+                <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2.5 mb-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                      Sign in with Google ({formatRoleLabel(signupRole)})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowGoogleSetup((v) => !v)}
+                      className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:underline"
+                    >
+                      {showGoogleSetup ? 'Hide Netlify OAuth Setup' : '⚙️ Netlify OAuth Setup'}
+                    </button>
                   </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div ref={gsiBtnHostRef} className="min-h-[40px] flex items-center" />
+                    <button
+                      type="button"
+                      onClick={handleGooglePopupSignIn}
+                      disabled={googleLoading}
+                      className="px-3.5 py-2 rounded-full bg-white hover:bg-slate-100 text-slate-900 border border-slate-300 text-xs font-bold shadow-sm flex items-center gap-2 disabled:opacity-60"
+                    >
+                      <span className="font-extrabold text-sky-600">G</span>
+                      <span>{googleLoading ? 'Connecting Google…' : gsiReady ? 'Google Popup Sign-In' : 'Sign in with Google'}</span>
+                    </button>
+                  </div>
+                  {setRememberMe && (
+                    <label className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-600 dark:text-slate-300 cursor-pointer pt-0.5">
+                      <span>Remember my Google &amp; Bayaan account on this browser</span>
+                      <input
+                        type="checkbox"
+                        checked={!!rememberMe}
+                        onChange={(e) => setRememberMe(e.target.checked)}
+                        className="w-4 h-4 accent-emerald-600"
+                      />
+                    </label>
+                  )}
+                  {googleError && (
+                    <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-[11px] text-rose-800 dark:text-rose-200">
+                      {googleError}
+                    </div>
+                  )}
+                  {showGoogleSetup && (
+                    <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2 text-[11px]">
+                      <p className="font-bold text-slate-700 dark:text-slate-200">
+                        Netlify &amp; Google Cloud Authorized JavaScript Origin:
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <code className="flex-1 px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 mono text-[10px] truncate">
+                          {typeof window !== 'undefined' ? window.location.origin : ''}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (typeof window !== 'undefined') copyToClipboard(window.location.origin);
+                          }}
+                          className="px-2 py-1 rounded bg-emerald-600 text-white font-bold text-[10px]"
+                        >
+                          Copy Origin
+                        </button>
+                      </div>
+                      <div>
+                        <label className="block font-bold mb-1">Google OAuth Web Client ID</label>
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            value={clientIdDraft}
+                            onChange={(e) => setClientIdDraft(e.target.value)}
+                            placeholder={DEFAULT_GOOGLE_WEB_CLIENT_ID}
+                            className="flex-1 px-2 py-1 rounded-lg border text-[10px] mono dark:bg-slate-800 dark:border-slate-700"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextId = setConfiguredGoogleClientId(clientIdDraft);
+                              setGoogleClientId(nextId);
+                              setClientIdDraft(nextId);
+                              setGoogleError('');
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[10px]"
+                          >
+                            Apply
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="relative flex items-center justify-center mb-3">
+                  <div className="border-t border-slate-200 dark:border-slate-700 w-full" />
+                  <span className="px-2.5 bg-white dark:bg-slate-900 text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0">
+                    or continue with school email
+                  </span>
+                  <div className="border-t border-slate-200 dark:border-slate-700 w-full" />
+                </div>
+
+                <form onSubmit={onSubmitAuth} className="space-y-3">
+                  {authMode !== 'SIGNIN' && (
+                    <div>
+                      <label className="block text-xs font-semibold mb-1">Full Name</label>
+                      <input
+                        type="text"
+                        value={authName}
+                        onChange={(e) => setAuthName(e.target.value)}
+                        placeholder="Your full name"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+                      />
+                    </div>
+                  )}
                   <div>
                     <label className="block text-xs font-semibold mb-1">Email Address</label>
                     <input
@@ -8435,12 +9633,14 @@
                       required
                       value={authEmail}
                       onChange={(e) => setAuthEmail(e.target.value)}
-                      placeholder="name@school.edu"
+                      placeholder="name@bayaan.edu"
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Password</label>
+                    <label className="block text-xs font-semibold mb-1">
+                      Password {authMode === 'SIGNIN' ? '(if set on account)' : '(optional — saved securely for future sign-ins)'}
+                    </label>
                     <input
                       type="password"
                       value={authPassword}
@@ -8449,6 +9649,30 @@
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
                     />
                   </div>
+
+                  {authMode === 'SIGNIN' && setAuthSwitchRoleOnSignin && (
+                    <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer">
+                      <span>Switch existing account to selected role ({formatRoleLabel(signupRole)})</span>
+                      <input
+                        type="checkbox"
+                        checked={!!authSwitchRoleOnSignin}
+                        onChange={(e) => setAuthSwitchRoleOnSignin(e.target.checked)}
+                        className="w-4 h-4 accent-emerald-600"
+                      />
+                    </label>
+                  )}
+
+                  {setAuthIncludeStarter && (
+                    <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-800 text-xs font-semibold cursor-pointer">
+                      <span>🚀 Include Bayaan Starter Courses, Channels, Hub &amp; BA Bucks</span>
+                      <input
+                        type="checkbox"
+                        checked={!!authIncludeStarter}
+                        onChange={(e) => setAuthIncludeStarter(e.target.checked)}
+                        className="w-4 h-4 accent-teal-600"
+                      />
+                    </label>
+                  )}
 
                   {signupRole === 'ADMIN' && (
                     <div className="space-y-3 p-3 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900">
@@ -8518,7 +9742,9 @@
                     type="submit"
                     className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm transition"
                   >
-                    Continue as {signupRole}
+                    {authMode === 'SIGNIN'
+                      ? 'Sign In & Open Portal'
+                      : `Create ${formatRoleLabel(signupRole)} Account & Enter`}
                   </button>
                 </form>
               </section>
@@ -13584,6 +14810,358 @@
     }
 
     // =========================================================================
+    // TEACHER ROOM THEME & DAY-OF-WEEK CUSTOMIZER STUDIO
+    // =========================================================================
+    function TeacherRoomThemeStudio({ classroom, isStaff, onUpdateClassroom, notify, compact = false }) {
+      const resolved = resolveEffectiveRoomTheme(classroom);
+      const [selectedDayKey, setSelectedDayKey] = useState(() => resolved.dayKey);
+      const [bannerDraft, setBannerDraft] = useState(classroom?.roomBannerText || '');
+      const [ambianceDraft, setAmbianceDraft] = useState(classroom?.roomAmbiance || '');
+
+      const selectedDayCfg = resolved.dailyMap[selectedDayKey] || DEFAULT_DAILY_THEMES[selectedDayKey] || {
+        themeId: 'EMERALD_CLASSIC',
+        dayTitle: '',
+        ambiance: '',
+      };
+      const [dayThemeIdDraft, setDayThemeIdDraft] = useState(selectedDayCfg.themeId || 'EMERALD_CLASSIC');
+      const [dayTitleDraft, setDayTitleDraft] = useState(selectedDayCfg.dayTitle || '');
+      const [dayAmbianceDraft, setDayAmbianceDraft] = useState(selectedDayCfg.ambiance || '');
+
+      useEffect(() => {
+        setBannerDraft(classroom?.roomBannerText || '');
+        setAmbianceDraft(classroom?.roomAmbiance || '');
+      }, [classroom?.id, classroom?.roomBannerText, classroom?.roomAmbiance]);
+
+      useEffect(() => {
+        const cfg = resolved.dailyMap[selectedDayKey] || DEFAULT_DAILY_THEMES[selectedDayKey] || {
+          themeId: 'EMERALD_CLASSIC',
+          dayTitle: '',
+          ambiance: '',
+        };
+        setDayThemeIdDraft(cfg.themeId || 'EMERALD_CLASSIC');
+        setDayTitleDraft(cfg.dayTitle || '');
+        setDayAmbianceDraft(cfg.ambiance || '');
+      }, [classroom?.id, selectedDayKey]);
+
+      const setThemeMode = (nextMode) => {
+        if (!isStaff) return;
+        onUpdateClassroom((c) => ({ ...c, roomThemeMode: nextMode }));
+        notify(
+          nextMode === 'AUTO_BY_DAY'
+            ? `📅 Auto Day-of-Week Theme ON (${resolved.dayLabel})`
+            : '📌 Fixed Room Theme Mode ON'
+        );
+      };
+
+      const applyPresetNow = (themeObj) => {
+        if (!isStaff || !themeObj) return;
+        onUpdateClassroom((c) => ({
+          ...c,
+          roomTheme: themeObj.id,
+          roomThemeMode: 'MANUAL',
+        }));
+        notify(`🎨 Room theme set to ${themeObj.emoji} ${themeObj.label}`);
+      };
+
+      const saveRoomOverride = () => {
+        if (!isStaff) return;
+        onUpdateClassroom((c) => ({
+          ...c,
+          roomBannerText: bannerDraft.trim(),
+          roomAmbiance: ambianceDraft.trim(),
+        }));
+        notify('✅ Updated live room banner & ambiance!');
+      };
+
+      const saveSelectedDayConfig = (applyLiveNow = false) => {
+        if (!isStaff) return;
+        const themeObj = ROOM_THEMES.find((t) => t.id === dayThemeIdDraft) || ROOM_THEMES[0];
+        const nextTitle = dayTitleDraft.trim() || `${selectedDayKey} Focus Session`;
+        const nextAmb = dayAmbianceDraft.trim() || themeObj.ambiance;
+        onUpdateClassroom((c) => {
+          const prevDaily = normalizeDailyThemes(c.dailyThemes);
+          const nextDaily = {
+            ...prevDaily,
+            [selectedDayKey]: {
+              themeId: themeObj.id,
+              dayTitle: nextTitle,
+              ambiance: nextAmb,
+            },
+          };
+          if (applyLiveNow) {
+            return {
+              ...c,
+              dailyThemes: nextDaily,
+              roomTheme: themeObj.id,
+              roomBannerText: nextTitle,
+              roomAmbiance: nextAmb,
+            };
+          }
+          return {
+            ...c,
+            dailyThemes: nextDaily,
+          };
+        });
+        notify(
+          applyLiveNow
+            ? `⚡ Applied ${selectedDayKey}'s theme (${themeObj.emoji} ${themeObj.label}) to live room!`
+            : `💾 Saved ${selectedDayKey} theme (${themeObj.emoji} ${themeObj.label})!`
+        );
+      };
+
+      return (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-4 text-slate-900 dark:text-slate-100">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-bold text-base">🎨 Room Theme &amp; Day-of-Week Customizer</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Teachers &amp; Co-Teachers can set a live room theme, custom accent color, or schedule unique themes for Monday–Sunday.
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+              <button
+                type="button"
+                disabled={!isStaff}
+                onClick={() => setThemeMode('MANUAL')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                  resolved.mode === 'MANUAL' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                📌 Fixed Theme
+              </button>
+              <button
+                type="button"
+                disabled={!isStaff}
+                onClick={() => setThemeMode('AUTO_BY_DAY')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                  resolved.mode === 'AUTO_BY_DAY' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                📅 Auto by Day
+              </button>
+            </div>
+          </div>
+
+          {/* Active Theme Live Preview Strip */}
+          <div
+            className="p-3.5 rounded-2xl text-white flex flex-wrap items-center justify-between gap-3 border border-white/15"
+            style={{ background: resolved.theme.headerBg, borderLeftWidth: '5px', borderLeftColor: resolved.accentHex }}
+          >
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold text-white" style={{ backgroundColor: resolved.accentHex }}>
+                  {resolved.theme.emoji} {resolved.theme.label}
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-white/15 text-[10px] font-bold">
+                  {resolved.mode === 'AUTO_BY_DAY' ? `📅 Auto (${resolved.dayLabel})` : '📌 Fixed Mode'}
+                </span>
+              </div>
+              <p className="text-xs font-bold truncate">{resolved.dayTitle}</p>
+              <p className="text-[11px] text-slate-200">✨ {resolved.ambiance}</p>
+            </div>
+            {isStaff && (
+              <div className="flex items-center gap-2 shrink-0 bg-slate-950/50 px-2.5 py-1.5 rounded-xl border border-white/15">
+                <label className="text-[11px] font-bold flex items-center gap-1.5 cursor-pointer">
+                  <span>Accent:</span>
+                  <input
+                    type="color"
+                    value={resolved.accentHex}
+                    onChange={(e) => onUpdateClassroom((c) => ({ ...c, roomAccentHex: e.target.value }))}
+                    className="w-6 h-6 rounded cursor-pointer border-0 bg-transparent p-0"
+                    title="Pick custom room accent color"
+                  />
+                </label>
+                {classroom?.roomAccentHex && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onUpdateClassroom((c) => ({ ...c, roomAccentHex: '' }));
+                      notify('Reset room accent color to theme default.');
+                    }}
+                    className="px-2 py-0.5 rounded bg-white/15 hover:bg-white/25 text-[10px] font-bold"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* 7 Room Preset Cards */}
+          <div>
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-2">
+              Room Visual Presets (Click to Apply Instantly)
+            </p>
+            <div className={`grid ${compact ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-7'} gap-2`}>
+              {ROOM_THEMES.map((t) => {
+                const isActive = resolved.theme.id === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    disabled={!isStaff}
+                    onClick={() => applyPresetNow(t)}
+                    className={`p-2.5 rounded-xl border text-left transition ${
+                      isActive
+                        ? 'ring-2 ring-emerald-500 border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40'
+                        : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70'
+                    } disabled:opacity-70`}
+                  >
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <span className="text-base">{t.emoji}</span>
+                      <span className="w-3 h-3 rounded-full shrink-0 border border-white/40" style={{ backgroundColor: t.swatch }} />
+                    </div>
+                    <p className="text-[11px] font-extrabold truncate">{t.label}</p>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{t.ambiance}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Live Banner & Ambiance Override */}
+          {isStaff && (
+            <div className="grid sm:grid-cols-12 gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <div className="sm:col-span-5">
+                <label className="block text-[11px] font-bold mb-1">Live Room Theme Title / Banner</label>
+                <input
+                  value={bannerDraft}
+                  onChange={(e) => setBannerDraft(e.target.value)}
+                  placeholder="Optional override (blank uses Today's Theme Title)"
+                  className="w-full px-2.5 py-1.5 rounded-lg border text-xs dark:bg-slate-900 dark:border-slate-700"
+                />
+              </div>
+              <div className="sm:col-span-4">
+                <label className="block text-[11px] font-bold mb-1">Room Mood / Ambiance Tag</label>
+                <input
+                  value={ambianceDraft}
+                  onChange={(e) => setAmbianceDraft(e.target.value)}
+                  placeholder="e.g., Quiet Focus & Tajweed"
+                  className="w-full px-2.5 py-1.5 rounded-lg border text-xs dark:bg-slate-900 dark:border-slate-700"
+                />
+              </div>
+              <div className="sm:col-span-3 flex items-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={saveRoomOverride}
+                  className="flex-1 py-1.5 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                >
+                  Apply Banner
+                </button>
+                {(classroom?.roomBannerText || classroom?.roomAmbiance) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBannerDraft('');
+                      setAmbianceDraft('');
+                      onUpdateClassroom((c) => ({ ...c, roomBannerText: '', roomAmbiance: '' }));
+                      notify('Cleared custom room banner override — using day schedule.');
+                    }}
+                    className="py-1.5 px-2 rounded-lg border text-xs font-bold"
+                    title="Use scheduled Day-of-Week title"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Day-of-Week Theme Scheduler (Mon - Sun) */}
+          <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-extrabold">📅 Customize Theme for Each Day of the Week</p>
+              <span className="text-[11px] text-slate-500">Today is {resolved.dayLabel}</span>
+            </div>
+            <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
+              {ROOM_THEME_DAYS.map((d) => {
+                const cfg = resolved.dailyMap[d.key] || DEFAULT_DAILY_THEMES[d.key];
+                const dTheme = ROOM_THEMES.find((t) => t.id === cfg?.themeId) || ROOM_THEMES[0];
+                const isSelected = selectedDayKey === d.key;
+                const isToday = resolved.dayKey === d.key;
+                return (
+                  <button
+                    key={d.key}
+                    type="button"
+                    onClick={() => setSelectedDayKey(d.key)}
+                    className={`p-2 rounded-xl border text-center transition ${
+                      isSelected
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                        : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    <div className="text-xs font-extrabold flex items-center justify-center gap-1">
+                      <span>{dTheme.emoji}</span>
+                      <span>{d.key}</span>
+                    </div>
+                    <div className={`text-[9px] truncate mt-0.5 ${isSelected ? 'text-emerald-100' : 'text-slate-500 dark:text-slate-400'}`}>
+                      {isToday ? '● Today' : dTheme.label.split(' ')[0]}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid sm:grid-cols-3 gap-2">
+              <div>
+                <label className="block text-[11px] font-bold mb-1">{selectedDayKey} Visual Theme</label>
+                <select
+                  disabled={!isStaff}
+                  value={dayThemeIdDraft}
+                  onChange={(e) => setDayThemeIdDraft(e.target.value)}
+                  className="w-full px-2.5 py-2 rounded-xl border text-xs font-bold dark:bg-slate-800 dark:border-slate-700"
+                >
+                  {ROOM_THEMES.map((t) => (
+                    <option key={t.id} value={t.id}>{t.emoji} {t.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">{selectedDayKey} Day Title / Banner</label>
+                <input
+                  disabled={!isStaff}
+                  value={dayTitleDraft}
+                  onChange={(e) => setDayTitleDraft(e.target.value)}
+                  placeholder={`e.g., ${selectedDayKey} Tajweed & Hifz Workshop`}
+                  className="w-full px-2.5 py-2 rounded-xl border text-xs dark:bg-slate-800 dark:border-slate-700"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">{selectedDayKey} Ambiance / Focus Note</label>
+                <input
+                  disabled={!isStaff}
+                  value={dayAmbianceDraft}
+                  onChange={(e) => setDayAmbianceDraft(e.target.value)}
+                  placeholder="e.g., Team Drills & BA Bucks"
+                  className="w-full px-2.5 py-2 rounded-xl border text-xs dark:bg-slate-800 dark:border-slate-700"
+                />
+              </div>
+            </div>
+
+            {isStaff && (
+              <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => saveSelectedDayConfig(false)}
+                  className="px-3.5 py-2 rounded-xl border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 text-xs font-bold hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                >
+                  💾 Save {selectedDayKey} Schedule
+                </button>
+                <button
+                  type="button"
+                  onClick={() => saveSelectedDayConfig(true)}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm"
+                >
+                  ⚡ Apply {selectedDayKey} Theme Live Now
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
     // TAB 6: CLASS CONFIGURATION, JOIN POLICY, EXPORT & ARCHIVE
     // =========================================================================
     function ClassConfigTab({
@@ -13870,6 +15448,14 @@
             </div>
           </div>
 
+          {/* Teacher Room Theme & Day-of-Week Customizer */}
+          <TeacherRoomThemeStudio
+            classroom={classroom}
+            isStaff={isStaff}
+            onUpdateClassroom={onUpdateClassroom}
+            notify={notify}
+          />
+
           {/* Snapshot Export / Import & Archive / Delete */}
           {isStaff && (
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-3">
@@ -14006,6 +15592,7 @@
       const [liveReplyTo, setLiveReplyTo] = useState(null);
       const [seenMsgCount, setSeenMsgCount] = useState(messages.length);
       const [showControls, setShowControls] = useState(false);
+      const [showThemeStudio, setShowThemeStudio] = useState(false);
       const [showShareDialog, setShowShareDialog] = useState(false);
       const [screenCapturing, setScreenCapturing] = useState(false);
       const [proctorScreenActive, setProctorScreenActive] = useState(
@@ -15505,13 +17092,24 @@
       const myExitResponse = exitResponses.find((r) => r.uid === user.uid) || null;
       const liveReactionsList = (classroom.liveReactions || []).filter((r) => Date.now() - (r.createdAt || 0) < 35000);
       const latestLiveReaction = liveReactionsList[liveReactionsList.length - 1] || null;
+      const roomThemeInfo = resolveEffectiveRoomTheme(classroom);
 
       return (
-        <div className="min-h-screen bg-slate-950 text-white flex flex-col">
+        <div className="min-h-screen text-white flex flex-col" style={{ background: roomThemeInfo.theme.stageBg }}>
           {/* Live Room Header (Class Next Generation + Zoom + Live Transcripts) */}
-          <div className="bg-slate-900 border-b border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div
+            className="border-b border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+            style={{ background: roomThemeInfo.theme.headerBg, borderBottomColor: `${roomThemeInfo.accentHex}66` }}
+          >
             <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
               <span className="px-2 py-0.5 rounded-full bg-rose-600 text-[10px] font-extrabold tracking-wider">LIVE BA</span>
+              <span
+                className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold text-white border border-white/20"
+                style={{ backgroundColor: roomThemeInfo.accentHex }}
+                title={roomThemeInfo.dayTitle}
+              >
+                {roomThemeInfo.theme.emoji} {roomThemeInfo.theme.label}
+              </span>
               <span className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-200">
                 💻 Laptop Live Studio
               </span>
@@ -15685,6 +17283,13 @@
                     {classroom.forceStudentCamerasOn ? '📹 All Cams Forced ON' : '📹 Force All Cams'}
                   </button>
                   <button
+                    onClick={() => setShowThemeStudio(true)}
+                    className="px-3 py-1.5 rounded-xl text-xs font-extrabold text-white border border-white/25 hover:opacity-90"
+                    style={{ backgroundColor: roomThemeInfo.accentHex }}
+                  >
+                    🎨 Room Theme
+                  </button>
+                  <button
                     onClick={() => setShowControls(true)}
                     className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold"
                   >
@@ -15700,6 +17305,31 @@
 
           <div className="flex-1 flex min-h-0 overflow-hidden">
           <div className="flex-1 max-w-[1600px] w-full mx-auto p-4 lg:p-5 space-y-4 overflow-y-auto">
+            {/* Active Theme of the Day Banner */}
+            <div
+              className="px-4 py-2.5 rounded-2xl border border-white/15 flex flex-wrap items-center justify-between gap-2 shadow-sm"
+              style={{ background: roomThemeInfo.theme.bannerBg, borderLeftWidth: '4px', borderLeftColor: roomThemeInfo.accentHex }}
+            >
+              <div className="flex flex-wrap items-center gap-2 min-w-0 text-xs">
+                <span className="font-extrabold text-white">
+                  {roomThemeInfo.theme.emoji} {roomThemeInfo.mode === 'AUTO_BY_DAY' ? `${roomThemeInfo.dayLabel} Theme:` : 'Room Theme:'}
+                </span>
+                <span className="font-bold text-slate-100 truncate">{roomThemeInfo.dayTitle}</span>
+                <span className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-bold text-slate-200">
+                  ✨ {roomThemeInfo.ambiance}
+                </span>
+              </div>
+              {isStaff && (
+                <button
+                  type="button"
+                  onClick={() => setShowThemeStudio(true)}
+                  className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold shrink-0"
+                >
+                  Customize Day Theme
+                </button>
+              )}
+            </div>
+
             {/* Clickable Audio Unlock Banner + Laptop Audio Device Bar */}
             {(audioPlaybackBlocked || speakerMuted) && (
               <div className="p-3.5 rounded-2xl bg-gradient-to-r from-amber-950/90 to-emerald-950/90 border-2 border-amber-400 flex flex-wrap items-center justify-between gap-3 shadow-lg">
@@ -17578,7 +19208,10 @@
               )}
 
               {viewLayout === 'PODIUM_SEATING' && podiumParticipants.length > 0 && (
-                <div className="p-3 rounded-xl bg-emerald-950/35 border border-emerald-700/60 space-y-2">
+                <div
+                  className="p-3 rounded-xl border space-y-2"
+                  style={{ backgroundColor: roomThemeInfo.theme.cardTint, borderColor: `${roomThemeInfo.accentHex}88` }}
+                >
                   <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
                     🎙️ Instructor Podium &amp; Spotlit Speaker
                   </p>
@@ -18748,6 +20381,17 @@
               onUpdateClassroom={onUpdateClassroom}
               notify={notify}
             />
+          )}
+
+          {showThemeStudio && (
+            <ModalShell title="🎨 Teacher Room Theme & Day-of-Week Customizer" size="xl" onClose={() => setShowThemeStudio(false)}>
+              <TeacherRoomThemeStudio
+                classroom={classroom}
+                isStaff={isStaff}
+                onUpdateClassroom={onUpdateClassroom}
+                notify={notify}
+              />
+            </ModalShell>
           )}
 
           {expandedStudentScreen && (
@@ -23146,6 +24790,13 @@
                 🔓 Unkick All
               </button>
             </div>
+            <TeacherRoomThemeStudio
+              classroom={classroom}
+              isStaff={true}
+              onUpdateClassroom={onUpdateClassroom}
+              notify={notify}
+              compact
+            />
             {onArchiveOrDelete && (
               <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex flex-wrap justify-between gap-2">
                 <button

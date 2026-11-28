@@ -11,8 +11,9 @@
   [headers.values]
     X-Content-Type-Options = "nosniff"
     X-Frame-Options = "SAMEORIGIN"
+    Cross-Origin-Opener-Policy = "same-origin-allow-popups"
     Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "microphone=(self), camera=(self), display-capture=(self), autoplay=(self)"
+    Permissions-Policy = 'microphone=(self), camera=(self), display-capture=(self), autoplay=(self), speaker-selection=(self), identity-credentials-get=(self "https://accounts.google.com")'
 
 [[headers]]
   for = "/index.html"
