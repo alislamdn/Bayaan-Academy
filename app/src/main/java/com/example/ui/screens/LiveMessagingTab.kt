@@ -5,9 +5,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,16 +26,22 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -48,11 +57,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,6 +74,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.ChatMessage
 import com.example.data.model.Classroom
@@ -69,10 +82,15 @@ import com.example.data.model.LivePoll
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
+import com.example.media.LiveChatChannel
+import com.example.media.LiveChatFormatting
+import com.example.media.LiveSpeechRecognizerController
 import com.example.media.PermissionUtils
 import com.example.media.VoiceNotePlayer
 import com.example.media.VoiceNoteRecorder
 import com.example.ui.components.RoleBadgeChip
+import com.example.ui.theme.AmberContainer
+import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.EmeraldContainer
 import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.EmeraldPrimary
@@ -86,6 +104,9 @@ import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Locale
 
+private val chatEmojiChoices = listOf("👍", "❤️", "🔥", "🌟", "✅")
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LiveMessagingTab(
     classroom: Classroom,
@@ -109,12 +130,39 @@ fun LiveMessagingTab(
     var searchQuery by remember(classroom.id) { mutableStateOf("") }
     var showSearchBar by remember(classroom.id) { mutableStateOf(false) }
     var pinnedOnly by remember(classroom.id) { mutableStateOf(false) }
+    var starredOnly by remember(classroom.id) { mutableStateOf(false) }
+    var selectedChannel by remember(classroom.id) { mutableStateOf<LiveChatChannel?>(null) }
+    var replyTarget by remember(classroom.id) { mutableStateOf<ChatMessage?>(null) }
+    val starredIds = remember(classroom.id) { mutableStateMapOf<String, Boolean>() }
+    val messageReactions = remember(classroom.id) { mutableStateMapOf<String, Map<String, Int>>() }
 
     val voiceRecorder = remember(context) { VoiceNoteRecorder(context) }
     val voicePlayer = remember { VoiceNotePlayer() }
     var isRecording by remember(classroom.id) { mutableStateOf(false) }
     var recordingSeconds by remember(classroom.id) { mutableLongStateOf(0L) }
     var playingMessageId by remember { mutableStateOf<String?>(null) }
+    var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
+
+    var isDictatingTranscript by remember(classroom.id) { mutableStateOf(false) }
+    var interimTranscript by remember(classroom.id) { mutableStateOf("") }
+
+    val speechController = remember(context, classroom.id) {
+        LiveSpeechRecognizerController(
+            context = context,
+            onPartialResult = { partial -> interimTranscript = partial },
+            onFinalResult = { spoken ->
+                val activeCh = selectedChannel ?: LiveChatChannel.VOICE_TRANSCRIPTS
+                val textOut = LiveChatFormatting.encode(
+                    channel = activeCh,
+                    body = "[Live Transcript] $spoken"
+                )
+                onSendMessage(textOut)
+                interimTranscript = ""
+            },
+            onError = { err -> onFeedback(err) },
+            onListeningChanged = { listening -> isDictatingTranscript = listening }
+        )
+    }
 
     val audioPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -127,7 +175,17 @@ fun LiveMessagingTab(
                 onFeedback("Microphone unavailable on this device.")
             }
         } else {
-            onFeedback("Microphone permission is needed to record voice recitation notes.")
+            onFeedback("Microphone permission is needed to record voice notes & transcripts.")
+        }
+    }
+
+    val transcriptPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            speechController.start()
+        } else {
+            onFeedback("Microphone permission is required for live speech-to-text transcripts.")
         }
     }
 
@@ -144,6 +202,7 @@ fun LiveMessagingTab(
         onDispose {
             voiceRecorder.cancel()
             voicePlayer.stop()
+            speechController.destroy()
         }
     }
 
@@ -156,7 +215,7 @@ fun LiveMessagingTab(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -247,51 +306,107 @@ fun LiveMessagingTab(
             }
         }
 
-        // Chat Search & Pinned Filter Bar
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        // Discord-style Text Channel Selector Strip
+        LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            FilterChip(
-                selected = pinnedOnly,
-                onClick = { pinnedOnly = !pinnedOnly },
-                leadingIcon = {
-                    Icon(
-                        Icons.Rounded.PushPin,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                },
-                label = { Text("Pinned Only") },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = EmeraldContainer,
-                    selectedLabelColor = EmeraldDeep
-                ),
-                modifier = Modifier.testTag("chat_pinned_filter_chip")
-            )
-            FilterChip(
-                selected = showSearchBar,
-                onClick = {
-                    showSearchBar = !showSearchBar
-                    if (!showSearchBar) searchQuery = ""
-                },
-                leadingIcon = {
-                    Icon(
-                        Icons.Rounded.Search,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                },
-                label = { Text("Search") },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = EmeraldContainer,
-                    selectedLabelColor = EmeraldDeep
-                ),
-                modifier = Modifier.testTag("chat_search_toggle_chip")
-            )
+            item {
+                FilterChip(
+                    selected = selectedChannel == null,
+                    onClick = { selectedChannel = null },
+                    leadingIcon = { Icon(Icons.Rounded.Tag, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                    label = { Text("All Channels") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = EmeraldContainer,
+                        selectedLabelColor = EmeraldDeep
+                    ),
+                    modifier = Modifier.testTag("chat_channel_all")
+                )
+            }
+            items(LiveChatChannel.entries) { ch ->
+                FilterChip(
+                    selected = selectedChannel == ch,
+                    onClick = { selectedChannel = if (selectedChannel == ch) null else ch },
+                    label = { Text(ch.label) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = EmeraldContainer,
+                        selectedLabelColor = EmeraldDeep
+                    ),
+                    modifier = Modifier.testTag("chat_channel_${ch.name.lowercase()}")
+                )
+            }
+        }
+
+        // Chat Search, Pinned, Starred & Playback Speed Strip
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            item {
+                FilterChip(
+                    selected = pinnedOnly,
+                    onClick = { pinnedOnly = !pinnedOnly },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.PushPin, contentDescription = null, modifier = Modifier.size(16.dp))
+                    },
+                    label = { Text("Pinned") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = EmeraldContainer,
+                        selectedLabelColor = EmeraldDeep
+                    ),
+                    modifier = Modifier.testTag("chat_pinned_filter_chip")
+                )
+            }
+            item {
+                FilterChip(
+                    selected = starredOnly,
+                    onClick = { starredOnly = !starredOnly },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Star, contentDescription = null, modifier = Modifier.size(16.dp))
+                    },
+                    label = { Text("Starred") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = AmberContainer,
+                        selectedLabelColor = AmberWarning
+                    ),
+                    modifier = Modifier.testTag("chat_starred_filter_chip")
+                )
+            }
+            item {
+                FilterChip(
+                    selected = showSearchBar,
+                    onClick = {
+                        showSearchBar = !showSearchBar
+                        if (!showSearchBar) searchQuery = ""
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+                    },
+                    label = { Text("Search") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = EmeraldContainer,
+                        selectedLabelColor = EmeraldDeep
+                    ),
+                    modifier = Modifier.testTag("chat_search_toggle_chip")
+                )
+            }
+            item {
+                val speedLabel = if (playbackSpeed == 1.0f) "1x Audio" else "${playbackSpeed}x Audio"
+                AssistChip(
+                    onClick = {
+                        playbackSpeed = when (playbackSpeed) {
+                            1.0f -> 1.5f
+                            1.5f -> 2.0f
+                            else -> 1.0f
+                        }
+                    },
+                    label = { Text(speedLabel) },
+                    modifier = Modifier.testTag("voice_playback_speed_chip")
+                )
+            }
         }
 
         if (showSearchBar) {
@@ -315,6 +430,32 @@ fun LiveMessagingTab(
             )
         }
 
+        if (isDictatingTranscript || interimTranscript.isNotBlank()) {
+            Surface(
+                color = RoseContainer.copy(alpha = 0.65f),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, RoseDanger.copy(alpha = 0.4f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(10.dp)) {
+                    Icon(Icons.Rounded.ClosedCaption, contentDescription = null, tint = RoseDanger, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = interimTranscript.ifBlank { "Listening for live transcript... speak clearly" },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = RoseDanger,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { speechController.stop() }) {
+                        Text("Stop", color = RoseDanger)
+                    }
+                }
+            }
+        }
+
         // Messages Feed
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (messagesState) {
@@ -331,13 +472,18 @@ fun LiveMessagingTab(
                 is UiState.Success -> {
                     val q = searchQuery.trim()
                     val messages = messagesState.data.filter { msg ->
-                        (!pinnedOnly || msg.pinned) &&
+                        val decoded = LiveChatFormatting.decode(msg.text)
+                        val matchesChannel = selectedChannel == null || decoded.channel == selectedChannel
+                        val matchesStar = !starredOnly || (starredIds[msg.id] == true)
+                        matchesChannel &&
+                            matchesStar &&
+                            (!pinnedOnly || msg.pinned) &&
                             (q.isEmpty() || msg.text.contains(q, ignoreCase = true) || msg.senderName.contains(q, ignoreCase = true))
                     }
                     if (messages.isEmpty()) {
                         Text(
-                            text = if (pinnedOnly || q.isNotEmpty()) {
-                                "No matching messages found."
+                            text = if (pinnedOnly || starredOnly || selectedChannel != null || q.isNotEmpty()) {
+                                "No matching messages in this channel filter."
                             } else {
                                 "No messages yet. Start the class conversation!"
                             },
@@ -352,11 +498,18 @@ fun LiveMessagingTab(
                             modifier = Modifier.fillMaxSize()
                         ) {
                             items(messages, key = { it.id }) { msg ->
+                                val decoded = LiveChatFormatting.decode(msg.text)
+                                val isStarred = starredIds[msg.id] == true
+                                val reactionsForMsg = messageReactions[msg.id].orEmpty()
                                 MessageBubbleCard(
                                     message = msg,
+                                    decoded = decoded,
                                     isOwnMessage = msg.senderId == profile.uid,
                                     canPin = isStaff,
+                                    isStarred = isStarred,
+                                    reactions = reactionsForMsg,
                                     isPlayingAudio = playingMessageId == msg.id,
+                                    playbackSpeed = playbackSpeed,
                                     onToggleAudioPlay = {
                                         if (playingMessageId == msg.id) {
                                             voicePlayer.stop()
@@ -366,6 +519,7 @@ fun LiveMessagingTab(
                                             voicePlayer.play(
                                                 path = msg.audioLocalPath,
                                                 context = context,
+                                                speed = playbackSpeed,
                                                 onComplete = { playingMessageId = null },
                                                 onUnavailable = {
                                                     playingMessageId = null
@@ -374,7 +528,16 @@ fun LiveMessagingTab(
                                             )
                                         }
                                     },
-                                    onTogglePin = { onTogglePin(msg) }
+                                    onTogglePin = { onTogglePin(msg) },
+                                    onReply = { replyTarget = msg },
+                                    onToggleStar = {
+                                        starredIds[msg.id] = !isStarred
+                                    },
+                                    onReactEmoji = { emoji ->
+                                        val cur = messageReactions[msg.id].orEmpty().toMutableMap()
+                                        cur[emoji] = (cur[emoji] ?: 0) + 1
+                                        messageReactions[msg.id] = cur
+                                    }
                                 )
                             }
                         }
@@ -471,16 +634,48 @@ fun LiveMessagingTab(
                 }
             } else {
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    // Reply Preview Banner (WhatsApp-style quote)
+                    replyTarget?.let { target ->
+                        val decodedTarget = LiveChatFormatting.decode(target.text)
+                        Surface(
+                            color = EmeraldContainer.copy(alpha = 0.45f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.Reply, contentDescription = null, tint = EmeraldDeep, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Replying to ${target.senderName}: ${decodedTarget.body}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = EmeraldDeep,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = { replyTarget = null },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Cancel reply", modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         val quickReplies = listOf(
+                            "@Teacher",
+                            "@Class",
                             "Assalamu alaikum!",
                             "JazakAllahu khayran",
-                            "Ready to recite",
-                            "Question on lesson"
+                            "Ready to recite"
                         )
                         items(quickReplies) { snippet ->
                             AssistChip(
@@ -493,7 +688,7 @@ fun LiveMessagingTab(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
                     ) {
                         IconButton(
                             onClick = {
@@ -518,10 +713,31 @@ fun LiveMessagingTab(
                                 tint = EmeraldPrimary
                             )
                         }
+                        IconButton(
+                            onClick = {
+                                if (isDictatingTranscript) {
+                                    speechController.stop()
+                                } else if (PermissionUtils.hasAudio(context)) {
+                                    speechController.start()
+                                } else {
+                                    transcriptPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("dictate_transcript_chat_button")
+                        ) {
+                            Icon(
+                                Icons.Rounded.ClosedCaption,
+                                contentDescription = "Dictate Live Transcript",
+                                tint = if (isDictatingTranscript) RoseDanger else EmeraldPrimary
+                            )
+                        }
+                        val activeTargetChannel = selectedChannel ?: LiveChatChannel.GENERAL
                         OutlinedTextField(
                             value = draft,
                             onValueChange = { draft = it },
-                            placeholder = { Text("Message ${classroom.title}...") },
+                            placeholder = { Text("Message ${activeTargetChannel.label}...") },
                             maxLines = 3,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
@@ -532,8 +748,15 @@ fun LiveMessagingTab(
                         FilledIconButton(
                             onClick = {
                                 if (draft.isNotBlank()) {
-                                    onSendMessage(draft)
+                                    val encoded = LiveChatFormatting.encode(
+                                        channel = activeTargetChannel,
+                                        body = draft,
+                                        replyToSender = replyTarget?.senderName,
+                                        replyToSnippet = replyTarget?.let { LiveChatFormatting.decode(it.text).body }
+                                    )
+                                    onSendMessage(encoded)
                                     draft = ""
+                                    replyTarget = null
                                 }
                             },
                             enabled = draft.isNotBlank(),
@@ -554,14 +777,22 @@ fun LiveMessagingTab(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MessageBubbleCard(
     message: ChatMessage,
+    decoded: com.example.media.DecodedChatMessage,
     isOwnMessage: Boolean,
     canPin: Boolean,
+    isStarred: Boolean,
+    reactions: Map<String, Int>,
     isPlayingAudio: Boolean,
+    playbackSpeed: Float,
     onToggleAudioPlay: () -> Unit,
-    onTogglePin: () -> Unit
+    onTogglePin: () -> Unit,
+    onReply: () -> Unit,
+    onToggleStar: () -> Unit,
+    onReactEmoji: (String) -> Unit
 ) {
     val timeText = remember(message.createdAt) {
         val date = (message.createdAt ?: Timestamp.now()).toDate()
@@ -573,8 +804,6 @@ private fun MessageBubbleCard(
         colors = CardDefaults.cardColors(
             containerColor = if (message.pinned) {
                 EmeraldContainer.copy(alpha = 0.35f)
-            } else if (isOwnMessage) {
-                MaterialTheme.colorScheme.surface
             } else {
                 MaterialTheme.colorScheme.surface
             }
@@ -595,28 +824,53 @@ private fun MessageBubbleCard(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(6.dp))
                 RoleBadgeChip(role = message.parsedRole)
+                if (decoded.channel != LiveChatChannel.GENERAL) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Surface(color = EmeraldContainer.copy(alpha = 0.7f), shape = RoundedCornerShape(6.dp)) {
+                        Text(
+                            text = decoded.channel.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = EmeraldDeep,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
                     text = timeText,
                     style = MaterialTheme.typography.labelSmall,
                     color = Slate500
                 )
-                if (canPin) {
-                    IconButton(
-                        onClick = onTogglePin,
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PushPin,
-                            contentDescription = if (message.pinned) "Unpin announcement" else "Pin announcement",
-                            tint = if (message.pinned) EmeraldPrimary else Slate500,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                if (isOwnMessage) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.DoneAll,
+                        contentDescription = "Delivered",
+                        tint = EmeraldPrimary,
+                        modifier = Modifier.size(15.dp)
+                    )
                 }
             }
+
+            if (decoded.replyHeader != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "↩ ${decoded.replyHeader}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Slate600,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.height(4.dp))
             if (message.isVoiceNote) {
                 val dur = message.audioDurationSec ?: 1L
@@ -644,7 +898,7 @@ private fun MessageBubbleCard(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (isPlayingAudio) "Playing Recitation..." else message.text,
+                            text = if (isPlayingAudio) "Playing (${playbackSpeed}x)..." else decoded.body,
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
                             color = EmeraldDeep,
@@ -659,10 +913,64 @@ private fun MessageBubbleCard(
                 }
             } else {
                 Text(
-                    text = message.text,
+                    text = decoded.body,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                chatEmojiChoices.forEach { emoji ->
+                    val count = reactions[emoji] ?: 0
+                    Surface(
+                        color = if (count > 0) EmeraldContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable { onReactEmoji(emoji) }
+                    ) {
+                        Text(
+                            text = if (count > 0) "$emoji $count" else emoji,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onReply,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.Reply, contentDescription = "Reply to message", tint = Slate600, modifier = Modifier.size(18.dp))
+                }
+                IconButton(
+                    onClick = onToggleStar,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isStarred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        contentDescription = if (isStarred) "Unstar message" else "Star message",
+                        tint = if (isStarred) AmberWarning else Slate600,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                if (canPin) {
+                    IconButton(
+                        onClick = onTogglePin,
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PushPin,
+                            contentDescription = if (message.pinned) "Unpin message" else "Pin message",
+                            tint = if (message.pinned) EmeraldPrimary else Slate500,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
             }
         }
     }

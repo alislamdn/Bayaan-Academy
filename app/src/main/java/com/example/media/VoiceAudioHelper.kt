@@ -403,6 +403,7 @@ class VoiceNotePlayer {
     fun play(
         path: String?,
         context: Context?,
+        speed: Float = 1.0f,
         onComplete: () -> Unit,
         onUnavailable: () -> Unit
     ) {
@@ -437,6 +438,12 @@ class VoiceNotePlayer {
                     true
                 }
                 prepare()
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && speed != 1.0f) {
+                        playbackParams = playbackParams.setSpeed(speed.coerceIn(0.5f, 2.5f))
+                    }
+                } catch (_: Exception) {
+                }
                 start()
             }
             player = mp

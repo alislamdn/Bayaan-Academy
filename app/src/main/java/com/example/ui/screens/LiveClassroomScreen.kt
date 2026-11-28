@@ -59,8 +59,11 @@ import androidx.compose.material.icons.rounded.BackHand
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.Cameraswitch
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -73,7 +76,13 @@ import androidx.compose.material.icons.rounded.PersonRemove
 import androidx.compose.material.icons.rounded.Poll
 import androidx.compose.material.icons.rounded.PresentToAll
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.QuestionAnswer
+import androidx.compose.material.icons.rounded.Quiz
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Style
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
@@ -89,6 +98,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -125,8 +135,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -141,9 +153,13 @@ import com.example.data.model.LivePoll
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
 import com.example.media.AppAudioRouter
+import com.example.media.LiveChatChannel
+import com.example.media.LiveChatFormatting
+import com.example.media.LiveSpeechRecognizerController
 import com.example.media.PermissionUtils
 import com.example.media.ScreenShareHolder
 import com.example.media.ScreenShareService
+import com.example.media.TranscriptEntry
 import com.example.media.micLevelFlow
 import com.example.ui.components.RoleBadgeChip
 import com.example.ui.theme.AmberContainer
@@ -167,11 +183,22 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 private data class WhiteboardStroke(
     val points: List<Offset>,
-    val color: Color
+    val color: Color,
+    val width: Float = 6f
+)
+
+private data class LiveQnaItem(
+    val id: String,
+    val authorName: String,
+    val text: String,
+    val votes: Int = 1,
+    val answered: Boolean = false
 )
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -220,9 +247,11 @@ fun LiveClassroomScreen(
     onToggleBreakoutSelfSelect: (Boolean) -> Unit = {},
     onJoinBreakoutPod: (String) -> Unit = {},
     onStartBreakoutTimer: (Int) -> Unit = {},
-    onCloseBreakoutPods: () -> Unit = {}
+    onCloseBreakoutPods: () -> Unit = {},
+    onSaveTranscriptToLog: (title: String, body: String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val isStaff = profile.parsedRole.isStaff
 
@@ -241,8 +270,45 @@ fun LiveClassroomScreen(
     var showClassControlsDialog by remember { mutableStateOf(false) }
     var showAssistantSheet by remember { mutableStateOf(false) }
     var showBreakoutSheet by remember { mutableStateOf(false) }
+    var showTranscriptSheet by remember { mutableStateOf(false) }
+    var showToolsSheet by remember { mutableStateOf(false) }
     var showPollsSheet by remember { mutableStateOf(true) }
     var showLiveChatSheet by remember { mutableStateOf(false) }
+    var captionsEnabled by remember { mutableStateOf(true) }
+    var isTranscribing by remember { mutableStateOf(false) }
+    var interimCaption by remember { mutableStateOf("") }
+    var manualCaptionDraft by remember { mutableStateOf("") }
+    val transcriptEntries = remember(classroom.id) { mutableStateListOf<TranscriptEntry>() }
+    val qnaItems = remember(classroom.id) { mutableStateListOf<LiveQnaItem>() }
+    var qnaDraft by remember { mutableStateOf("") }
+    var drillPrompt by remember { mutableStateOf("What is the rule of Noon Sakinah before Ba (ب)?") }
+    var drillAnswer by remember { mutableStateOf("Iqlab — convert the Noon sound into a hidden Meem (2 counts ghunnah).") }
+    var drillFlipped by remember { mutableStateOf(false) }
+    var exitTicketPrompt by remember { mutableStateOf("Share 1 key rule or ayah takeaway from today's lesson:") }
+    var exitTicketInput by remember { mutableStateOf("") }
+    val exitTicketResponses = remember(classroom.id) { mutableStateListOf<String>() }
+
+    val speechController = remember(context, profile.uid, classroom.id) {
+        LiveSpeechRecognizerController(
+            context = context,
+            onPartialResult = { partial -> interimCaption = partial },
+            onFinalResult = { finalLine ->
+                if (finalLine.isNotBlank()) {
+                    transcriptEntries.add(
+                        TranscriptEntry(
+                            id = "tr_${System.currentTimeMillis()}_${transcriptEntries.size}",
+                            speakerName = profile.name,
+                            speakerRole = profile.parsedRole.displayName,
+                            text = finalLine
+                        )
+                    )
+                }
+            },
+            onError = { msg -> onFeedback(msg) },
+            onListeningChanged = { listening -> isTranscribing = listening }
+        )
+    }
+
     var seenMessagesCount by remember { mutableIntStateOf(messages.size) }
     val unreadChatCount = (messages.size - seenMessagesCount).coerceAtLeast(0)
     LaunchedEffect(showLiveChatSheet, messages.size) {
@@ -263,6 +329,7 @@ fun LiveClassroomScreen(
 
     DisposableEffect(Unit) {
         onDispose {
+            speechController.destroy()
             AppAudioRouter.restoreAudio(context)
         }
     }
@@ -270,6 +337,7 @@ fun LiveClassroomScreen(
     val strokes = remember { mutableStateListOf<WhiteboardStroke>() }
     var activePoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var brushColor by remember { mutableStateOf(EmeraldLight) }
+    var brushWidth by remember { mutableFloatStateOf(6f) }
 
     val isDeviceCaptureActive by ScreenShareHolder.isDeviceCaptureActive.collectAsStateWithLifecycle()
     val latestScreenBitmap by ScreenShareHolder.latestFrame.collectAsStateWithLifecycle()
@@ -436,13 +504,26 @@ fun LiveClassroomScreen(
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 Surface(color = RoseDanger, shape = RoundedCornerShape(50)) {
-                    Text(
-                        text = "LIVE",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = PureWhite,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
+                    ) {
+                        if (isTranscribing) {
+                            Icon(
+                                Icons.Rounded.FiberManualRecord,
+                                contentDescription = "Recording live transcript",
+                                tint = PureWhite,
+                                modifier = Modifier.size(10.dp)
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                        }
+                        Text(
+                            text = if (isTranscribing) "REC" else "LIVE",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = PureWhite
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -476,7 +557,7 @@ fun LiveClassroomScreen(
                     Surface(
                         color = AmberContainer,
                         shape = RoundedCornerShape(50),
-                        modifier = Modifier.padding(end = 6.dp)
+                        modifier = Modifier.padding(end = 4.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -492,6 +573,26 @@ fun LiveClassroomScreen(
                             )
                         }
                     }
+                }
+                IconButton(
+                    onClick = { showTranscriptSheet = true },
+                    modifier = Modifier.size(48.dp).testTag("live_transcript_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ClosedCaption,
+                        contentDescription = "Live Transcript Recorder & Captions",
+                        tint = if (isTranscribing || captionsEnabled) EmeraldLight else PureWhite
+                    )
+                }
+                IconButton(
+                    onClick = { showToolsSheet = true },
+                    modifier = Modifier.size(48.dp).testTag("live_tools_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Style,
+                        contentDescription = "Teaching Tools (Q&A, Flashcards, Exit Ticket)",
+                        tint = AmberWarning
+                    )
                 }
                 IconButton(
                     onClick = {
@@ -987,35 +1088,78 @@ fun LiveClassroomScreen(
                     }
                 }
 
-                // Quick Reaction Strip
+                // Live Closed Captions (CC) Overlay Bar
+                val latestCaptionText = interimCaption.ifBlank {
+                    transcriptEntries.lastOrNull()?.let { "${it.speakerName}: ${it.text}" }.orEmpty()
+                }
+                if (captionsEnabled && (isTranscribing || latestCaptionText.isNotBlank())) {
+                    Surface(
+                        onClick = { showTranscriptSheet = true },
+                        color = Slate900,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, if (isTranscribing) EmeraldLight else Slate700),
+                        modifier = Modifier.fillMaxWidth().testTag("live_closed_captions_bar")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Surface(color = EmeraldPrimary, shape = RoundedCornerShape(6.dp)) {
+                                Text(
+                                    text = if (isTranscribing) "CC • REC" else "CC",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PureWhite,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = latestCaptionText.ifBlank { "Listening for live captions..." },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = PureWhite,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+
+                // Quick Reaction Strip (Zoom + Class Next Gen)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = if (classroom.reactionsLocked && !isStaff) "Reactions locked" else "React:",
+                        text = if (classroom.reactionsLocked && !isStaff) "Locked" else "React:",
                         style = MaterialTheme.typography.labelMedium,
                         color = Slate400
                     )
-                    listOf("✋", "✨", "👍", "🤲").forEach { emoji ->
-                        Surface(
-                            onClick = {
-                                if (classroom.reactionsLocked && !isStaff) {
-                                    onFeedback("Reactions are currently locked by the teacher.")
-                                } else {
-                                    activeReaction = emoji
-                                }
-                            },
-                            color = if (activeReaction == emoji) EmeraldPrimary else Slate800,
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier.height(38.dp)
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 12.dp)
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        items(listOf("✋", "👏", "🎉", "❤️", "👍", "🤲", "😂", "❓")) { emoji ->
+                            Surface(
+                                onClick = {
+                                    if (classroom.reactionsLocked && !isStaff) {
+                                        onFeedback("Reactions are currently locked by the teacher.")
+                                    } else {
+                                        activeReaction = emoji
+                                    }
+                                },
+                                color = if (activeReaction == emoji) EmeraldPrimary else Slate800,
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.height(38.dp)
                             ) {
-                                Text(emoji, style = MaterialTheme.typography.bodyLarge)
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 12.dp)
+                                ) {
+                                    Text(emoji, style = MaterialTheme.typography.bodyLarge)
+                                }
                             }
                         }
                     }
@@ -1062,7 +1206,20 @@ fun LiveClassroomScreen(
                                     }
                                 }
                                 if (canDrawOnWhiteboard) {
-                                    listOf(EmeraldLight, AmberWarning, PureWhite).forEach { c ->
+                                    OutlinedButton(
+                                        onClick = { brushWidth = if (brushWidth > 10f) 6f else 18f },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                        border = BorderStroke(1.dp, if (brushWidth > 10f) AmberWarning else Slate700),
+                                        modifier = Modifier.height(36.dp)
+                                    ) {
+                                        Text(
+                                            text = if (brushWidth > 10f) "Highlight" else "Pen",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = PureWhite
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    listOf(EmeraldLight, AmberWarning, RoseDanger, PureWhite).forEach { c ->
                                         Surface(
                                             onClick = { brushColor = c },
                                             color = c,
@@ -1094,7 +1251,7 @@ fun LiveClassroomScreen(
                                     .height(170.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(Slate950)
-                                    .pointerInput(brushColor, canDrawOnWhiteboard) {
+                                    .pointerInput(brushColor, brushWidth, canDrawOnWhiteboard) {
                                         if (!canDrawOnWhiteboard) return@pointerInput
                                         detectDragGestures(
                                             onDragStart = { offset -> activePoints = listOf(offset) },
@@ -1104,7 +1261,8 @@ fun LiveClassroomScreen(
                                             },
                                             onDragEnd = {
                                                 if (activePoints.size > 1) {
-                                                    strokes.add(WhiteboardStroke(activePoints, brushColor))
+                                                    val strokeColor = if (brushWidth > 10f) brushColor.copy(alpha = 0.45f) else brushColor
+                                                    strokes.add(WhiteboardStroke(activePoints, strokeColor, brushWidth))
                                                 }
                                                 activePoints = emptyList()
                                             },
@@ -1112,7 +1270,7 @@ fun LiveClassroomScreen(
                                         )
                                     }
                             ) {
-                                fun drawStroke(points: List<Offset>, color: Color) {
+                                fun drawStroke(points: List<Offset>, color: Color, width: Float) {
                                     if (points.size < 2) return
                                     val path = Path().apply {
                                         moveTo(points.first().x, points.first().y)
@@ -1123,11 +1281,12 @@ fun LiveClassroomScreen(
                                     drawPath(
                                         path = path,
                                         color = color,
-                                        style = Stroke(width = 6f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                                        style = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round)
                                     )
                                 }
-                                strokes.forEach { drawStroke(it.points, it.color) }
-                                drawStroke(activePoints, brushColor)
+                                strokes.forEach { drawStroke(it.points, it.color, it.width) }
+                                val previewColor = if (brushWidth > 10f) brushColor.copy(alpha = 0.45f) else brushColor
+                                drawStroke(activePoints, previewColor, brushWidth)
                             }
                         }
                     }
@@ -1823,6 +1982,390 @@ fun LiveClassroomScreen(
             }
         }
     }
+
+    if (showTranscriptSheet) {
+        val transcriptSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val timeFmt = remember { SimpleDateFormat("hh:mm:ss a", Locale.US) }
+        ModalBottomSheet(
+            onDismissRequest = { showTranscriptSheet = false },
+            sheetState = transcriptSheetState,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 24.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.ClosedCaption, contentDescription = null, tint = EmeraldPrimary)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Live Transcript Recorder & CC", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "${transcriptEntries.size} captured line(s) • Send to #voice-transcripts or Class Log",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Slate700
+                        )
+                    }
+                    Switch(
+                        checked = captionsEnabled,
+                        onCheckedChange = { captionsEnabled = it },
+                        modifier = Modifier.testTag("transcript_cc_switch")
+                    )
+                    IconButton(onClick = { showTranscriptSheet = false }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close transcript sheet")
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            if (isTranscribing) {
+                                speechController.stop()
+                            } else if (!hasAudioPerm) {
+                                permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+                            } else {
+                                speechController.start()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isTranscribing) RoseDanger else EmeraldPrimary,
+                            contentColor = PureWhite
+                        ),
+                        modifier = Modifier.weight(1f).height(48.dp).testTag("toggle_live_transcript_rec_button")
+                    ) {
+                        Icon(Icons.Rounded.FiberManualRecord, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (isTranscribing) "Stop Recording" else "Record Live Voice", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val doc = LiveChatFormatting.formatTranscriptDocument(classroom.title, transcriptEntries)
+                            clipboardManager.setText(AnnotatedString(doc))
+                            onFeedback("Copied transcript (.txt) to clipboard!")
+                        },
+                        enabled = transcriptEntries.isNotEmpty(),
+                        modifier = Modifier.height(48.dp).testTag("copy_transcript_txt_button")
+                    ) {
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Copy .txt")
+                    }
+                }
+
+                if (interimCaption.isNotBlank()) {
+                    Surface(
+                        color = EmeraldContainer.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Listening: $interimCaption",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = EmeraldDeep,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = manualCaptionDraft,
+                        onValueChange = { manualCaptionDraft = it },
+                        label = { Text("Add Quick Caption / Note Line") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f).testTag("manual_caption_input")
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            val txt = manualCaptionDraft.trim()
+                            if (txt.isNotEmpty()) {
+                                transcriptEntries.add(
+                                    TranscriptEntry(
+                                        id = "tr_${System.currentTimeMillis()}_${transcriptEntries.size}",
+                                        speakerName = profile.name,
+                                        speakerRole = profile.parsedRole.displayName,
+                                        text = txt
+                                    )
+                                )
+                                manualCaptionDraft = ""
+                            }
+                        },
+                        enabled = manualCaptionDraft.isNotBlank(),
+                        modifier = Modifier.height(48.dp).testTag("add_manual_caption_button")
+                    ) {
+                        Text("Add")
+                    }
+                }
+
+                if (transcriptEntries.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = {
+                                val doc = LiveChatFormatting.formatTranscriptDocument(classroom.title, transcriptEntries)
+                                onSendMessage(LiveChatFormatting.encode(LiveChatChannel.VOICE_TRANSCRIPTS, "[Live Transcript]\n$doc"))
+                                onFeedback("Sent live transcript to #voice-transcripts!")
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                            modifier = Modifier.weight(1f).height(46.dp).testTag("send_transcript_to_chat_button")
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Send to Chat", maxLines = 1)
+                        }
+                        if (isStaff) {
+                            OutlinedButton(
+                                onClick = {
+                                    val doc = LiveChatFormatting.formatTranscriptDocument(classroom.title, transcriptEntries)
+                                    onSaveTranscriptToLog("${classroom.title} Live Transcript", doc)
+                                    onFeedback("Saved transcript to Class Log!")
+                                },
+                                modifier = Modifier.weight(1f).height(46.dp).testTag("save_transcript_to_log_button")
+                            ) {
+                                Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Save to Log", maxLines = 1)
+                            }
+                        }
+                    }
+
+                    transcriptEntries.asReversed().take(15).forEach { entry ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(10.dp)) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${entry.speakerName} • ${timeFmt.format(Date(entry.timestampMs))}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Slate700
+                                    )
+                                    Text(entry.text, style = MaterialTheme.typography.bodySmall)
+                                }
+                                TextButton(
+                                    onClick = {
+                                        onSendMessage(LiveChatFormatting.encode(LiveChatChannel.VOICE_TRANSCRIPTS, "[Live Transcript] ${entry.speakerName}: ${entry.text}"))
+                                        onFeedback("Posted caption line to #voice-transcripts!")
+                                    }
+                                ) {
+                                    Text("Post")
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "Tap Record Live Voice or type a caption line above to build a live transcript.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Slate700
+                    )
+                }
+            }
+        }
+    }
+
+    if (showToolsSheet) {
+        val toolsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showToolsSheet = false },
+            sheetState = toolsSheetState,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 24.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.Style, contentDescription = null, tint = EmeraldPrimary)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Next-Gen Teaching Tools", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Q&A Queue, Cold-Call Picker, Flashcard Drill & Exit Ticket", style = MaterialTheme.typography.labelSmall, color = Slate700)
+                    }
+                    IconButton(onClick = { showToolsSheet = false }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close teaching tools")
+                    }
+                }
+
+                if (isStaff) {
+                    val studentsInRoom = participants.filter { !it.parsedRole.isStaff }
+                    Button(
+                        onClick = {
+                            val picked = studentsInRoom.randomOrNull()
+                            if (picked != null) {
+                                onSpotlightParticipant(picked.uid)
+                                onCallOnStudent(picked.uid)
+                                onFeedback("Cold-called & spotlighted ${picked.name}!")
+                            } else {
+                                onFeedback("No student participants in room to cold-call.")
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("tools_cold_call_button")
+                    ) {
+                        Icon(Icons.Rounded.Shuffle, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Fair Cold-Call Random Student (${studentsInRoom.size})")
+                    }
+                }
+
+                // Interactive Flashcard Drill
+                Card(
+                    onClick = { drillFlipped = !drillFlipped },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = EmeraldContainer.copy(alpha = 0.5f)),
+                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth().testTag("tools_flashcard_drill")
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Quiz, contentDescription = null, tint = EmeraldDeep, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (drillFlipped) "FLASHCARD ANSWER (Tap to Flip)" else "FLASHCARD DRILL (Tap to Reveal)",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = EmeraldDeep
+                            )
+                        }
+                        Text(
+                            text = if (drillFlipped) drillAnswer else drillPrompt,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = EmeraldDeep
+                        )
+                    }
+                }
+                if (isStaff) {
+                    OutlinedTextField(
+                        value = drillPrompt,
+                        onValueChange = { drillPrompt = it },
+                        label = { Text("Drill Prompt") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = drillAnswer,
+                        onValueChange = { drillAnswer = it },
+                        label = { Text("Drill Answer") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                HorizontalDivider()
+
+                // Zoom Q&A Queue
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.QuestionAnswer, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Live Q&A Queue (${qnaItems.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = qnaDraft,
+                        onValueChange = { qnaDraft = it },
+                        placeholder = { Text("Ask a question for Q&A queue...") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f).testTag("qna_input")
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            if (qnaDraft.isNotBlank()) {
+                                qnaItems.add(0, LiveQnaItem("q_${System.currentTimeMillis()}", profile.name, qnaDraft.trim()))
+                                qnaDraft = ""
+                            }
+                        },
+                        enabled = qnaDraft.isNotBlank(),
+                        modifier = Modifier.height(48.dp).testTag("qna_submit_button")
+                    ) {
+                        Text("Ask")
+                    }
+                }
+                qnaItems.forEachIndexed { idx, qItem ->
+                    Surface(
+                        color = if (qItem.answered) EmeraldContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(10.dp)) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(qItem.authorName, style = MaterialTheme.typography.labelSmall, color = Slate700)
+                                Text(qItem.text, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                            }
+                            TextButton(onClick = { qnaItems[idx] = qItem.copy(votes = qItem.votes + 1) }) {
+                                Icon(Icons.Rounded.ThumbUp, contentDescription = "Upvote question", modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("${qItem.votes}")
+                            }
+                            if (isStaff && !qItem.answered) {
+                                TextButton(onClick = { qnaItems[idx] = qItem.copy(answered = true) }) {
+                                    Text("Answered")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider()
+
+                // 1-Click Exit Ticket
+                Text("1-Click Exit Ticket", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                if (isStaff) {
+                    OutlinedTextField(
+                        value = exitTicketPrompt,
+                        onValueChange = { exitTicketPrompt = it },
+                        label = { Text("Exit Ticket Prompt") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    Text(exitTicketPrompt, style = MaterialTheme.typography.bodySmall, color = Slate700)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = exitTicketInput,
+                        onValueChange = { exitTicketInput = it },
+                        placeholder = { Text("Your reflection...") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f).testTag("exit_ticket_input")
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            val response = exitTicketInput.trim()
+                            if (response.isNotEmpty()) {
+                                val line = "${profile.name}: $response"
+                                exitTicketResponses.add(0, line)
+                                onSendMessage("[Exit Ticket] $response")
+                                exitTicketInput = ""
+                                onFeedback("Submitted Exit Ticket!")
+                            }
+                        },
+                        enabled = exitTicketInput.isNotBlank(),
+                        modifier = Modifier.height(48.dp).testTag("exit_ticket_submit_button")
+                    ) {
+                        Text("Submit")
+                    }
+                }
+                exitTicketResponses.take(5).forEach { resp ->
+                    Text("• $resp", style = MaterialTheme.typography.bodySmall, color = Slate700)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -1913,6 +2456,7 @@ private fun InMeetingChatSheet(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(messages, key = { it.id }) { msg ->
+                        val decoded = LiveChatFormatting.decode(msg.text)
                         Surface(
                             color = if (msg.pinned) EmeraldContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                             shape = RoundedCornerShape(12.dp),
@@ -1928,6 +2472,10 @@ private fun InMeetingChatSheet(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     RoleBadgeChip(role = msg.parsedRole)
+                                    if (decoded.channel != LiveChatChannel.GENERAL) {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(decoded.channel.tag, style = MaterialTheme.typography.labelSmall, color = EmeraldPrimary)
+                                    }
                                     Spacer(modifier = Modifier.weight(1f))
                                     if (isStaff) {
                                         IconButton(onClick = { onTogglePin(msg) }, modifier = Modifier.size(36.dp)) {
@@ -1940,8 +2488,15 @@ private fun InMeetingChatSheet(
                                         }
                                     }
                                 }
+                                if (!decoded.replyHeader.isNullOrBlank()) {
+                                    Text(
+                                        text = "↩ ${decoded.replyHeader}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Slate700
+                                    )
+                                }
                                 Spacer(modifier = Modifier.height(3.dp))
-                                Text(text = msg.text, style = MaterialTheme.typography.bodySmall)
+                                Text(text = decoded.body, style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }

@@ -124,12 +124,21 @@ import com.example.ui.theme.Slate600
 import com.example.ui.theme.ThemePreferences
 import com.example.ui.viewmodel.AcademyViewModel
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.HistoryEdu
 import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import com.example.data.model.ClassworkItem
+import com.example.data.model.ClassworkType
+import com.example.ui.components.isClassLogEntry
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -170,6 +179,7 @@ fun AcademyWorkspaceScreen(
     var showTutorialDialog by remember { mutableStateOf(false) }
     var showManageAccountDialog by remember { mutableStateOf(false) }
     var showMeetingsDialog by remember { mutableStateOf(false) }
+    var showLiveSection by remember { mutableStateOf(false) }
     var showAllCoursesView by remember { mutableStateOf(false) }
     var showBucksCenter by remember { mutableStateOf(false) }
     var showAiTutor by remember { mutableStateOf(false) }
@@ -264,7 +274,20 @@ fun AcademyWorkspaceScreen(
             onToggleBreakoutSelfSelect = viewModel::toggleBreakoutSelfSelect,
             onJoinBreakoutPod = viewModel::joinBreakoutPod,
             onStartBreakoutTimer = viewModel::startBreakoutTimer,
-            onCloseBreakoutPods = viewModel::closeAllBreakoutPods
+            onCloseBreakoutPods = viewModel::closeAllBreakoutPods,
+            onSaveTranscriptToLog = { title, body ->
+                val todayLabel = SimpleDateFormat("MMM dd, yyyy", Locale.US).format(Date())
+                viewModel.addClasswork(
+                    title = title,
+                    description = "Live Classroom Transcript",
+                    itemType = ClassworkType.RESOURCE,
+                    resourceUrl = "",
+                    dueDateLabel = todayLabel,
+                    lessonContent = body,
+                    maxPoints = 10L,
+                    resourceCategory = "Class Log"
+                )
+            }
         )
         return
     }
@@ -303,6 +326,7 @@ fun AcademyWorkspaceScreen(
                 bayaanBucksBalance = currentBucksBalance,
                 isDemoMode = viewModel.isDemoMode,
                 onSelectClass = { id ->
+                    showLiveSection = false
                     showAllCoursesView = false
                     showBucksCenter = false
                     showAiTutor = false
@@ -313,6 +337,7 @@ fun AcademyWorkspaceScreen(
                 },
                 onSelectDivisionFilter = viewModel::setDivisionFilter,
                 onOpenAllCourses = {
+                    showLiveSection = false
                     showAllCoursesView = true
                     showBucksCenter = false
                     showAiTutor = false
@@ -321,6 +346,7 @@ fun AcademyWorkspaceScreen(
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
                 onOpenBucksCenter = {
+                    showLiveSection = false
                     showBucksCenter = true
                     showAllCoursesView = false
                     showAiTutor = false
@@ -329,6 +355,7 @@ fun AcademyWorkspaceScreen(
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
                 onJoinLiveForClass = { id ->
+                    showLiveSection = false
                     showAllCoursesView = false
                     showBucksCenter = false
                     showAiTutor = false
@@ -338,18 +365,21 @@ fun AcademyWorkspaceScreen(
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
                 onCreateMultipleCourses = { courses, emailsRaw ->
+                    showLiveSection = false
                     showAllCoursesView = false
                     showBucksCenter = false
                     viewModel.createMultipleCourses(courses, emailsRaw)
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
                 onImportStarterPack = { division, emailsRaw ->
+                    showLiveSection = false
                     showAllCoursesView = false
                     showBucksCenter = false
                     viewModel.importStarterDivisionCourses(division, emailsRaw)
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
                 onJoinFromBaCode = { input ->
+                    showLiveSection = false
                     showAllCoursesView = false
                     showBucksCenter = false
                     viewModel.joinFromBaCodeOrInvite(input)
@@ -362,6 +392,7 @@ fun AcademyWorkspaceScreen(
                 showMapsExplorer = showMapsExplorer,
                 onOpenAiTutor = {
                     aiTutorInitialTab = 0
+                    showLiveSection = false
                     showAiTutor = true
                     showQuestGame = false
                     showMapsExplorer = false
@@ -371,6 +402,7 @@ fun AcademyWorkspaceScreen(
                 },
                 onOpenLiveVoice = {
                     aiTutorInitialTab = 1
+                    showLiveSection = false
                     showAiTutor = true
                     showQuestGame = false
                     showMapsExplorer = false
@@ -379,6 +411,7 @@ fun AcademyWorkspaceScreen(
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
                 onOpenQuestGame = {
+                    showLiveSection = false
                     showQuestGame = true
                     showAiTutor = false
                     showMapsExplorer = false
@@ -387,6 +420,7 @@ fun AcademyWorkspaceScreen(
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
                 onOpenMapsExplorer = {
+                    showLiveSection = false
                     showMapsExplorer = true
                     showAiTutor = false
                     showQuestGame = false
@@ -400,6 +434,16 @@ fun AcademyWorkspaceScreen(
                 },
                 onOpenMeetings = {
                     showMeetingsDialog = true
+                    if (!isExpandedWidth) scope.launch { drawerState.close() }
+                },
+                showLiveSection = showLiveSection,
+                onOpenLiveSection = {
+                    showLiveSection = true
+                    showAllCoursesView = false
+                    showBucksCenter = false
+                    showAiTutor = false
+                    showQuestGame = false
+                    showMapsExplorer = false
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 }
             )
@@ -469,7 +513,11 @@ fun AcademyWorkspaceScreen(
                             Column {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = if (showAllCoursesView) "All Courses" else (currentClass?.title ?: "Live BA class"),
+                                        text = when {
+                                            showLiveSection -> "Live Hub"
+                                            showAllCoursesView -> "All Courses"
+                                            else -> currentClass?.title ?: "Live BA class"
+                                        },
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
@@ -478,7 +526,7 @@ fun AcademyWorkspaceScreen(
                                     Spacer(modifier = Modifier.width(8.dp))
                                     RoleBadgeChip(role = profile.parsedRole)
                                 }
-                                if (!showAllCoursesView && currentClass?.description?.isNotBlank() == true) {
+                                if (!showLiveSection && !showAllCoursesView && currentClass?.description?.isNotBlank() == true) {
                                     Text(
                                         text = currentClass.description,
                                         style = MaterialTheme.typography.bodySmall,
@@ -584,6 +632,16 @@ fun AcademyWorkspaceScreen(
                                         modifier = Modifier.testTag("options_manage_account_button")
                                     )
                                     DropdownMenuItem(
+                                        text = { Text("Live Hub & Transcripts") },
+                                        leadingIcon = { Icon(Icons.Rounded.Videocam, contentDescription = null) },
+                                        onClick = {
+                                            showWorkspaceOptionsMenu = false
+                                            showLiveSection = true
+                                            showAllCoursesView = false
+                                        },
+                                        modifier = Modifier.testTag("options_live_section_button")
+                                    )
+                                    DropdownMenuItem(
                                         text = { Text("Live Meetings & Conferences") },
                                         leadingIcon = { Icon(Icons.Rounded.Groups, contentDescription = null) },
                                         onClick = {
@@ -597,6 +655,7 @@ fun AcademyWorkspaceScreen(
                                         leadingIcon = { Icon(Icons.Rounded.GridView, contentDescription = null) },
                                         onClick = {
                                             showWorkspaceOptionsMenu = false
+                                            showLiveSection = false
                                             showAllCoursesView = true
                                         }
                                     )
@@ -643,6 +702,37 @@ fun AcademyWorkspaceScreen(
                                 .horizontalScroll(rememberScrollState())
                                 .padding(horizontal = 16.dp, vertical = 8.dp)
                         ) {
+                            Surface(
+                                onClick = {
+                                    showLiveSection = !showLiveSection
+                                    showAllCoursesView = false
+                                },
+                                color = if (showLiveSection) EmeraldPrimary else EmeraldContainer,
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("topbar_live_section_button")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 14.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Videocam,
+                                        contentDescription = "Open Live Hub",
+                                        tint = if (showLiveSection) PureWhite else EmeraldPrimary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    val liveCount = classrooms.count { it.liveSessionActive }
+                                    Text(
+                                        text = if (liveCount > 0) "Live Hub ($liveCount)" else "Live Hub",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (showLiveSection) PureWhite else EmeraldDeep
+                                    )
+                                }
+                            }
                             if (profile.parsedRole != UserRole.PARENT) {
                                 Surface(
                                     onClick = { showBucksCenter = true },
@@ -794,6 +884,24 @@ fun AcademyWorkspaceScreen(
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator()
                         }
+                    } else if (showLiveSection) {
+                        val cwLogs = (classworkState as? UiState.Success)?.data.orEmpty().filter { isClassLogEntry(it) }
+                        LiveSectionScreen(
+                            profile = profile,
+                            classrooms = classrooms,
+                            savedTranscriptLogs = cwLogs,
+                            onJoinLiveForClass = { id ->
+                                showLiveSection = false
+                                viewModel.enterLiveClassroomFor(id)
+                            },
+                            onOpenMeetings = { showMeetingsDialog = true },
+                            onOpenCourse = { id ->
+                                showLiveSection = false
+                                viewModel.selectClass(id)
+                            },
+                            onFeedback = viewModel::showFeedback,
+                            onBackToCourse = { showLiveSection = false }
+                        )
                     } else if (showAllCoursesView) {
                         AllCoursesOverview(
                             classrooms = classrooms.filter { it.parsedChannelType == ChannelType.CLASS },
@@ -981,9 +1089,10 @@ fun AcademyWorkspaceScreen(
                             val classworkList = (classworkState as? UiState.Success)?.data.orEmpty()
                             val submissionsList = (submissionsState as? UiState.Success)?.data.orEmpty()
                             val proctorList = (proctorSessionsState as? UiState.Success)?.data.orEmpty()
-                            val dashboardMetrics = remember(profile.uid, classworkList, submissionsList, proctorList) {
+                            val dashboardMetrics = remember(profile.uid, profile.email, classworkList, submissionsList, proctorList) {
                                 computeStudentDashboardMetrics(
                                     studentUid = profile.uid,
+                                    studentEmail = profile.email,
                                     classworkItems = classworkList,
                                     submissions = submissionsList,
                                     proctorSessions = proctorList
@@ -1021,7 +1130,8 @@ fun AcademyWorkspaceScreen(
                             val linkedEmail = profile.linkedStudentEmail.trim().lowercase()
                             val childMetrics = remember(linkedEmail, classworkList, submissionsList, proctorList) {
                                 computeStudentDashboardMetrics(
-                                    studentUid = linkedEmail.ifBlank { profile.uid },
+                                    studentUid = "",
+                                    studentEmail = linkedEmail,
                                     classworkItems = classworkList,
                                     submissions = submissionsList.filter { s ->
                                         linkedEmail.isBlank() || s.studentEmail.trim().lowercase() == linkedEmail
@@ -1248,7 +1358,9 @@ private fun ClassroomTabsContent(
             onSelectSubTab = onSelectClassworkSubTab,
             onAwardBucks = { toUid, toName, toEmail, amount, reason ->
                 viewModel.awardBayaanBucks(classroom, toUid, toName, toEmail, amount, reason)
-            }
+            },
+            assessmentsState = assessmentsState,
+            proctorSessionsState = proctorSessionsState
         )
         2 -> ProctorAssessmentsTab(
             classroom = classroom,
@@ -1932,22 +2044,22 @@ private fun PortalTutorialDialog(
 ) {
     val tips = when (role) {
         UserRole.STUDENT -> listOf(
-            "1. Manage Account & Themes: Open Sidebar or Options (⋮) -> Manage Account & Themes to pick Emerald, Indigo, Gold, or Teal palettes plus Light/Dark/High-Contrast modes.",
-            "2. Join Classes & Check Audio: Enter a BA CW/HW code in the sidebar, and use the Live Room Assistant Menu (✨) to run a Speaker Chime or Mic Echo Test.",
-            "3. Breakout Pods: In Live Classes, tap Groups to join or switch assigned study pods when self-select is enabled.",
-            "4. Bayaan Bucks Bank: Only students earn BA Bucks; protect your balance with a password and security questions in the Bucks Center."
+            "1. Live Hub & Transcripts: Open Live Hub in the sidebar or top bar to see active classes, conferences, and saved Class Log transcripts. Inside Live Classrooms, tap CC for live speech captions and Teaching Tools for Q&A, Flashcards & Exit Tickets.",
+            "2. Discord & WhatsApp Live Chat: Switch channels (#general, #announcements, #homework-help, #voice-transcripts), quote-reply, star messages, speed up voice notes (1x/1.5x/2x), or dictate live speech.",
+            "3. Unified Course Gradebook: Open Classwork -> Gradebook to review your overall %, BA CW/HW scores, and Proctored Quiz results in one place.",
+            "4. Themes & Bayaan Bucks: Customize Emerald/Indigo/Gold/Teal palettes + Dark/High-Contrast modes in Manage Account & Themes, and protect your BA Bucks in the Bucks Center."
         )
         UserRole.PARENT -> listOf(
-            "1. Parent Guardian View: See your child's read-only Overall Grade, Missing Work, 30-day Attendance, and Announcements for Your Child.",
-            "2. Join Live Conferences: Tap Live Meetings in the sidebar, Options menu, or your Parent Card to join Parent–Teacher meetings.",
-            "3. Themes & Account: Customize theme palette and High-Contrast or Dark mode from Manage Account & Themes.",
-            "4. Student-Only Bucks: Only students hold Bayaan Bucks wallets; parent accounts stay read-only."
+            "1. Parent Guardian View & Gradebook: See your child's read-only Overall Grade, Missing Work, 30-day Attendance, Announcements, and per-assignment Gradebook breakdown.",
+            "2. Live Hub & Conferences: Tap Live Hub or Live Meetings to join Parent–Teacher conferences with 1 tap.",
+            "3. Themes & Account: Customize color theme palettes and High-Contrast or Dark mode from Manage Account & Themes.",
+            "4. Student-Only Bucks: Only students hold Bayaan Bucks wallets; parent accounts stay safely read-only."
         )
         UserRole.TEACHER, UserRole.ADMIN -> listOf(
-            "1. Teacher–Parent & Staff Meetings: Launch live Parent–Teacher or Staff Sync rooms from Sidebar -> Parent & Staff Meetings.",
-            "2. Next-Gen Assistant Menu & Breakouts: Inside Live Classrooms, tap ✨ for Mic/Speaker Audio Check, Call Next, Mute All, and +5 BB praise, or Groups for Breakout Pods with move & timer controls.",
-            "3. Themes & Account: Switch color themes and Dark/High-Contrast modes in Manage Account & Themes.",
-            "4. Spacious Tools Bar: Bayaan AI, Noor Quest, Campus Map, and Award Bucks stay cleanly separated from the Options menu."
+            "1. Live Hub, Recorder & CC: Use Live Hub to launch or jump into active classes and conferences; inside any live room tap CC to record speech transcripts, send to #voice-transcripts, or save to Class Log.",
+            "2. Zoom & Class Next Gen Tools: Tap Teaching Tools for Q&A Queue, Fair Cold-Call, Interactive Flashcard Drill, and 1-Click Exit Tickets, plus Breakout Pods, Whiteboard Pen/Highlighter, and Assistant Audio Check.",
+            "3. Unified Course Gradebook: Open Classwork -> Gradebook for an end-to-end table of BA CW/HW + Proctored Quizzes with quick rubric grading and copyable summary.",
+            "4. Discord & WhatsApp Messaging: Organize posts into #general, #announcements, #homework-help, and #voice-transcripts with reactions, quote replies, pinned alerts, and 1x/1.5x/2x voice notes."
         )
     }
     AlertDialog(
@@ -1975,4 +2087,256 @@ private fun PortalTutorialDialog(
         }
     )
 }
+
+@Composable
+private fun LiveSectionScreen(
+    profile: UserProfile,
+    classrooms: List<Classroom>,
+    savedTranscriptLogs: List<ClassworkItem>,
+    onJoinLiveForClass: (String) -> Unit,
+    onOpenMeetings: () -> Unit,
+    onOpenCourse: (String) -> Unit,
+    onFeedback: (String) -> Unit,
+    onBackToCourse: () -> Unit
+) {
+    val clipboardManager = LocalClipboardManager.current
+    val classRoomsOnly = classrooms.filter { it.parsedChannelType == ChannelType.CLASS }
+    val activeRooms = classRoomsOnly.filter { it.liveSessionActive }
+    val meetings = classrooms.filter {
+        it.description.contains("[PARENT_MEETING]") || it.description.contains("[STAFF_MEETING]")
+    }
+    val transcriptLogs = savedTranscriptLogs.filter {
+        it.title.contains("Transcript", ignoreCase = true) ||
+            it.description.contains("Transcript", ignoreCase = true) ||
+            it.lessonContent.contains("Live Transcript", ignoreCase = true)
+    }.ifEmpty { savedTranscriptLogs }
+
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize().testTag("live_section_screen")
+    ) {
+        item {
+            Surface(
+                color = EmeraldContainer.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Videocam, contentDescription = null, tint = EmeraldDeep)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Live Hub & Active Rooms",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = EmeraldDeep
+                            )
+                            Text(
+                                text = "${activeRooms.size} active live classroom(s) • ${meetings.size} meeting room(s)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Slate600
+                            )
+                        }
+                        TextButton(onClick = onBackToCourse, modifier = Modifier.height(48.dp)) {
+                            Text("Back")
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = onOpenMeetings,
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("live_hub_meetings_button")
+                        ) {
+                            Icon(Icons.Rounded.Groups, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (profile.parsedRole.isStaff) "Start / Join Meeting" else "Live Meetings")
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Text(
+                text = "CLASSROOMS & LIVE ROOMS (${classRoomsOnly.size})",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = Slate600
+            )
+        }
+
+        items(classRoomsOnly, key = { "livehub_${it.id}" }) { room ->
+            val isLockedForStudent = room.classLocked && !profile.parsedRole.isStaff
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, if (room.liveSessionActive) EmeraldPrimary else MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(14.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (room.liveSessionActive) {
+                                Surface(color = RoseDanger, shape = RoundedCornerShape(50), modifier = Modifier.padding(end = 6.dp)) {
+                                    Text(
+                                        text = "LIVE",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = PureWhite,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = room.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = if (room.liveSessionActive) {
+                                "Host: ${room.liveHostName.ifBlank { "Instructor" }} • Active now"
+                            } else {
+                                "${room.enrolledEmails.size} enrolled • Ready to open"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Slate600
+                        )
+                    }
+                    TextButton(onClick = { onOpenCourse(room.id) }, modifier = Modifier.height(48.dp)) {
+                        Text("Open")
+                    }
+                    Button(
+                        onClick = { onJoinLiveForClass(room.id) },
+                        enabled = !isLockedForStudent,
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.height(48.dp).testTag("live_hub_join_${room.id}")
+                    ) {
+                        Text(
+                            text = when {
+                                isLockedForStudent -> "Locked"
+                                room.liveSessionActive -> "Join Live"
+                                profile.parsedRole.isStaff -> "Start Live"
+                                else -> "Enter"
+                            },
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
+        if (meetings.isNotEmpty()) {
+            item {
+                Text(
+                    text = "PARENT & STAFF CONFERENCES (${meetings.size})",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Slate600
+                )
+            }
+            items(meetings, key = { "livehub_mtg_${it.id}" }) { mtg ->
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = EmeraldContainer.copy(alpha = 0.35f)),
+                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.3f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(14.dp)) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(mtg.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(mtg.description.ifBlank { "Scheduled live conference" }, style = MaterialTheme.typography.bodySmall, color = Slate600)
+                        }
+                        Button(
+                            onClick = { onJoinLiveForClass(mtg.id) },
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Text("Join Room")
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.HistoryEdu, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "SAVED LIVE TRANSCRIPTS & LOGS (${transcriptLogs.size})",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Slate600
+                )
+            }
+        }
+
+        if (transcriptLogs.isEmpty()) {
+            item {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "No saved transcripts yet. Open any Live Classroom and tap CC -> Record Live Voice -> Save to Log.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Slate600,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            }
+        } else {
+            items(transcriptLogs.take(10), key = { "livehub_tr_${it.id}" }) { log ->
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(log.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text(log.dueDateLabel.ifBlank { "Session" }, style = MaterialTheme.typography.labelSmall, color = Slate600)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    clipboardManager.setText(AnnotatedString("${log.title}\n${log.lessonContent}"))
+                                    onFeedback("Copied transcript log!")
+                                },
+                                modifier = Modifier.height(48.dp)
+                            ) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy transcript", modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Copy")
+                            }
+                        }
+                        if (log.lessonContent.isNotBlank()) {
+                            Text(
+                                text = log.lessonContent,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Slate600,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 

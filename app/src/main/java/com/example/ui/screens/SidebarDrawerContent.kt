@@ -111,6 +111,8 @@ fun SidebarDrawerContent(
     onOpenMapsExplorer: () -> Unit = {},
     onOpenManageAccount: () -> Unit = {},
     onOpenMeetings: () -> Unit = {},
+    showLiveSection: Boolean = false,
+    onOpenLiveSection: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -381,7 +383,28 @@ fun SidebarDrawerContent(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
         )
 
-        val anyStudioOverlay = showBucksCenter || showAiTutor || showQuestGame || showMapsExplorer
+        val anyStudioOverlay = showBucksCenter || showAiTutor || showQuestGame || showMapsExplorer || showLiveSection
+        val liveActiveCount = classrooms.count { it.liveSessionActive }
+
+        NavigationDrawerItem(
+            label = {
+                Text(
+                    text = if (liveActiveCount > 0) "Live Hub ($liveActiveCount Live)" else "Live Hub & Transcripts",
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
+            icon = { Icon(Icons.Rounded.Videocam, contentDescription = null, tint = if (liveActiveCount > 0) EmeraldPrimary else Slate600) },
+            selected = showLiveSection,
+            onClick = onOpenLiveSection,
+            colors = NavigationDrawerItemDefaults.colors(
+                selectedContainerColor = EmeraldContainer.copy(alpha = 0.6f),
+                selectedIconColor = EmeraldDeep,
+                selectedTextColor = EmeraldDeep
+            ),
+            modifier = Modifier
+                .padding(vertical = 2.dp)
+                .testTag("sidebar_live_section_button")
+        )
 
         NavigationDrawerItem(
             label = { Text("All Courses (${allClassItems.size})", fontWeight = FontWeight.SemiBold) },

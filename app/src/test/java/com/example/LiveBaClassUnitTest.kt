@@ -1,9 +1,11 @@
 package com.example
 
 import com.example.data.bacwhw.BaCwHwClient
+import com.example.data.model.AssessmentQuiz
 import com.example.data.model.AttendanceRecord
 import com.example.data.model.AttendanceStatus
 import com.example.data.model.BucksTxType
+import com.example.data.model.Classroom
 import com.example.data.model.ClassworkItem
 import com.example.data.model.ClassworkSubmission
 import com.example.data.model.ClassworkType
@@ -23,18 +25,25 @@ import com.example.game.GamePhase
 import com.example.game.QuestDifficulty
 import com.example.game.QuestSoundEffect
 import com.example.game.TokenKind
+import com.example.media.LiveChatChannel
+import com.example.media.LiveChatFormatting
+import com.example.media.TranscriptEntry
 import com.example.ui.components.AttendanceRiskLevel
+import com.example.ui.components.buildCourseGradebook
 import com.example.ui.components.computeAttendanceTrends
 import com.example.ui.components.computeStudentDashboardMetrics
 import com.example.ui.components.computeTargetGoalProgress
+import com.example.ui.components.formatGradebookSummary
 import com.example.ui.components.inferCwHwKind
 import com.example.ui.components.isClassLogEntry
+import com.example.ui.components.matchesStudentIdentity
 import com.example.ui.screens.BayaanCampusCatalog
 import com.example.ui.screens.CampusCategory
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -518,5 +527,129 @@ class LiveBaClassUnitTest {
         assertFalse(saturday.isFridayNoClass)
         assertEquals(AcademyDayKind.WEEKEND_OFF_DAY, saturday.dayKind)
         assertEquals("Monday", saturday.nextLiveClassDay)
+    }
+
+    @Test
+    fun liveChatFormattingHandlesDiscordChannelsQuoteRepliesAndTranscripts() {
+        val encodedQuote = LiveChatFormatting.encode(
+            channel = LiveChatChannel.HOMEWORK_HELP,
+            body = "Review page 4 for Madd rules",
+            replyToSender = "Ustadh Ahmad",
+            replyToSnippet = "Remember Madd Muttasil is 4-5 counts"
+        )
+        val decodedQuote = LiveChatFormatting.decode(encodedQuote)
+        assertEquals(LiveChatChannel.HOMEWORK_HELP, decodedQuote.channel)
+        assertTrue(decodedQuote.replyHeader?.contains("Ustadh Ahmad") == true)
+        assertEquals("Review page 4 for Madd rules", decodedQuote.body)
+        assertFalse(decodedQuote.isTranscript)
+
+        val encodedTranscript = LiveChatFormatting.encode(
+            channel = LiveChatChannel.VOICE_TRANSCRIPTS,
+            body = "[Live Transcript] Amina: Surah Al-Mulk verses 1-5"
+        )
+        val decodedTranscript = LiveChatFormatting.decode(encodedTranscript)
+        assertEquals(LiveChatChannel.VOICE_TRANSCRIPTS, decodedTranscript.channel)
+        assertTrue(decodedTranscript.isTranscript)
+        assertNull(decodedTranscript.replyHeader)
+
+        val legacy = LiveChatFormatting.decode("Assalamu alaikum class!")
+        assertEquals(LiveChatChannel.GENERAL, legacy.channel)
+        assertEquals("Assalamu alaikum class!", legacy.body)
+
+        val doc = LiveChatFormatting.formatTranscriptDocument(
+            classroomTitle = "Quran Tajweed",
+            entries = listOf(
+                TranscriptEntry("t1", "Ustadh Ahmad", "Teacher", "Begin with Bismillah", 1_763_600_000_000L),
+                TranscriptEntry("t2", "Amina Hassan", "Student", "Reciting verses 1-3", 1_763_600_010_000L)
+            )
+        )
+        assertTrue(doc.contains("Quran Tajweed"))
+        assertTrue(doc.contains("Ustadh Ahmad (Teacher): Begin with Bismillah"))
+        assertTrue(doc.contains("Amina Hassan (Student): Reciting verses 1-3"))
+    }
+
+    @Test
+    fun unifiedGradebookMatchesByUidOrCaseInsensitiveEmailAndCombinesQuizzes() {
+        assertTrue(matchesStudentIdentity("other_uid", "Amina@Bayaan.EDU", "stu_uid", "amina@bayaan.edu"))
+        assertFalse(matchesStudentIdentity("other_uid", "zayd@bayaan.edu", "stu_uid", "amina@bayaan.edu"))
+
+        val classroom = Classroom(
+            id = "c1",
+            title = "Tajweed 101",
+            enrolledEmails = listOf("amina@bayaan.edu", "zayd@bayaan.edu"),
+            studentUids = listOf("uid_amina", "uid_zayd")
+        )
+        val cw1 = ClassworkItem(
+            id = "hw1",
+            title = "HW: Madd Worksheet",
+            itemType = ClassworkType.ASSIGNMENT.name,
+            dueDateLabel = "HW • Tomorrow",
+            maxPoints = 50L
+        )
+        val log = ClassworkItem(
+            id = "log1",
+            title = "Session Log",
+            itemType = ClassworkType.RESOURCE.name,
+            resourceCategory = "Class Log"
+        )
+        val quiz = AssessmentQuiz(id = "q1", title = "Midterm Tajweed Quiz")
+
+        val subs = listOf(
+            ClassworkSubmission(
+                id = "s1",
+                classworkId = "hw1",
+                studentUid = "legacy_uid",
+                studentName = "Amina Hassan",
+                studentEmail = "AMINA@BAYAAN.EDU",
+                status = SubmissionStatus.GRADED.name,
+                gradeScore = 45L
+            )
+        )
+        val sessions = listOf(
+            ProctorSession(
+                id = "ps1",
+                assessmentId = "q1",
+                assessmentTitle = "Midterm Tajweed Quiz",
+                studentUid = "uid_amina",
+                studentName = "Amina Hassan",
+                studentEmail = "amina@bayaan.edu",
+                submittedScore = 90L
+            )
+        )
+
+        val gb = buildCourseGradebook(
+            classroom = classroom,
+            classworkItems = listOf(cw1, log),
+            submissions = subs,
+            assessments = listOf(quiz),
+            proctorSessions = sessions
+        )
+        assertEquals(2, gb.columns.size)
+        assertEquals(2, gb.rows.size)
+
+        val aminaRow = gb.rows.first { it.email == "amina@bayaan.edu" }
+        assertEquals(135L, aminaRow.earnedPoints)
+        assertEquals(150L, aminaRow.possiblePoints)
+        assertEquals(90, aminaRow.overallPct)
+        assertEquals("A-", aminaRow.letterGrade)
+        assertEquals(0, aminaRow.missingCount)
+
+        val zaydRow = gb.rows.first { it.email == "zayd@bayaan.edu" }
+        assertEquals(2, zaydRow.missingCount)
+        assertNull(zaydRow.overallPct)
+
+        val summary = formatGradebookSummary(classroom.title, gb)
+        assertTrue(summary.contains("Tajweed 101"))
+        assertTrue(summary.contains("90% (A-)"))
+
+        val emailMetrics = computeStudentDashboardMetrics(
+            studentUid = "new_uid",
+            studentEmail = "amina@bayaan.edu",
+            classworkItems = listOf(cw1, log),
+            submissions = subs,
+            proctorSessions = sessions
+        )
+        assertEquals(90, emailMetrics.overallGradePct)
+        assertEquals(2, emailMetrics.gradedCount)
     }
 }

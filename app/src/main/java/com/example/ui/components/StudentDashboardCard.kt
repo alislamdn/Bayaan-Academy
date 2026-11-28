@@ -181,14 +181,17 @@ fun computeStudentDashboardMetrics(
     studentUid: String,
     classworkItems: List<ClassworkItem>,
     submissions: List<ClassworkSubmission>,
-    proctorSessions: List<ProctorSession> = emptyList()
+    proctorSessions: List<ProctorSession> = emptyList(),
+    studentEmail: String = ""
 ): StudentDashboardMetrics {
     val classLogs = classworkItems.filter { isClassLogEntry(it) }
     val learningItems = classworkItems.filter {
         !isClassLogEntry(it) && it.parsedType != ClassworkType.RESOURCE
     }
 
-    val mySubmissions = submissions.filter { it.studentUid == studentUid }
+    val mySubmissions = submissions.filter {
+        matchesStudentIdentity(it.studentUid, it.studentEmail, studentUid, studentEmail)
+    }
     val completedIds = mySubmissions.map { it.classworkId }.toSet()
     val completedCount = learningItems.count { it.id in completedIds }
 
@@ -201,7 +204,8 @@ fun computeStudentDashboardMetrics(
     }
 
     val myQuizScores = proctorSessions.filter {
-        it.studentUid == studentUid && it.submittedScore != null
+        matchesStudentIdentity(it.studentUid, it.studentEmail, studentUid, studentEmail) &&
+            it.submittedScore != null
     }
     val quizEarned = myQuizScores.sumOf { it.submittedScore ?: 0L }
     val quizPossible = myQuizScores.size * 100L
