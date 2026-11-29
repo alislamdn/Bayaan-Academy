@@ -93,7 +93,6 @@ fun LandingAuthScreen(
     var signupName by remember { mutableStateOf("") }
     var signupEmail by remember { mutableStateOf("") }
     var signupPassword by remember { mutableStateOf("") }
-    var institutionName by remember { mutableStateOf("Bayaan Masjid & Academy") }
     var dailyProgressToggle by remember { mutableStateOf(true) }
     var studentIdentifier by remember { mutableStateOf("amina@bayaan.edu") }
 
@@ -396,14 +395,6 @@ fun LandingAuthScreen(
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
-                                OutlinedTextField(
-                                    value = institutionName,
-                                    onValueChange = { institutionName = it },
-                                    label = { Text("Institution / Masjid Name") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -443,7 +434,7 @@ fun LandingAuthScreen(
                                         signupRole,
                                         signupName.ifBlank { null },
                                         signupEmail.ifBlank { null },
-                                        if (signupRole == UserRole.ADMIN) institutionName else null,
+                                        "Bayaan Academy",
                                         dailyProgressToggle,
                                         if (signupRole == UserRole.PARENT) studentIdentifier else null
                                     )
@@ -522,7 +513,6 @@ fun RoleOnboardingScreen(
 ) {
     var selectedRole by remember { mutableStateOf(UserRole.TEACHER) }
     var name by remember { mutableStateOf(defaultName.ifBlank { verifiedEmail.substringBefore("@") }) }
-    var institutionName by remember { mutableStateOf("Bayaan Academy") }
     var dailyProgressEnabled by remember { mutableStateOf(true) }
     var studentIdentifier by remember { mutableStateOf("") }
     var parentClassCode by remember { mutableStateOf("") }
@@ -688,14 +678,6 @@ fun RoleOnboardingScreen(
 
                         if (selectedRole == UserRole.ADMIN) {
                             Spacer(modifier = Modifier.height(10.dp))
-                            OutlinedTextField(
-                                value = institutionName,
-                                onValueChange = { institutionName = it },
-                                label = { Text("Institution / Masjid Name") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -745,7 +727,7 @@ fun RoleOnboardingScreen(
                                     name,
                                     verifiedEmail,
                                     selectedRole,
-                                    institutionName,
+                                    "Bayaan Academy",
                                     dailyProgressEnabled,
                                     studentIdentifier,
                                     parentClassCode,

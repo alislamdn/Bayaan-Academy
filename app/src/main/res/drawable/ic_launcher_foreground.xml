@@ -1,19 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- Subtle octagonal academy star emblem above the open book -->
-    <path
-        android:fillColor="#FBBF24"
-        android:pathData="M54,28 L57.5,35.5 L65,39 L57.5,42.5 L54,50 L50.5,42.5 L43,39 L50.5,35.5 Z" />
-    <!-- Open book left & right pages inside 66dp safe zone -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M29,48 C36,46 45,48 52,53 L52,77 C45,72 36,70 29,72 Z M79,48 C72,46 63,48 56,53 L56,77 C63,72 72,70 79,72 Z" />
-    <!-- Book base spine accent -->
-    <path
-        android:fillColor="#A7F3D0"
-        android:pathData="M27,74 C36,72 45,74 54,79 C63,74 72,72 81,74 L81,78 C72,76 63,78 54,83 C45,78 36,76 27,78 Z" />
-</vector>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:width="66dp"
+        android:height="66dp"
+        android:drawable="@drawable/img_bayaan_logo"
+        android:gravity="center" />
+</layer-list>

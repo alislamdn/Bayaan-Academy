@@ -6,8 +6,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="Live BA class by Bayaan Academy — Made By Al-Islam MD. 100% Web Browser Portal with live classrooms, BA CW/HW, Bayaan Bucks Store, Bayaan Hub, and screen-share proctoring." />
   <meta name="author" content="Al-Islam MD" />
-  <meta name="theme-color" content="#047857" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23047857'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='34' font-weight='bold' fill='white'%3E%D8%A8%3C/text%3E%3C/svg%3E" />
+  <meta name="theme-color" content="#097752" />
+  <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=3" />
+  <link rel="icon" type="image/png" sizes="256x256" href="/bayaan-logo.png?v=3" />
+  <link rel="shortcut icon" href="/favicon.ico?v=3" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=3" />
   <title>Live BA class — Bayaan Academy • Made By Al-Islam MD</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -4966,7 +4969,6 @@
       const [authName, setAuthName] = useState('');
       const [authEmail, setAuthEmail] = useState('');
       const [authPassword, setAuthPassword] = useState('');
-      const [authInstitution, setAuthInstitution] = useState('Bayaan Academy');
       const [authDailyProgress, setAuthDailyProgress] = useState(true);
       const [authIncludeStarter, setAuthIncludeStarter] = useState(true);
       const [authSwitchRoleOnSignin, setAuthSwitchRoleOnSignin] = useState(false);
@@ -5687,7 +5689,7 @@
           authProvider: 'GOOGLE',
           emailVerified: true,
           teacherOnboardingDone: !(resolvedNewRole === 'TEACHER' || resolvedNewRole === 'CO_TEACHER'),
-          institutionName: resolvedNewRole === 'ADMIN' ? (authInstitution.trim() || 'Bayaan Academy') : 'Bayaan Academy',
+          institutionName: 'Bayaan Academy',
           dailyProgressEnabled: resolvedNewRole === 'ADMIN' ? authDailyProgress : true,
           linkedStudentEmail: resolvedNewRole === 'PARENT' ? authStudentIdentifier.trim().toLowerCase() : '',
         };
@@ -5716,7 +5718,7 @@
           setShowTeacherOnboardingModal(true);
         }
         notify(`Welcome ${nameClean}! Signed in with Google (${formatRoleLabel(resolvedNewRole)}${ownerEmailMatch ? ' • 👑 Owner' : ''})`);
-      }, [signupRole, authSwitchRoleOnSignin, authIncludeStarter, authInstitution, authDailyProgress, authStudentIdentifier, updateStore, notify]);
+      }, [signupRole, authSwitchRoleOnSignin, authIncludeStarter, authDailyProgress, authStudentIdentifier, updateStore, notify]);
 
       const handleCustomSignupOrSignin = (e) => {
         e.preventDefault();
@@ -5813,7 +5815,7 @@
           role: resolvedNewRole,
           passwordHash: passHash,
           teacherOnboardingDone: !(resolvedNewRole === 'TEACHER' || resolvedNewRole === 'CO_TEACHER'),
-          institutionName: resolvedNewRole === 'ADMIN' ? (authInstitution.trim() || 'Bayaan Academy') : 'Bayaan Academy',
+          institutionName: 'Bayaan Academy',
           dailyProgressEnabled: resolvedNewRole === 'ADMIN' ? authDailyProgress : true,
           linkedStudentEmail: resolvedNewRole === 'PARENT' ? authStudentIdentifier.trim().toLowerCase() : '',
         };
@@ -6450,7 +6452,7 @@
             return {
               ...u,
               name: (name || '').trim() || u.name,
-              institutionName: (institutionName || '').trim() || u.institutionName || 'Bayaan Academy',
+              institutionName: 'Bayaan Academy',
               division: division || u.division || 'ALL',
               gradeLevel: (gradeLevel || '').trim(),
               sectionLabel: (sectionLabel || '').trim(),
@@ -7654,8 +7656,6 @@
               setAuthEmail={setAuthEmail}
               authPassword={authPassword}
               setAuthPassword={setAuthPassword}
-              authInstitution={authInstitution}
-              setAuthInstitution={setAuthInstitution}
               authDailyProgress={authDailyProgress}
               setAuthDailyProgress={setAuthDailyProgress}
               authIncludeStarter={authIncludeStarter}
@@ -7748,10 +7748,14 @@
             <div className="p-4 border-b border-slate-200 dark:border-slate-800 bg-gradient-to-br from-emerald-700 to-emerald-900 text-white">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center font-extrabold text-lg shrink-0">ب</div>
+                  <img
+                    src="/bayaan-logo.png?v=3"
+                    alt="Bayaan Academy Logo"
+                    className="w-10 h-10 rounded-xl object-cover shadow-sm border border-white/25 bg-emerald-800 shrink-0"
+                  />
                   <div className="min-w-0">
                     <h1 className="font-bold text-base leading-tight">Live BA class</h1>
-                    <p className="text-[11px] text-emerald-100 truncate">Bayaan Academy • {currentUser.institutionName || 'BA CW/HW'}</p>
+                    <p className="text-[11px] text-emerald-100 truncate">Bayaan Academy • BA CW/HW</p>
                     <p className="text-[10px] font-bold text-amber-200 truncate">Made By Al-Islam MD</p>
                   </div>
                 </div>
@@ -9744,7 +9748,6 @@
       authName, setAuthName,
       authEmail, setAuthEmail,
       authPassword, setAuthPassword,
-      authInstitution, setAuthInstitution,
       authDailyProgress, setAuthDailyProgress,
       authIncludeStarter = true, setAuthIncludeStarter,
       authSwitchRoleOnSignin = false, setAuthSwitchRoleOnSignin,
@@ -9922,18 +9925,25 @@
             {/* Hero Header (Laptop & Desktop Web Portal) */}
             <div className="rounded-3xl bg-gradient-to-br from-emerald-600 via-emerald-700 to-emerald-900 text-white p-6 sm:p-8 shadow-lg relative overflow-hidden">
               <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                  <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-bold mb-3">
-                    <span>💻 Laptop &amp; Desktop Web Portal</span>
-                    <span>•</span>
-                    <span>Browser &amp; Chromebook Ready</span>
-                    <span>•</span>
-                    <span className="px-2 py-0.5 rounded-full bg-amber-300 text-emerald-950 font-extrabold">Made By Al-Islam MD</span>
+                <div className="flex items-start gap-4">
+                  <img
+                    src="/bayaan-logo.png?v=3"
+                    alt="Bayaan Academy Logo"
+                    className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover shadow-md border-2 border-white/25 bg-emerald-800 shrink-0"
+                  />
+                  <div>
+                    <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-bold mb-3">
+                      <span>💻 Bayaan Academy Portal</span>
+                      <span>•</span>
+                      <span>Browser &amp; Chromebook Ready</span>
+                      <span>•</span>
+                      <span className="px-2 py-0.5 rounded-full bg-amber-300 text-emerald-950 font-extrabold">Made By Al-Islam MD</span>
+                    </div>
+                    <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight">Live BA class &amp; BA CW/HW Web Portal</h1>
+                    <p className="mt-2 text-emerald-100 text-sm sm:text-base max-w-3xl">
+                      Full widescreen web classrooms for Bayaan Academy with Google Sign-In, live WebRTC voice &amp; speaker routing, customizable daily room themes, breakout room chat, weighted gradebook, Parent Guardian View, and screen-share proctoring.
+                    </p>
                   </div>
-                  <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight">Live BA class &amp; BA CW/HW Web Portal</h1>
-                  <p className="mt-2 text-emerald-100 text-sm sm:text-base max-w-3xl">
-                    Full widescreen web classrooms with Google Sign-In, live WebRTC voice &amp; speaker routing, customizable daily room themes, breakout room chat, weighted gradebook, Parent Guardian View, and screen-share proctoring.
-                  </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
@@ -10259,14 +10269,9 @@
 
                   {signupRole === 'ADMIN' && (
                     <div className="space-y-3 p-3 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900">
-                      <div>
-                        <label className="block text-xs font-semibold mb-1">Institution / Masjid Name</label>
-                        <input
-                          type="text"
-                          value={authInstitution}
-                          onChange={(e) => setAuthInstitution(e.target.value)}
-                          className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
-                        />
+                      <div className="flex items-center justify-between text-xs font-bold text-emerald-900 dark:text-emerald-200">
+                        <span>🏫 School</span>
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-100">Bayaan Academy</span>
                       </div>
                       <label className="flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer">
                         <span>Enable Daily Progress Sheet</span>
@@ -29164,7 +29169,7 @@
       onClose,
     }) {
       const [name, setName] = useState(user?.name || '');
-      const [institutionName, setInstitutionName] = useState(user?.institutionName || 'Bayaan Academy');
+      const institutionName = 'Bayaan Academy';
       const [division, setDivision] = useState(user?.division || 'ALL');
       const [gradeLevel, setGradeLevel] = useState(user?.gradeLevel || '');
       const [sectionLabel, setSectionLabel] = useState(user?.sectionLabel || '');
@@ -29239,8 +29244,11 @@
                   <input value={name} onChange={(e) => setName(e.target.value)} className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-500 mb-1">School / Academy</label>
-                  <input value={institutionName} onChange={(e) => setInstitutionName(e.target.value)} className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700" />
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1">School</label>
+                  <div className="w-full px-3 py-2 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-sm font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-2">
+                    <img src="/bayaan-logo.png?v=3" alt="Bayaan Academy" className="w-5 h-5 rounded-md object-cover shrink-0" />
+                    <span>Bayaan Academy</span>
+                  </div>
                 </div>
               </div>
 

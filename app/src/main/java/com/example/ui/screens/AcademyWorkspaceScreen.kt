@@ -1860,7 +1860,6 @@ private fun ManageAccountDialog(
     val context = LocalContext.current
     val themeSettings by ThemePreferences.settings.collectAsStateWithLifecycle()
     var name by remember(profile.uid) { mutableStateOf(profile.name) }
-    var institution by remember(profile.uid) { mutableStateOf(profile.institutionName.ifBlank { "Bayaan Academy" }) }
     var linkedEmail by remember(profile.uid) { mutableStateOf(profile.linkedStudentEmail) }
     var dailyProgress by remember(profile.uid) { mutableStateOf(profile.dailyProgressEnabled) }
 
@@ -1890,13 +1889,19 @@ private fun ManageAccountDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("manage_account_name_input")
                 )
-                OutlinedTextField(
-                    value = institution,
-                    onValueChange = { institution = it },
-                    label = { Text("School / Institution") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("manage_account_institution_input")
-                )
+                Surface(
+                    color = EmeraldContainer.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "School: Bayaan Academy",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = EmeraldDeep,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    )
+                }
                 if (profile.parsedRole == UserRole.PARENT) {
                     OutlinedTextField(
                         value = linkedEmail,
@@ -1955,7 +1960,7 @@ private fun ManageAccountDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onSaveProfile(name, institution, dailyProgress, linkedEmail) },
+                onClick = { onSaveProfile(name, "Bayaan Academy", dailyProgress, linkedEmail) },
                 enabled = name.trim().length >= 2,
                 modifier = Modifier.testTag("manage_account_save_button")
             ) {

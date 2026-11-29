@@ -88,7 +88,7 @@ object DemoAcademyStore {
                 name = "Dr. Yusuf Rahman",
                 email = "admin@bayaan.edu",
                 role = UserRole.ADMIN.name,
-                institutionName = "Bayaan Academy • Al-Noor Masjid",
+                institutionName = "Bayaan Academy",
                 dailyProgressEnabled = true,
                 createdAt = tsOffset(1440),
                 updatedAt = tsOffset(10)
