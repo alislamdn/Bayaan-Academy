@@ -59,8 +59,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import androidx.compose.runtime.mutableStateMapOf
 import com.example.R
 import com.example.auth.onGoogleSignInClicked
+import com.example.data.model.CourseDivision
 import com.example.data.model.UserRole
 import com.example.ui.components.BayaanHeroBanner
 import com.example.ui.theme.EmeraldContainer
@@ -110,7 +112,7 @@ fun LandingAuthScreen(
             Column(modifier = Modifier.widthIn(max = 680.dp)) {
                 BayaanHeroBanner(
                     title = "Live BA class",
-                    subtitle = "Bayaan Academy's ES / MS / HS live classrooms, BA CW/HW coursework, Bayaan Bucks, and proctored assessments."
+                    subtitle = "Bayaan Academy's ES / MS / HS / Tahfeez live classrooms, BA CW/HW coursework, Bayaan Bucks, and proctored assessments."
                 )
 
                 Spacer(modifier = Modifier.height(18.dp))
@@ -354,7 +356,7 @@ fun LandingAuthScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                UserRole.entries.forEach { role ->
+                                UserRole.primaryRoles.forEach { role ->
                                     FilterChip(
                                         selected = signupRole == role,
                                         onClick = { signupRole = role },
@@ -512,7 +514,9 @@ fun RoleOnboardingScreen(
         institutionName: String,
         dailyProgressEnabled: Boolean,
         linkedStudentEmail: String,
-        parentClassCode: String
+        parentClassCode: String,
+        onboardingCoursesByLevel: Map<CourseDivision, String>,
+        onboardingInviteEmails: String
     ) -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -522,6 +526,19 @@ fun RoleOnboardingScreen(
     var dailyProgressEnabled by remember { mutableStateOf(true) }
     var studentIdentifier by remember { mutableStateOf("") }
     var parentClassCode by remember { mutableStateOf("") }
+    val staffDivisions = remember {
+        listOf(CourseDivision.ES, CourseDivision.MS, CourseDivision.HS, CourseDivision.TAHFEEZ)
+    }
+    var selectedLevels by remember { mutableStateOf(setOf(CourseDivision.MS)) }
+    val courseNamesByLevel = remember {
+        mutableStateMapOf(
+            CourseDivision.ES to "",
+            CourseDivision.MS to "",
+            CourseDivision.HS to "",
+            CourseDivision.TAHFEEZ to ""
+        )
+    }
+    var onboardingInviteEmails by remember { mutableStateOf("") }
 
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(
@@ -551,7 +568,7 @@ fun RoleOnboardingScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            UserRole.entries.forEach { role ->
+                            UserRole.primaryRoles.forEach { role ->
                                 FilterChip(
                                     selected = selectedRole == role,
                                     onClick = { selectedRole = role },
@@ -584,6 +601,90 @@ fun RoleOnboardingScreen(
                             },
                             modifier = Modifier.fillMaxWidth()
                         )
+
+                        if (selectedRole == UserRole.TEACHER || selectedRole == UserRole.ADMIN) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Surface(
+                                color = EmeraldContainer.copy(alpha = 0.35f),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.3f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.padding(12.dp)
+                                ) {
+                                    Text(
+                                        text = "Teacher / Staff Class Setup",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = EmeraldDeep
+                                    )
+                                    Text(
+                                        text = "1. Which level(s) do you teach? (Choose one or multiple)",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Slate600
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        staffDivisions.forEach { div ->
+                                            val active = div in selectedLevels
+                                            FilterChip(
+                                                selected = active,
+                                                onClick = {
+                                                    selectedLevels = if (active && selectedLevels.size > 1) {
+                                                        selectedLevels - div
+                                                    } else {
+                                                        selectedLevels + div
+                                                    }
+                                                },
+                                                label = { Text(div.label) },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = EmeraldContainer,
+                                                    selectedLabelColor = EmeraldDeep
+                                                )
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "2. Course Name(s) for each selected level",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Slate600
+                                    )
+                                    staffDivisions.filter { it in selectedLevels }.forEach { div ->
+                                        OutlinedTextField(
+                                            value = courseNamesByLevel[div].orEmpty(),
+                                            onValueChange = { courseNamesByLevel[div] = it },
+                                            label = { Text("${div.shortLabel} Course Name(s)") },
+                                            placeholder = { Text("e.g., ${div.shortLabel} Quran & Tajweed, Islamic Studies") },
+                                            singleLine = true,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("onboarding_courses_${div.code}")
+                                        )
+                                    }
+                                    Text(
+                                        text = "3. Student Invitations (Optional)",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Slate600
+                                    )
+                                    OutlinedTextField(
+                                        value = onboardingInviteEmails,
+                                        onValueChange = { onboardingInviteEmails = it },
+                                        label = { Text("Invite Student Emails") },
+                                        placeholder = { Text("student1@bayaanacademy.com, student2@gmail.com") },
+                                        supportingText = { Text("Comma or newline separated; courses appear when students sign in.") },
+                                        minLines = 2,
+                                        maxLines = 3,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("onboarding_invite_emails")
+                                    )
+                                }
+                            }
+                        }
 
                         if (selectedRole == UserRole.ADMIN) {
                             Spacer(modifier = Modifier.height(10.dp))
@@ -637,6 +738,9 @@ fun RoleOnboardingScreen(
                         Spacer(modifier = Modifier.height(16.dp))
                         Button(
                             onClick = {
+                                val selectedMap = selectedLevels.associateWith { div ->
+                                    courseNamesByLevel[div].orEmpty()
+                                }
                                 onSubmit(
                                     name,
                                     verifiedEmail,
@@ -644,7 +748,9 @@ fun RoleOnboardingScreen(
                                     institutionName,
                                     dailyProgressEnabled,
                                     studentIdentifier,
-                                    parentClassCode
+                                    parentClassCode,
+                                    selectedMap,
+                                    onboardingInviteEmails
                                 )
                             },
                             enabled = !isSaving && name.isNotBlank(),

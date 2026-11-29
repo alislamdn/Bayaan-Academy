@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -116,6 +117,7 @@ fun SidebarDrawerContent(
     onOpenMeetings: () -> Unit = {},
     showLiveSection: Boolean = false,
     onOpenLiveSection: () -> Unit = {},
+    onOpenHelpDesk: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -357,9 +359,9 @@ fun SidebarDrawerContent(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Spacer(modifier = Modifier.height(10.dp))
 
-        // ES / MS / HS Division Filter Chips
+        // ES / MS / HS / Tahfeez Division Filter Chips
         Text(
-            text = "DIVISIONS (ES / MS / HS)",
+            text = "DIVISIONS (ES / MS / HS / TAHFEEZ)",
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = Slate600,
@@ -565,7 +567,7 @@ fun SidebarDrawerContent(
             Spacer(modifier = Modifier.height(6.dp))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    UserRole.entries.take(2).forEach { r ->
+                    UserRole.primaryRoles.take(2).forEach { r ->
                         OutlinedButton(
                             onClick = { onSwitchDemoRole(r) },
                             enabled = profile.parsedRole != r,
@@ -577,7 +579,7 @@ fun SidebarDrawerContent(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    UserRole.entries.drop(2).forEach { r ->
+                    UserRole.primaryRoles.drop(2).forEach { r ->
                         OutlinedButton(
                             onClick = { onSwitchDemoRole(r) },
                             enabled = profile.parsedRole != r,
@@ -591,6 +593,20 @@ fun SidebarDrawerContent(
             }
             Spacer(modifier = Modifier.height(10.dp))
         }
+
+        OutlinedButton(
+            onClick = onOpenHelpDesk,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("sidebar_help_desk_button")
+        ) {
+            Icon(Icons.Rounded.SupportAgent, contentDescription = null, tint = EmeraldPrimary)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Help Desk & Contact BA")
+        }
+        Spacer(modifier = Modifier.height(8.dp))
 
         OutlinedButton(
             onClick = onSignOut,
@@ -693,14 +709,14 @@ private fun CreateMultipleCoursesDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Create Bayaan Courses (ES / MS / HS)") },
+        title = { Text("Create Bayaan Courses (ES / MS / HS / Tahfeez)") },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.verticalScroll(rememberScrollState())
             ) {
                 Text(
-                    text = "Create Elementary (ES), Middle School (MS), or High School (HS) courses and invite student emails so classes appear automatically on sign-in.",
+                    text = "Create Elementary (ES), Middle School (MS), High School (HS), or Tahfeez (Hifz) courses and invite student emails so classes appear automatically on sign-in.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Slate600
                 )
@@ -724,13 +740,13 @@ private fun CreateMultipleCoursesDialog(
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(CourseDivision.ES, CourseDivision.MS, CourseDivision.HS, CourseDivision.ALL).forEach { div ->
+                            listOf(CourseDivision.ES, CourseDivision.MS, CourseDivision.HS, CourseDivision.TAHFEEZ, CourseDivision.ALL).forEach { div ->
                                 OutlinedButton(
                                     onClick = { onImportStarterPack(div, studentEmailsRaw) },
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.testTag("starter_pack_${div.code}")
                                 ) {
-                                    Text(if (div == CourseDivision.ALL) "All ES/MS/HS" else "+ ${div.shortLabel} Pack", style = MaterialTheme.typography.labelSmall)
+                                    Text(if (div == CourseDivision.ALL) "All Divisions" else "+ ${div.shortLabel} Pack", style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                         }
@@ -765,7 +781,7 @@ private fun CreateMultipleCoursesDialog(
                                 }
                             }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf(CourseDivision.ES, CourseDivision.MS, CourseDivision.HS).forEach { div ->
+                                listOf(CourseDivision.ES, CourseDivision.MS, CourseDivision.HS, CourseDivision.TAHFEEZ).forEach { div ->
                                     FilterChip(
                                         selected = row.third == div,
                                         onClick = { courseRows[idx] = Triple(row.first, row.second, div) },

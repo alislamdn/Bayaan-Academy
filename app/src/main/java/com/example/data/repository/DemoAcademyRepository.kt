@@ -981,7 +981,8 @@ class DemoAcademyRepository : AcademyRepository {
                 list.filter { c ->
                     when (role) {
                         UserRole.ADMIN, UserRole.TEACHER -> true
-                        UserRole.STUDENT -> profile.uid in c.studentUids || email in c.enrolledEmails || c.parsedChannelType != ChannelType.CLASS
+                        UserRole.STUDENT, UserRole.CLASS_ASSISTANT ->
+                            profile.uid in c.studentUids || email in c.enrolledEmails || c.parsedChannelType != ChannelType.CLASS
                         UserRole.PARENT -> profile.uid in c.approvedParentUids || c.parsedChannelType != ChannelType.CLASS
                     }
                 }.sortedWith(compareBy<Classroom> { it.parsedChannelType.ordinal }.thenBy { it.title })
@@ -1097,6 +1098,54 @@ class DemoAcademyRepository : AcademyRepository {
         return Result.success(cleaned.size)
     }
 
+    override suspend fun updateStudentClassRole(
+        classroom: Classroom,
+        studentEmail: String,
+        newRole: UserRole,
+        studentUid: String
+    ): Result<Unit> {
+        val normalizedEmail = studentEmail.trim().lowercase()
+        if (normalizedEmail.isBlank() && studentUid.isBlank()) {
+            return Result.failure(IllegalArgumentException("Select a valid student."))
+        }
+        DemoAcademyStore.classrooms.update { list ->
+            list.map { c ->
+                if (c.id != classroom.id) c
+                else {
+                    val nextEnrolled = if (normalizedEmail.isNotBlank()) {
+                        (c.enrolledEmails + normalizedEmail).distinct()
+                    } else c.enrolledEmails
+                    val nextAssistants = when (newRole) {
+                        UserRole.CLASS_ASSISTANT -> (c.classAssistantEmails + normalizedEmail).filter { it.isNotBlank() }.distinct()
+                        else -> c.classAssistantEmails.filterNot { it.equals(normalizedEmail, ignoreCase = true) }
+                    }
+                    val nextStaff = when {
+                        newRole.isStaff && studentUid.isNotBlank() -> (c.staffUids + studentUid).distinct()
+                        !newRole.isStaff && studentUid.isNotBlank() && studentUid != c.ownerId ->
+                            c.staffUids.filterNot { it == studentUid }
+                        else -> c.staffUids
+                    }
+                    c.copy(
+                        enrolledEmails = nextEnrolled,
+                        classAssistantEmails = nextAssistants,
+                        staffUids = nextStaff,
+                        updatedAt = Timestamp.now()
+                    )
+                }
+            }
+        }
+        DemoAcademyStore.profiles.update { map ->
+            map.mapValues { (_, p) ->
+                val emailMatch = normalizedEmail.isNotBlank() && p.email.equals(normalizedEmail, ignoreCase = true)
+                val uidMatch = studentUid.isNotBlank() && p.uid == studentUid
+                if (emailMatch || uidMatch) {
+                    p.copy(role = newRole.name, updatedAt = Timestamp.now())
+                } else p
+            }
+        }
+        return Result.success(Unit)
+    }
+
     override fun observeMessages(classId: String, uid: String, email: String): Flow<List<ChatMessage>> =
         DemoAcademyStore.messagesByClass.map { it[classId].orEmpty() }
 
@@ -1109,7 +1158,7 @@ class DemoAcademyRepository : AcademyRepository {
     ): Result<Unit> {
         val clean = text.trim()
         if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Message cannot be empty."))
-        if (classroom.muteStudentChat && !senderProfile.parsedRole.isStaff) {
+        if (classroom.muteStudentChat && !senderProfile.hasStaffControl) {
             return Result.failure(IllegalStateException("Student chat is muted during the live lesson."))
         }
         val msg = ChatMessage(
@@ -1479,7 +1528,7 @@ class DemoAcademyRepository : AcademyRepository {
         DemoAcademyStore.liveParticipantsByClass.map { map ->
             map[classId].orEmpty()
                 .sortedWith(
-                    compareByDescending<LiveParticipant> { it.parsedRole.isStaff }
+                    compareByDescending<LiveParticipant> { it.hasStaffControl }
                         .thenByDescending { it.handRaised }
                         .thenBy { it.name }
                 )
@@ -1495,7 +1544,7 @@ class DemoAcademyRepository : AcademyRepository {
         reaction: String,
         cameraComplianceStatus: String
     ): Result<Unit> {
-        val forced = !profile.parsedRole.isStaff && classroom.isCameraForcedForStudent(profile.uid)
+        val forced = !profile.hasStaffControl && classroom.isCameraForcedForStudent(profile.uid)
         DemoAcademyStore.liveParticipantsByClass.update { map ->
             val current = map[classroom.id].orEmpty().toMutableList()
             val idx = current.indexOfFirst { it.uid == profile.uid }
@@ -1555,7 +1604,7 @@ class DemoAcademyRepository : AcademyRepository {
     override suspend fun muteAllLiveStudents(classroom: Classroom): Result<Unit> {
         DemoAcademyStore.liveParticipantsByClass.update { map ->
             val updated = map[classroom.id].orEmpty().map { p ->
-                if (!p.parsedRole.isStaff) {
+                if (!p.hasStaffControl) {
                     p.copy(micMuted = true, speaking = false, updatedAt = Timestamp.now())
                 } else p
             }
@@ -1758,12 +1807,12 @@ class DemoAcademyRepository : AcademyRepository {
         } ?: return Result.failure(
             IllegalArgumentException("No classroom matched '${cleanBa.ifBlank { cleanCode }}'. Ask your teacher for the BA CW/HW Code or Class Code.")
         )
-        if (match.classLocked && !profile.parsedRole.isStaff) {
+        if (match.classLocked && !profile.hasStaffControl) {
             return Result.failure(IllegalStateException("This classroom is currently locked by the instructor."))
         }
         DemoAcademyStore.classrooms.update { list ->
             list.map { c ->
-                if (c.id == match.id && !profile.parsedRole.isStaff) {
+                if (c.id == match.id && !profile.hasStaffControl) {
                     c.copy(
                         studentUids = (c.studentUids + profile.uid).distinct(),
                         enrolledEmails = (c.enrolledEmails + profile.email.lowercase()).distinct(),

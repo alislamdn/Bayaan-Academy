@@ -433,7 +433,7 @@ fun BayaanBucksCenterScreen(
                                 Text(reward.description, style = MaterialTheme.typography.bodySmall, color = Slate600)
                                 Text("${reward.cost} Bayaan Bucks", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = EmeraldDeep)
                             }
-                            if (!isStaff && profile.parsedRole == UserRole.STUDENT) {
+                            if (!isStaff && profile.parsedRole.isStudentOrAssistant) {
                                 OutlinedButton(
                                     onClick = {
                                         if (targetClass != null) {

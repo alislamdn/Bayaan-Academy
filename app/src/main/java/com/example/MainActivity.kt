@@ -127,7 +127,7 @@ fun BayaanAcademyApp(
             val demoUid = when (activeDemoRole) {
                 UserRole.ADMIN -> DemoAcademyStore.ADMIN_UID
                 UserRole.TEACHER -> DemoAcademyStore.TEACHER_UID
-                UserRole.STUDENT -> DemoAcademyStore.STUDENT_UID
+                UserRole.STUDENT, UserRole.CLASS_ASSISTANT -> DemoAcademyStore.STUDENT_UID
                 UserRole.PARENT -> DemoAcademyStore.PARENT_UID
             }
             key(demoUid) {
@@ -184,7 +184,7 @@ fun BayaanAcademyApp(
                     val targetUid = when (role) {
                         UserRole.ADMIN -> DemoAcademyStore.ADMIN_UID
                         UserRole.TEACHER -> DemoAcademyStore.TEACHER_UID
-                        UserRole.STUDENT -> DemoAcademyStore.STUDENT_UID
+                        UserRole.STUDENT, UserRole.CLASS_ASSISTANT -> DemoAcademyStore.STUDENT_UID
                         UserRole.PARENT -> DemoAcademyStore.PARENT_UID
                     }
                     if (customName != null || customEmail != null || institution != null || linkedStudent != null) {

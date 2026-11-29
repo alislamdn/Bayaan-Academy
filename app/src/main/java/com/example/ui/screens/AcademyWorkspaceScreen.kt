@@ -124,13 +124,18 @@ import com.example.ui.theme.Slate600
 import com.example.ui.theme.ThemePreferences
 import com.example.ui.viewmodel.AcademyViewModel
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.HistoryEdu
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import com.example.data.model.ClassworkItem
 import com.example.data.model.ClassworkType
@@ -187,6 +192,7 @@ fun AcademyWorkspaceScreen(
     var aiTutorInitialTab by remember { mutableIntStateOf(0) }
     var showQuestGame by remember { mutableStateOf(false) }
     var showMapsExplorer by remember { mutableStateOf(false) }
+    var showHelpDeskDialog by remember { mutableStateOf(false) }
     var classworkSubTab by remember { mutableIntStateOf(0) }
     val scheduleStatus = remember { AcademyScheduleHelper.evaluate() }
 
@@ -446,6 +452,10 @@ fun AcademyWorkspaceScreen(
                     showQuestGame = false
                     showMapsExplorer = false
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
+                },
+                onOpenHelpDesk = {
+                    showHelpDeskDialog = true
+                    if (!isExpandedWidth) scope.launch { drawerState.close() }
                 }
             )
         }
@@ -525,7 +535,7 @@ fun AcademyWorkspaceScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    RoleBadgeChip(role = profile.parsedRole)
+                                    RoleBadgeChip(role = profile.parsedRole, isOwner = profile.isAcademyOwner())
                                 }
                                 if (!showLiveSection && !showAllCoursesView && currentClass?.description?.isNotBlank() == true) {
                                     Text(
@@ -659,6 +669,15 @@ fun AcademyWorkspaceScreen(
                                             showLiveSection = false
                                             showAllCoursesView = true
                                         }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Help Desk & Contact BA") },
+                                        leadingIcon = { Icon(Icons.Rounded.SupportAgent, contentDescription = null, tint = EmeraldPrimary) },
+                                        onClick = {
+                                            showWorkspaceOptionsMenu = false
+                                            showHelpDeskDialog = true
+                                        },
+                                        modifier = Modifier.testTag("options_help_desk_button")
                                     )
                                     DropdownMenuItem(
                                         text = { Text("Portal Tutorial") },
@@ -829,6 +848,29 @@ fun AcademyWorkspaceScreen(
                                     )
                                 }
                             }
+                            Surface(
+                                onClick = { showHelpDeskDialog = true },
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.45f)),
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("topbar_help_desk_button")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 14.dp)
+                                ) {
+                                    Icon(Icons.Rounded.SupportAgent, contentDescription = "Open Bayaan Help Desk", tint = EmeraldPrimary, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Help Desk",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = EmeraldDeep
+                                    )
+                                }
+                            }
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -956,7 +998,7 @@ fun AcademyWorkspaceScreen(
                                             Icon(Icons.Rounded.Lock, contentDescription = null, tint = AmberWarning, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
-                                                text = if (profile.parsedRole.isStaff) {
+                                                text = if (profile.hasStaffControl) {
                                                     "Class Locked (tap controls to unlock)"
                                                 } else {
                                                     "Class Locked by Instructor"
@@ -1049,7 +1091,7 @@ fun AcademyWorkspaceScreen(
                                             color = Slate600
                                         )
                                     }
-                                    val isEntryLocked = currentClass.classLocked && !profile.parsedRole.isStaff
+                                    val isEntryLocked = currentClass.classLocked && !profile.hasStaffControl
                                     Button(
                                         onClick = viewModel::enterLiveClassroom,
                                         colors = ButtonDefaults.buttonColors(
@@ -1078,7 +1120,7 @@ fun AcademyWorkspaceScreen(
                             )
                         }
 
-                        if (profile.parsedRole == UserRole.STUDENT) {
+                        if (profile.parsedRole.isStudentOrAssistant) {
                             val appContext = LocalContext.current
                             val studentPrefs = remember(appContext) {
                                 appContext.getSharedPreferences("bayaan_student_prefs", Context.MODE_PRIVATE)
@@ -1209,7 +1251,7 @@ fun AcademyWorkspaceScreen(
             }
         }
 
-        if (showWorkspaceControlsDialog && currentClass != null && profile.parsedRole.isStaff) {
+        if (showWorkspaceControlsDialog && currentClass != null && profile.hasStaffControl) {
             ClassControlsDialog(
                 classroom = currentClass,
                 onDismiss = { showWorkspaceControlsDialog = false },
@@ -1260,6 +1302,13 @@ fun AcademyWorkspaceScreen(
                     showMeetingsDialog = false
                     viewModel.createStaffOrParentMeeting(title, isParent, emailsRaw, notes)
                 }
+            )
+        }
+
+        if (showHelpDeskDialog) {
+            HelpDeskContactDialog(
+                onDismiss = { showHelpDeskDialog = false },
+                onCopied = { msg -> viewModel.showFeedback(msg) }
             )
         }
 
@@ -1398,7 +1447,8 @@ private fun ClassroomTabsContent(
             },
             onAwardStudentBucks = { toUid, toName, toEmail, amount, reason ->
                 viewModel.awardBayaanBucks(classroom, toUid, toName, toEmail, amount, reason)
-            }
+            },
+            onUpdateStudentRole = viewModel::updateRosterStudentRole
         )
     }
 }
@@ -1447,7 +1497,7 @@ private fun AllCoursesOverview(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Live BA class Courses (ES / MS / HS)",
+                                text = "Live BA class Courses (ES / MS / HS / Tahfeez)",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = EmeraldDeep
@@ -1486,7 +1536,7 @@ private fun AllCoursesOverview(
             }
         } else {
             items(visibleCourses, key = { it.id }) { course ->
-                val isEntryLocked = course.classLocked && !profile.parsedRole.isStaff
+                val isEntryLocked = course.classLocked && !profile.hasStaffControl
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1587,7 +1637,7 @@ private fun AllCoursesOverview(
                                     text = when {
                                         isEntryLocked -> "Locked"
                                         course.liveSessionActive -> "Join Live"
-                                        profile.parsedRole.isStaff -> "Start Live"
+                                        profile.hasStaffControl -> "Start Live"
                                         else -> "Join Live"
                                     },
                                     fontWeight = FontWeight.Bold
@@ -1624,14 +1674,14 @@ private fun EmptyClassroomDashboard(
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = when (profile.parsedRole) {
-                UserRole.STUDENT -> "No demo courses are added to regular accounts. Your classes will appear automatically as soon as your teacher adds ${profile.email} or you enter a BA CW/HW code."
+                UserRole.STUDENT, UserRole.CLASS_ASSISTANT -> "No demo courses are added to regular accounts. Your classes will appear automatically as soon as your teacher adds ${profile.email} or you enter a BA CW/HW code."
                 UserRole.PARENT -> "Once a teacher or admin approves your link request for ${profile.linkedStudentEmail}, classes will appear here."
-                else -> "Regular accounts start clean with zero demo classes. Create ES, MS, or HS courses now or open the sidebar to invite students."
+                else -> "Regular accounts start clean with zero demo classes. Create ES, MS, HS, or Tahfeez courses now or open the sidebar to invite students."
             },
             style = MaterialTheme.typography.bodyMedium,
             color = Slate600
         )
-        if (profile.parsedRole.isStaff) {
+        if (profile.hasStaffControl) {
             Spacer(modifier = Modifier.height(16.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
@@ -1654,6 +1704,13 @@ private fun EmptyClassroomDashboard(
                     modifier = Modifier.height(48.dp).testTag("empty_create_hs_button")
                 ) {
                     Text("+ HS Courses")
+                }
+                Button(
+                    onClick = { onCreateStarterDivision(CourseDivision.TAHFEEZ) },
+                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                    modifier = Modifier.height(48.dp).testTag("empty_create_tahfeez_button")
+                ) {
+                    Text("+ Tahfeez Pack")
                 }
             }
         }
@@ -1886,7 +1943,7 @@ private fun ManageAccountDialog(
                     }
                 }
 
-                if (profile.parsedRole == UserRole.STUDENT) {
+                if (profile.parsedRole.isStudentOrAssistant) {
                     OutlinedButton(
                         onClick = onOpenBucksCenter,
                         modifier = Modifier.fillMaxWidth().height(44.dp)
@@ -1920,7 +1977,7 @@ private fun MeetingsDialog(
     onJoinMeeting: (String) -> Unit,
     onCreateMeeting: (title: String, isParentMeeting: Boolean, inviteEmailsRaw: String, notes: String) -> Unit
 ) {
-    val isStaff = profile.parsedRole.isStaff
+    val isStaff = profile.hasStaffControl
     var title by remember { mutableStateOf("") }
     var isParentMeeting by remember { mutableStateOf(true) }
     var inviteEmails by remember { mutableStateOf("") }
@@ -2062,11 +2119,17 @@ private fun PortalTutorialDialog(
             "3. Themes & Account: Customize color theme palettes and High-Contrast or Dark mode from Manage Account & Themes.",
             "4. Student-Only Bucks: Only students hold Bayaan Bucks wallets; parent accounts stay safely read-only."
         )
+        UserRole.CLASS_ASSISTANT -> listOf(
+            "1. Class Assistant Perk Active: Your teacher assigned you the Class Assistant role in the roster! Help answer peer questions in #homework-help and model great adab in live rooms.",
+            "2. Live Hub & Transcripts: Open Live Hub to see active classes and saved Class Log transcripts.",
+            "3. Unified Course Gradebook: Open Classwork -> Gradebook to review your overall %, BA CW/HW scores, and Proctored Quiz results.",
+            "4. Help Desk & Bayaan Bucks: Tap Help Desk anytime for live BA student support during class hours, and redeem rewards in the Bucks Center."
+        )
         UserRole.TEACHER, UserRole.ADMIN -> listOf(
             "1. Live Hub, Recorder & CC: Use Live Hub to launch or jump into active classes and conferences; inside any live room tap CC to record speech transcripts, send to #voice-transcripts, or save to Class Log.",
             "2. Zoom & Class Next Gen Tools: Tap Teaching Tools for Q&A Queue, Fair Cold-Call, Interactive Flashcard Drill, and 1-Click Exit Tickets, plus Breakout Pods, Whiteboard Pen/Highlighter, and Assistant Audio Check.",
             "3. Unified Course Gradebook: Open Classwork -> Gradebook for an end-to-end table of BA CW/HW + Proctored Quizzes with quick rubric grading and copyable summary.",
-            "4. Discord & WhatsApp Messaging: Organize posts into #general, #announcements, #homework-help, and #voice-transcripts with reactions, quote replies, pinned alerts, and 1x/1.5x/2x voice notes."
+            "4. Roster Role Switcher & Divisions: In Roster, promote students to Class Assistant or Co-Teacher across ES, MS, HS, and Tahfeez courses."
         )
     }
     AlertDialog(
@@ -2160,7 +2223,7 @@ private fun LiveSectionScreen(
                         ) {
                             Icon(Icons.Rounded.Groups, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (profile.parsedRole.isStaff) "Start / Join Meeting" else "Live Meetings")
+                            Text(if (profile.hasStaffControl) "Start / Join Meeting" else "Live Meetings")
                         }
                     }
                 }
@@ -2177,7 +2240,7 @@ private fun LiveSectionScreen(
         }
 
         items(classRoomsOnly, key = { "livehub_${it.id}" }) { room ->
-            val isLockedForStudent = room.classLocked && !profile.parsedRole.isStaff
+            val isLockedForStudent = room.classLocked && !profile.hasStaffControl
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -2233,7 +2296,7 @@ private fun LiveSectionScreen(
                             text = when {
                                 isLockedForStudent -> "Locked"
                                 room.liveSessionActive -> "Join Live"
-                                profile.parsedRole.isStaff -> "Start Live"
+                                profile.hasStaffControl -> "Start Live"
                                 else -> "Enter"
                             },
                             fontWeight = FontWeight.Bold
@@ -2345,5 +2408,123 @@ private fun LiveSectionScreen(
         }
     }
 }
+
+private const val BA_HELP_DESK_URL =
+    "https://portal.bayaanacademy.com/help-desk?_gl=1*16o1lu7*_ga*OTMzODUzODc5LjE3ODg2Mzg5Mjc.*_ga_W0QTF8TBV3*czE3OTU5NTQ3NDUkbzQwJGcwJHQxNzk1OTU0NzQ1JGo2MCRsMCRoMA..*_gcl_au*MTczNDUzNDM0NC4xNzg4NjM4OTI4"
+private const val BA_WEBSITE_URL = "https://bayaanacademy.com"
+private const val BA_PHONE_DISPLAY = "(813) 489-4089"
+private const val BA_PHONE_URI = "tel:8134894089"
+private const val BA_INFO_EMAIL = "info@bayaanacademy.com"
+private const val BA_SUPPORT_EMAIL = "support@bayaanacademy.com"
+
+@Composable
+private fun HelpDeskContactDialog(
+    onDismiss: () -> Unit,
+    onCopied: (String) -> Unit
+) {
+    val uriHandler = LocalUriHandler.current
+    val clipboard = LocalClipboardManager.current
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.SupportAgent, contentDescription = null, tint = EmeraldPrimary)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Bayaan Academy Help Desk", fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = "Need live student tech support during class hours or direct Bayaan Academy contact info?",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Slate600
+                )
+                Button(
+                    onClick = { runCatching { uriHandler.openUri(BA_HELP_DESK_URL) } },
+                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("help_desk_portal_button")
+                ) {
+                    Icon(Icons.Rounded.SupportAgent, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Open Bayaan Help Desk", fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = { runCatching { uriHandler.openUri(BA_WEBSITE_URL) } },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("help_desk_website_button")
+                ) {
+                    Icon(Icons.Rounded.Language, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Visit bayaanacademy.com", fontWeight = FontWeight.SemiBold)
+                }
+                HorizontalDivider()
+                Text("Direct Contact", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Surface(
+                    color = EmeraldContainer.copy(alpha = 0.45f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Icon(Icons.Rounded.Call, contentDescription = null, tint = EmeraldDeep, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Phone", style = MaterialTheme.typography.labelSmall, color = Slate600)
+                            Text(BA_PHONE_DISPLAY, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = EmeraldDeep)
+                        }
+                        TextButton(
+                            onClick = { runCatching { uriHandler.openUri(BA_PHONE_URI) } },
+                            modifier = Modifier.testTag("help_desk_call_button")
+                        ) {
+                            Text("Call")
+                        }
+                        IconButton(onClick = {
+                            clipboard.setText(AnnotatedString(BA_PHONE_DISPLAY))
+                            onCopied("Copied $BA_PHONE_DISPLAY")
+                        }) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy phone number", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+                listOf("General Inquiries" to BA_INFO_EMAIL, "Technical Support" to BA_SUPPORT_EMAIL).forEach { (label, email) ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                            Icon(Icons.Rounded.Email, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(label, style = MaterialTheme.typography.labelSmall, color = Slate600)
+                                Text(email, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                            }
+                            TextButton(onClick = { runCatching { uriHandler.openUri("mailto:$email") } }) {
+                                Text("Email")
+                            }
+                            IconButton(onClick = {
+                                clipboard.setText(AnnotatedString(email))
+                                onCopied("Copied $email")
+                            }) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy email", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
+
 
 

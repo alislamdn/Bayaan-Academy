@@ -1081,6 +1081,7 @@
       { title: 'MS Arabic Level 1', description: 'Middle School division • Alphabet mastery, Sarf & Quranic roots.', division: 'MS', baCourseCode: 'BA-MS-103' },
       { title: 'HS Tafsir & Ulum al-Quran', description: 'High School division • Thematic Tafsir, Asbab al-Nuzul & seminar.', division: 'HS', baCourseCode: 'BA-HS-101' },
       { title: 'HS Fiqh & Contemporary Ethics', description: 'High School division • Usul al-Fiqh, community leadership & ethics.', division: 'HS', baCourseCode: 'BA-HS-102' },
+      { title: 'Tahfeez Al-Quran & Hifz Fluency', description: 'Tahfeez division • Daily Sabaq, Sabqi, Manzil & Tajweed mastery.', division: 'TAHFEEZ', baCourseCode: 'BA-TAHFEEZ-101' },
     ];
 
     const generateBaCourseCode = (division, title) => {
@@ -1093,7 +1094,7 @@
     };
 
     const buildCwHwPackForDivision = (division, classTitle, authorName) => {
-      const divLabel = division === 'ES' ? 'Elementary (ES)' : division === 'MS' ? 'Middle School (MS)' : division === 'HS' ? 'High School (HS)' : 'Bayaan Academy';
+      const divLabel = division === 'ES' ? 'Elementary (ES)' : division === 'MS' ? 'Middle School (MS)' : division === 'HS' ? 'High School (HS)' : division === 'TAHFEEZ' ? 'Tahfeez Al-Quran (Hifz)' : 'Bayaan Academy';
       return [
         {
           id: uidGen('cw_ba'),
@@ -2754,6 +2755,15 @@
       };
     };
 
+    const isParticipantInPod = (pod, participantOrUser) => {
+      if (!pod || !participantOrUser) return false;
+      const uid = String(participantOrUser.uid || '').trim();
+      const emailLower = String(participantOrUser.email || '').trim().toLowerCase();
+      if (uid && (pod.memberUids || []).includes(uid)) return true;
+      if (emailLower && (pod.memberEmails || []).some((e) => String(e || '').trim().toLowerCase() === emailLower)) return true;
+      return false;
+    };
+
     const autoAssignBreakoutRooms = ({ rooms = [], students = [], roomCount = 2 }) => {
       const safeCount = Math.max(2, Math.min(6, Number(roomCount) || 2));
       const baseTopics = [
@@ -2772,6 +2782,7 @@
           name: cur?.name || `Breakout Room ${idx + 1}`,
           topic: cur?.topic || baseTopics[idx] || `Group Study Pod ${idx + 1}`,
           memberUids: [],
+          memberEmails: [],
           helpRequested: false,
           messages: Array.isArray(cur?.messages) ? cur.messages : [],
         };
@@ -2779,12 +2790,17 @@
       const uniqueStudents = [];
       const seen = new Set();
       (students || []).forEach((s) => {
-        if (!s || !s.uid || seen.has(s.uid)) return;
-        seen.add(s.uid);
-        uniqueStudents.push(s);
+        if (!s || (!s.uid && !s.email)) return;
+        const emailLower = String(s.email || '').trim().toLowerCase();
+        const dedupKey = emailLower || String(s.uid);
+        if (seen.has(dedupKey)) return;
+        seen.add(dedupKey);
+        uniqueStudents.push({ uid: String(s.uid || emailLower), email: emailLower });
       });
       uniqueStudents.forEach((st, idx) => {
-        nextRooms[idx % safeCount].memberUids.push(st.uid);
+        const pod = nextRooms[idx % safeCount];
+        if (st.uid) pod.memberUids.push(st.uid);
+        if (st.email && !pod.memberEmails.includes(st.email)) pod.memberEmails.push(st.email);
       });
       return nextRooms;
     };
@@ -2798,6 +2814,7 @@
           name: `Breakout Room ${nextNum}`,
           topic: `Pod ${nextNum} • Small Group Discussion`,
           memberUids: [],
+          memberEmails: [],
           helpRequested: false,
           messages: [],
         },
@@ -2822,14 +2839,22 @@
       );
     };
 
-    const moveParticipantToBreakoutPod = ({ rooms = [], participantUid, targetRoomId }) => {
-      if (!participantUid || !Array.isArray(rooms)) return rooms || [];
+    const moveParticipantToBreakoutPod = ({ rooms = [], participantUid, participantEmail = '', targetRoomId }) => {
+      if ((!participantUid && !participantEmail) || !Array.isArray(rooms)) return rooms || [];
+      const emailLower = String(participantEmail || '').trim().toLowerCase();
       return rooms.map((pod) => {
-        const filtered = (pod.memberUids || []).filter((id) => id !== participantUid);
+        const filteredUids = (pod.memberUids || []).filter((id) => id !== participantUid);
+        const filteredEmails = (pod.memberEmails || []).filter(
+          (em) => !emailLower || String(em || '').trim().toLowerCase() !== emailLower
+        );
         if (targetRoomId && pod.id === targetRoomId) {
-          return { ...pod, memberUids: [...filtered, participantUid] };
+          return {
+            ...pod,
+            memberUids: participantUid ? [...filteredUids, participantUid] : filteredUids,
+            memberEmails: emailLower ? [...filteredEmails, emailLower] : filteredEmails,
+          };
         }
-        return { ...pod, memberUids: filtered };
+        return { ...pod, memberUids: filteredUids, memberEmails: filteredEmails };
       });
     };
 
@@ -3451,7 +3476,22 @@
       return { classIdOrCode: val, baCourseCode: '', packData: null };
     };
 
+    const extractCheckinFromLocation = () => {
+      try {
+        const params = new URLSearchParams(window.location.search || '');
+        if (params.get('checkin') !== '1') return null;
+        const classId = (params.get('class') || params.get('classId') || '').trim();
+        const baCode = (params.get('code') || params.get('baCode') || '').trim().toUpperCase();
+        const dateLabel = (params.get('date') || '').trim();
+        if (!classId && !baCode) return null;
+        return { classId, baCode, dateLabel };
+      } catch {
+        return null;
+      }
+    };
+
     const extractJoinInputFromLocation = () => {
+      if (extractCheckinFromLocation()) return '';
       const parsed = parseBaJoinInput(window.location.href);
       if (parsed.packData || parsed.baCourseCode || (parsed.classIdOrCode && parsed.classIdOrCode !== window.location.href)) {
         return window.location.href;
@@ -4933,6 +4973,7 @@
       const [authStudentIdentifier, setAuthStudentIdentifier] = useState('');
       const [authClassCode, setAuthClassCode] = useState('');
       const [pendingUrlJoin, setPendingUrlJoin] = useState(extractJoinInputFromLocation);
+      const [pendingQrCheckin, setPendingQrCheckin] = useState(extractCheckinFromLocation);
       const [baJoinInput, setBaJoinInput] = useState(extractJoinInputFromLocation);
 
       // Active overlays & non-destructive minimized Live Meeting state
@@ -4945,6 +4986,7 @@
       const [showJoinBaModal, setShowJoinBaModal] = useState(false);
       const [showClassControlsModal, setShowClassControlsModal] = useState(false);
       const [showTutorialModal, setShowTutorialModal] = useState(false);
+      const [showHelpDeskModal, setShowHelpDeskModal] = useState(false);
       const [showManageAccountModal, setShowManageAccountModal] = useState(false);
       const [showTeacherOnboardingModal, setShowTeacherOnboardingModal] = useState(false);
       const [dismissedBannerIds, setDismissedBannerIds] = useState({});
@@ -5602,18 +5644,18 @@
             return (c.approvedParentUids || []).includes(existing.uid);
           }).length;
           let starterPrimaryId = '';
-          updateStore((prev) => {
-            const withUpdated = {
-              ...prev,
-              users: prev.users.map((u) => (u.uid === existing.uid ? updatedUser : u)),
-            };
-            if (!existingIsDemo && existingCoursesCount === 0 && authIncludeStarter) {
-              const res = provisionStarterPackForUser(withUpdated, updatedUser);
-              starterPrimaryId = res.primaryClassId;
-              return res.nextStore;
-            }
-            return withUpdated;
-          });
+          const prevSnap = storeRef.current;
+          const withUpdated = {
+            ...prevSnap,
+            users: prevSnap.users.map((u) => (u.uid === existing.uid ? updatedUser : u)),
+          };
+          let nextStoreToApply = withUpdated;
+          if (!existingIsDemo && existingCoursesCount === 0 && authIncludeStarter) {
+            const res = provisionStarterPackForUser(withUpdated, updatedUser);
+            starterPrimaryId = res.primaryClassId;
+            nextStoreToApply = res.nextStore;
+          }
+          updateStore(nextStoreToApply);
           setCurrentUserUid(existing.uid);
           setUnlockedVaultUids({});
           setActiveQuiz(null);
@@ -5631,7 +5673,7 @@
         }
 
         const resolvedNewRole =
-          emailClean === BOOTSTRAP_ADMIN_EMAIL && signupRole === 'STUDENT'
+          isOwnerEmail(emailClean) && signupRole === 'STUDENT'
             ? 'ADMIN'
             : signupRole;
         const newUid = uidGen('guser');
@@ -5650,18 +5692,18 @@
           linkedStudentEmail: resolvedNewRole === 'PARENT' ? authStudentIdentifier.trim().toLowerCase() : '',
         };
         let starterClassId = '';
-        updateStore((prev) => {
-          const withUser = {
-            ...prev,
-            users: [...prev.users, newUser],
-          };
-          if (authIncludeStarter) {
-            const res = provisionStarterPackForUser(withUser, newUser);
-            starterClassId = res.primaryClassId;
-            return res.nextStore;
-          }
-          return withUser;
-        });
+        const prevSnap = storeRef.current;
+        const withUser = {
+          ...prevSnap,
+          users: [...prevSnap.users, newUser],
+        };
+        let nextStoreToApply = withUser;
+        if (authIncludeStarter) {
+          const res = provisionStarterPackForUser(withUser, newUser);
+          starterClassId = res.primaryClassId;
+          nextStoreToApply = res.nextStore;
+        }
+        updateStore(nextStoreToApply);
         setCurrentUserUid(newUid);
         setUnlockedVaultUids({});
         setActiveQuiz(null);
@@ -5686,28 +5728,27 @@
         const passTrim = authPassword.trim();
         const passHash = passTrim ? simpleHash(passTrim) : '';
         const ownerEmailMatch = isOwnerEmail(emailClean);
-        const existing = store.users.find((u) => (u.email || '').toLowerCase() === emailClean);
+        const existing = storeRef.current.users.find((u) => (u.email || '').toLowerCase() === emailClean);
         if (existing) {
           const existingIsDemo = Object.values(DEMO_UIDS).includes(existing.uid);
           if (existing.passwordHash && (!passHash || existing.passwordHash !== passHash)) {
             notify('⚠️ Incorrect password for this account. Enter the matching password or use another email.');
             return;
           }
-          const resolvedRole = !existingIsDemo && authSwitchRoleOnSignin ? signupRole : existing.role;
-          let targetUserObj = existing;
-          if (resolvedRole !== existing.role || (authName.trim() && authName.trim() !== existing.name) || (passHash && !existing.passwordHash)) {
-            targetUserObj = {
-              ...existing,
-              role: resolvedRole,
-              name: authName.trim() || existing.name,
-              passwordHash: existing.passwordHash || passHash,
-            };
-            updateStore((prev) => ({
-              ...prev,
-              users: prev.users.map((u) => (u.uid === existing.uid ? targetUserObj : u)),
-            }));
+          let resolvedRole = !existingIsDemo && authSwitchRoleOnSignin ? signupRole : existing.role;
+          if (!existingIsDemo && ownerEmailMatch && resolvedRole === 'STUDENT') {
+            resolvedRole = 'ADMIN';
           }
-          const existingCoursesCount = store.classrooms.filter((c) => {
+          const targetUserObj = {
+            ...existing,
+            role: resolvedRole,
+            name: authName.trim() || existing.name,
+            passwordHash: existing.passwordHash || passHash,
+            teacherOnboardingDone: existing.teacherOnboardingDone !== undefined
+              ? existing.teacherOnboardingDone
+              : !(resolvedRole === 'TEACHER' || resolvedRole === 'CO_TEACHER'),
+          };
+          const existingCoursesCount = storeRef.current.classrooms.filter((c) => {
             if (!existingIsDemo && c.isDemoOnly) return false;
             if (c.channelType !== 'CLASS') return false;
             if (resolvedRole === 'ADMIN' || ownerEmailMatch) return true;
@@ -5727,94 +5768,114 @@
             return (c.approvedParentUids || []).includes(existing.uid);
           }).length;
           let starterPrimaryId = '';
+          const prevSnap = storeRef.current;
+          const withUpdatedUser = {
+            ...prevSnap,
+            users: prevSnap.users.map((u) => (u.uid === existing.uid ? targetUserObj : u)),
+          };
+          let nextStoreToApply = withUpdatedUser;
           if (!existingIsDemo && existingCoursesCount === 0 && authIncludeStarter) {
-            updateStore((prev) => {
-              const res = provisionStarterPackForUser(prev, targetUserObj);
-              starterPrimaryId = res.primaryClassId;
-              return res.nextStore;
-            });
+            const res = provisionStarterPackForUser(withUpdatedUser, targetUserObj);
+            starterPrimaryId = res.primaryClassId;
+            nextStoreToApply = res.nextStore;
           }
+          updateStore(nextStoreToApply);
           setCurrentUserUid(existing.uid);
+          setUnlockedVaultUids({});
+          setActiveQuiz(null);
+          setLiveClassId('');
+          setLiveMinimized(false);
           setDivisionFilter('ALL');
           if (starterPrimaryId) setSelectedClassId(starterPrimaryId);
+          const needsTeacherWizard = !existingIsDemo && (resolvedRole === 'TEACHER' || resolvedRole === 'CO_TEACHER') && !targetUserObj.teacherOnboardingDone;
           if (resolvedRole === 'PARENT') {
             setViewMode('PARENT_GUARDIAN');
             notify(`Welcome back, ${targetUserObj.name}! Parent Guardian View loaded.`);
-          } else if (!existingIsDemo && existingCoursesCount === 0 && !authIncludeStarter && (isStaffRole(resolvedRole) || ownerEmailMatch)) {
+          } else if (!existingIsDemo && existingCoursesCount === 0 && !authIncludeStarter && hasStaffControl(targetUserObj)) {
             setSelectedClassId('');
             setViewMode('ALL_COURSES');
             setShowCreateClassModal(true);
             notify(`Welcome back, ${targetUserObj.name}! Create your first course to get started.`);
           } else {
             setViewMode('CLASSROOM');
+            if (needsTeacherWizard) setShowTeacherOnboardingModal(true);
             notify(`Welcome back, ${targetUserObj.name} (${formatRoleLabel(resolvedRole)}${ownerEmailMatch ? ' • 👑 Owner' : ''})!`);
           }
           return;
         }
         const nameClean = authName.trim() || emailClean.split('@')[0];
+        const resolvedNewRole = ownerEmailMatch && signupRole === 'STUDENT' ? 'ADMIN' : signupRole;
         const newUid = uidGen('user');
         const newUser = {
           uid: newUid,
           name: nameClean,
           email: emailClean,
-          role: signupRole,
+          role: resolvedNewRole,
           passwordHash: passHash,
-          institutionName: signupRole === 'ADMIN' ? (authInstitution.trim() || 'Bayaan Academy') : 'Bayaan Academy',
-          dailyProgressEnabled: signupRole === 'ADMIN' ? authDailyProgress : true,
-          linkedStudentEmail: signupRole === 'PARENT' ? authStudentIdentifier.trim().toLowerCase() : '',
+          teacherOnboardingDone: !(resolvedNewRole === 'TEACHER' || resolvedNewRole === 'CO_TEACHER'),
+          institutionName: resolvedNewRole === 'ADMIN' ? (authInstitution.trim() || 'Bayaan Academy') : 'Bayaan Academy',
+          dailyProgressEnabled: resolvedNewRole === 'ADMIN' ? authDailyProgress : true,
+          linkedStudentEmail: resolvedNewRole === 'PARENT' ? authStudentIdentifier.trim().toLowerCase() : '',
         };
         let starterClassId = '';
-        updateStore((prev) => {
-          let nextRequests = prev.parentRequests;
-          if (signupRole === 'PARENT' && authStudentIdentifier.trim() && authClassCode.trim()) {
-            const realClasses = prev.classrooms.filter((c) => !c.isDemoOnly && c.channelType === 'CLASS');
-            const parsedCode = parseBaJoinInput(authClassCode);
-            const targetClass = realClasses.find(
-              (c) =>
-                (parsedCode.classIdOrCode && c.id.toLowerCase() === parsedCode.classIdOrCode.toLowerCase()) ||
-                (parsedCode.baCourseCode && (c.baCourseCode || '').toUpperCase() === parsedCode.baCourseCode)
-            );
-            if (targetClass) {
-              nextRequests = [
-                {
-                  id: uidGen('preq'),
-                  parentUid: newUid,
-                  parentName: nameClean,
-                  parentEmail: emailClean,
-                  studentIdentifier: authStudentIdentifier.trim(),
-                  classId: targetClass.id,
-                  classTitle: targetClass.title,
-                  status: 'PENDING',
-                  isDemoOnly: false,
-                },
-                ...prev.parentRequests,
-              ];
-            }
+        const prevSnap = storeRef.current;
+        let nextRequests = prevSnap.parentRequests;
+        if (resolvedNewRole === 'PARENT' && authStudentIdentifier.trim() && authClassCode.trim()) {
+          const realClasses = prevSnap.classrooms.filter((c) => !c.isDemoOnly && c.channelType === 'CLASS');
+          const parsedCode = parseBaJoinInput(authClassCode);
+          const targetClass = realClasses.find(
+            (c) =>
+              (parsedCode.classIdOrCode && c.id.toLowerCase() === parsedCode.classIdOrCode.toLowerCase()) ||
+              (parsedCode.baCourseCode && (c.baCourseCode || '').toUpperCase() === parsedCode.baCourseCode)
+          );
+          if (targetClass) {
+            nextRequests = [
+              {
+                id: uidGen('preq'),
+                parentUid: newUid,
+                parentName: nameClean,
+                parentEmail: emailClean,
+                studentIdentifier: authStudentIdentifier.trim(),
+                classId: targetClass.id,
+                classTitle: targetClass.title,
+                status: 'PENDING',
+                isDemoOnly: false,
+              },
+              ...prevSnap.parentRequests,
+            ];
           }
-          const withUser = {
-            ...prev,
-            users: [...prev.users, newUser],
-            parentRequests: nextRequests,
-          };
-          if (authIncludeStarter) {
-            const provisioned = provisionStarterPackForUser(withUser, newUser);
-            starterClassId = provisioned.primaryClassId;
-            return provisioned.nextStore;
-          }
-          return withUser;
-        });
+        }
+        const withUser = {
+          ...prevSnap,
+          users: [...prevSnap.users, newUser],
+          parentRequests: nextRequests,
+        };
+        let nextStoreToApply = withUser;
+        if (authIncludeStarter) {
+          const provisioned = provisionStarterPackForUser(withUser, newUser);
+          starterClassId = provisioned.primaryClassId;
+          nextStoreToApply = provisioned.nextStore;
+        }
+        updateStore(nextStoreToApply);
         setCurrentUserUid(newUid);
-        setSelectedClassId(starterClassId);
+        setUnlockedVaultUids({});
+        setActiveQuiz(null);
+        setLiveClassId('');
+        setLiveMinimized(false);
+        if (starterClassId) setSelectedClassId(starterClassId);
         setDivisionFilter('ALL');
-        if (signupRole === 'PARENT') {
+        if (resolvedNewRole === 'PARENT') {
           setViewMode('PARENT_GUARDIAN');
           notify('Parent account created! Review your Parent Guardian View or join a course via BA code.');
-        } else if (!authIncludeStarter && (isStaffRole(signupRole) || ownerEmailMatch)) {
+        } else if (!authIncludeStarter && hasStaffControl(newUser)) {
           setViewMode('ALL_COURSES');
           setShowCreateClassModal(true);
           notify(`Welcome, ${nameClean}! Create your first course now.`);
         } else {
           setViewMode('CLASSROOM');
+          if (resolvedNewRole === 'TEACHER' || resolvedNewRole === 'CO_TEACHER') {
+            setShowTeacherOnboardingModal(true);
+          }
           notify(
             authIncludeStarter
               ? `Welcome ${nameClean}! Starter courses, live rooms, channels & Bayaan Hub are ready.`
@@ -5928,6 +5989,67 @@
         notify(`Joined "${matched.title}"!`);
         return true;
       }, [currentUser, updateStore, hydrateClassPackIntoStore, notify]);
+
+      useEffect(() => {
+        if (!currentUser || !pendingQrCheckin) return;
+        const target = pendingQrCheckin;
+        setPendingQrCheckin(null);
+        const userIsDemo = Object.values(DEMO_UIDS).includes(currentUser.uid);
+        const matched = storeRef.current.classrooms.find((c) => {
+          if (!userIsDemo && c.isDemoOnly) return false;
+          if (target.classId && c.id === target.classId) return true;
+          if (target.baCode && (c.baCourseCode || '').toUpperCase() === target.baCode) return true;
+          return false;
+        });
+        if (matched) {
+          const emailLower = (currentUser.email || '').trim().toLowerCase();
+          const dateLabel = target.dateLabel || fmtToday();
+          updateStore((prev) => {
+            const curAtt = prev.attendance?.[matched.id] || [];
+            const others = curAtt.filter(
+              (a) => !(a.dateLabel === dateLabel && (a.studentEmail || '').toLowerCase() === emailLower)
+            );
+            const nextClasses = emailLower && currentUser.role === 'STUDENT'
+              ? prev.classrooms.map((c) =>
+                  c.id === matched.id
+                    ? {
+                        ...c,
+                        studentUids: (c.studentUids || []).includes(currentUser.uid) ? c.studentUids : [...(c.studentUids || []), currentUser.uid],
+                        enrolledEmails: (c.enrolledEmails || []).includes(emailLower) ? c.enrolledEmails : [...(c.enrolledEmails || []), emailLower],
+                      }
+                    : c
+                )
+              : prev.classrooms;
+            return {
+              ...prev,
+              classrooms: nextClasses,
+              attendance: {
+                ...prev.attendance,
+                [matched.id]: [
+                  ...others,
+                  {
+                    studentEmail: emailLower,
+                    studentName: currentUser.name || emailLower.split('@')[0],
+                    dateLabel,
+                    status: 'PRESENT',
+                  },
+                ],
+              },
+            };
+          });
+          setSelectedClassId(matched.id);
+          setActiveTab(3);
+          setViewMode('CLASSROOM');
+          notify(`✅ QR Attendance Checked In Present for ${matched.title} (${dateLabel})!`);
+        } else {
+          notify('QR Check-In link opened — enter your BA CW/HW Code if the course has not synced yet.');
+        }
+        try {
+          if (window.location.protocol !== 'file:' && window.history?.replaceState) {
+            window.history.replaceState({}, '', getBaseWebUrl());
+          }
+        } catch {}
+      }, [currentUser, pendingQrCheckin, updateStore, notify]);
 
       useEffect(() => {
         if (!currentUser || !pendingUrlJoin) return;
@@ -7374,9 +7496,9 @@
             };
           }),
         }));
-        if (awardCommendation && targetApp && allClassItems[0]) {
+        if (awardCommendation && targetApp) {
           handleAwardBayaanBucks(
-            allClassItems[0],
+            allClassItems[0] || { id: '', title: 'Bayaan Academy' },
             targetApp.applicantUid,
             targetApp.applicantName,
             targetApp.applicantEmail,
@@ -7940,7 +8062,7 @@
                     </button>
                   </>
                 )}
-                {!isStaff && (myDevBetaProfile.isDeveloper || myDevBetaProfile.isBetaTester) && (
+                {!isStaff && (
                   <button
                     onClick={() => { setViewMode('IT_DEPT_CENTER'); setMobileSidebarOpen(false); }}
                     className={`w-full px-3 py-2.5 rounded-xl flex items-center justify-between text-xs font-bold border transition ${
@@ -7949,9 +8071,9 @@
                         : 'bg-slate-100 dark:bg-slate-800/80 text-slate-800 dark:text-slate-100 border-slate-300 dark:border-slate-700 hover:border-sky-400'
                     }`}
                   >
-                    <span>🖥️ IT Dept Sandbox</span>
+                    <span>🖥️ IT Dept &amp; Sandbox</span>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-600 text-white">
-                      Member
+                      {myDevBetaProfile.isDeveloper || myDevBetaProfile.isBetaTester ? 'Member' : 'Open'}
                     </span>
                   </button>
                 )}
@@ -7978,15 +8100,15 @@
                 )}
               </div>
 
-              {/* ES / MS / HS Division Filter */}
+              {/* ES / MS / HS / TAHFEEZ Division Filter */}
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1 mb-1.5">School Division</p>
-                <div className="grid grid-cols-4 gap-1">
+                <div className="grid grid-cols-5 gap-1">
                   {DIVISIONS.map((d) => (
                     <button
                       key={d.code}
                       onClick={() => setDivisionFilter(d.code)}
-                      className={`py-1.5 rounded-lg text-[11px] font-bold border transition ${
+                      className={`py-1.5 rounded-lg text-[10px] font-bold border transition ${
                         divisionFilter === d.code
                           ? 'bg-emerald-600 text-white border-emerald-600'
                           : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
@@ -8106,6 +8228,13 @@
                   📖 Tutorial
                 </button>
               </div>
+              <button
+                type="button"
+                onClick={() => { setShowHelpDeskModal(true); setMobileSidebarOpen(false); }}
+                className="w-full py-2 px-2.5 rounded-xl border border-sky-300 dark:border-sky-800 bg-sky-50/80 dark:bg-sky-950/40 text-sky-900 dark:text-sky-200 hover:bg-sky-100 text-xs font-bold flex items-center justify-center gap-1.5"
+              >
+                🛟 Help Desk &amp; Contact BA
+              </button>
               <div className="flex gap-2.5">
                 {isDemoSession && (
                   <button
@@ -8306,6 +8435,13 @@
                     <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 hidden sm:block" />
                   </>
                 )}
+                <button
+                  onClick={() => setShowHelpDeskModal(true)}
+                  className="px-3.5 py-2 rounded-xl border border-sky-200 dark:border-sky-800 bg-sky-50/80 dark:bg-sky-950/40 text-sky-900 dark:text-sky-200 hover:bg-sky-100 text-xs font-bold flex items-center gap-1.5"
+                >
+                  🛟 Help Desk
+                </button>
+                <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 hidden sm:block" />
                 <button
                   onClick={() => setShowManageAccountModal(true)}
                   className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold flex items-center gap-1.5"
@@ -8587,7 +8723,7 @@
                 onOpenMeetings={() => setViewMode('MEETINGS')}
                 notify={notify}
               />
-            ) : viewMode === 'IT_DEPT_CENTER' && (isStaff || myDevBetaProfile.isDeveloper || myDevBetaProfile.isBetaTester) ? (
+            ) : viewMode === 'IT_DEPT_CENTER' ? (
               <ItDepartmentCenterScreen
                 user={currentUser}
                 isStaff={isStaff}
@@ -9316,7 +9452,7 @@
                 else if (action === 'GAMES_ARCADE') setViewMode('GAMES_ARCADE');
                 else if (action === 'DEV_BETA_APPLY') setViewMode('DEV_BETA_APPLY');
                 else if (action === 'TEACHER_ADMIN_CENTER' && isStaff) setViewMode('TEACHER_ADMIN_CENTER');
-                else if (action === 'IT_DEPT_CENTER' && (isStaff || myDevBetaProfile.isDeveloper || myDevBetaProfile.isBetaTester)) setViewMode('IT_DEPT_CENTER');
+                else if (action === 'IT_DEPT_CENTER') setViewMode('IT_DEPT_CENTER');
                 else if (action === 'GUARDIAN' && currentUser?.role === 'PARENT') setViewMode('PARENT_GUARDIAN');
                 else if (action === 'BUCKS' && (currentUser?.role === 'STUDENT' || isStaff)) setViewMode('BUCKS_CENTER');
                 else if (action === 'HUB') setViewMode('BAYAAN_HUB');
@@ -9413,6 +9549,78 @@
               onImportSnapshot={handleImportCourseSnapshot}
               notify={notify}
             />
+          )}
+
+          {showHelpDeskModal && (
+            <ModalShell title="🛟 Bayaan Academy Help Desk, Direct Links & Contact" onClose={() => setShowHelpDeskModal(false)} size="lg">
+              <div className="space-y-4 text-slate-800 dark:text-slate-100">
+                <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-50 to-sky-50 dark:from-emerald-950/50 dark:to-sky-950/50 border border-emerald-200 dark:border-emerald-800 space-y-1.5">
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                    Open During Live Class Hours (Mon–Thu EST)
+                  </p>
+                  <h4 className="font-extrabold text-base">{BAYAAN_SCHOOL_INFO.name} — Student &amp; Family Support</h4>
+                  <p className="text-xs text-slate-600 dark:text-slate-300">{BAYAAN_SCHOOL_INFO.weeklyCadence}</p>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <a
+                    href={BAYAAN_SCHOOL_INFO.helpDeskUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="p-4 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white space-y-1 shadow-sm block"
+                  >
+                    <p className="text-sm font-extrabold">🛟 Open Bayaan Help Desk ↗</p>
+                    <p className="text-[11px] text-sky-100">Direct portal ticket &amp; live class-hours technical assistance.</p>
+                  </a>
+                  <a
+                    href={BAYAAN_SCHOOL_INFO.website}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="p-4 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white space-y-1 shadow-sm block"
+                  >
+                    <p className="text-sm font-extrabold">🌐 Visit BayaanAcademy.com ↗</p>
+                    <p className="text-[11px] text-emerald-100">Official school website, admissions, divisions &amp; resources.</p>
+                  </a>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2 text-xs">
+                  <p className="font-extrabold uppercase tracking-wider text-[11px] text-slate-500">Official Contact Information</p>
+                  <div className="grid sm:grid-cols-2 gap-2.5">
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[10px] text-slate-500 font-bold">Phone</p>
+                        <a href={`tel:${BAYAAN_SCHOOL_INFO.phone.replace(/[^\d+]/g, '')}`} className="font-extrabold text-emerald-700 dark:text-emerald-300 hover:underline">
+                          ☎️ {BAYAAN_SCHOOL_INFO.phone}
+                        </a>
+                      </div>
+                      <button type="button" onClick={() => { copyToClipboard(BAYAAN_SCHOOL_INFO.phone); notify('Copied Bayaan phone number!'); }} className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[10px] font-bold">Copy</button>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-[10px] text-slate-500 font-bold">General Email</p>
+                        <a href={`mailto:${BAYAAN_SCHOOL_INFO.infoEmail}`} className="font-extrabold text-emerald-700 dark:text-emerald-300 hover:underline truncate block">
+                          ✉️ {BAYAAN_SCHOOL_INFO.infoEmail}
+                        </a>
+                      </div>
+                      <button type="button" onClick={() => { copyToClipboard(BAYAAN_SCHOOL_INFO.infoEmail); notify('Copied info@bayaanacademy.com!'); }} className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[10px] font-bold">Copy</button>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-[10px] text-slate-500 font-bold">Tech Support Email</p>
+                        <a href={`mailto:${BAYAAN_SCHOOL_INFO.supportEmail}`} className="font-extrabold text-sky-700 dark:text-sky-300 hover:underline truncate block">
+                          🛠️ {BAYAAN_SCHOOL_INFO.supportEmail}
+                        </a>
+                      </div>
+                      <button type="button" onClick={() => { copyToClipboard(BAYAAN_SCHOOL_INFO.supportEmail); notify('Copied support@bayaanacademy.com!'); }} className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[10px] font-bold">Copy</button>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                      <p className="text-[10px] text-slate-500 font-bold">Campus Address</p>
+                      <p className="font-semibold text-[11px]">📍 {BAYAAN_SCHOOL_INFO.address}</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </ModalShell>
           )}
 
           {liveClassId && liveClassroom && (
@@ -9592,7 +9800,7 @@
               },
               auto_select: !!rememberMe,
               cancel_on_tap_outside: true,
-              use_fedcm_for_prompt: true,
+              use_fedcm_for_prompt: false,
             });
             if (gsiBtnHostRef.current) {
               gsiBtnHostRef.current.innerHTML = '';
@@ -9627,12 +9835,22 @@
         };
       }, [googleClientId, darkMode, rememberMe]);
 
-      const handleGooglePopupSignIn = () => {
+      const handleGooglePopupSignIn = async () => {
         setGoogleError('');
-        const oauth2 = window.google?.accounts?.oauth2;
+        let oauth2 = window.google?.accounts?.oauth2;
         if (!oauth2 || typeof oauth2.initTokenClient !== 'function') {
+          setGoogleLoading(true);
+          for (let i = 0; i < 10; i += 1) {
+            await new Promise((r) => setTimeout(r, 250));
+            oauth2 = window.google?.accounts?.oauth2;
+            if (oauth2 && typeof oauth2.initTokenClient === 'function') break;
+          }
+          setGoogleLoading(false);
+        }
+        if (!oauth2 || typeof oauth2.initTokenClient !== 'function') {
+          try { window.google?.accounts?.id?.prompt?.(); } catch {}
           setGoogleError(
-            'Google Identity script is still loading or blocked by an ad-blocker. Allow accounts.google.com or check Netlify Authorized Origins below.'
+            'Google Identity script is still loading or blocked by an ad-blocker. Allow accounts.google.com, use the Google button above, or check Netlify Authorized Origins below.'
           );
           setShowGoogleSetup(true);
           return;
@@ -15635,6 +15853,7 @@
             {showAttendanceQrModal && (
               <AttendanceQrModal
                 classroom={classroom}
+                user={user}
                 activeDateLabel={activeDateLabel}
                 attendanceRecords={activeDateRecords}
                 onMarkAttendance={(email, status, date) => markAttendance(email, status, date)}
@@ -17316,6 +17535,7 @@
       const [pollDraftQ, setPollDraftQ] = useState('');
       const [pollDraftOpts, setPollDraftOpts] = useState('Got it clearly, Need 1 more example, Question in chat');
       const [activeBreakoutId, setActiveBreakoutId] = useState('');
+      const [chatDrawerPodId, setChatDrawerPodId] = useState('');
       const [breakoutDraft, setBreakoutDraft] = useState('');
       const [editingPodId, setEditingPodId] = useState('');
       const [podNameDraft, setPodNameDraft] = useState('');
@@ -17355,6 +17575,8 @@
       const remoteAudioElsRef = useRef(new Map());
       const iceCandidateQueueRef = useRef(new Map());
       const makingOfferRef = useRef(new Map());
+      const pendingRenegotiateRef = useRef(new Map());
+      const sendOfferToPeerRef = useRef(null);
       const peerPodsRef = useRef(new Map());
       const remoteAudioHostRef = useRef(null);
       const echoAudioRef = useRef(null);
@@ -17362,6 +17584,10 @@
       const transcriptRecActiveRef = useRef(false);
       const fatalSpeechErrRef = useRef(false);
       const breakoutAutoClosedRef = useRef(0);
+      const prevBreakoutOpenRef = useRef(false);
+      const leftToMainStageRef = useRef(false);
+      const classroomRef = useRef(classroom);
+      const usersRef = useRef(users);
       const localPodIdRef = useRef('');
       const micOnRef = useRef(micOn);
       const speakerMutedRef = useRef(speakerMuted);
@@ -17369,11 +17595,16 @@
       const selectedSpeakerIdRef = useRef(selectedSpeakerId);
       const [brushColor, setBrushColor] = useState('#34d399');
 
-      // Effective local breakout audio channel ID ('' = everyone hears everyone; '__main__' = unassigned/main stage when breakouts are open)
+      classroomRef.current = classroom;
+      usersRef.current = users;
+
+      // Active joined Breakout Pod (matches UID or email) and isolated WebRTC audio channel ID
+      const myAssignedPod = (classroom.breakoutRooms || []).find((r) => isParticipantInPod(r, user)) || null;
+      const joinedBreakoutPod = classroom.breakoutRoomsOpen && activeBreakoutId
+        ? ((classroom.breakoutRooms || []).find((r) => r.id === activeBreakoutId && (isStaff || isParticipantInPod(r, user))) || null)
+        : null;
       const effectiveLocalPodId = classroom.breakoutRoomsOpen
-        ? (isStaff
-            ? (activeBreakoutId || '__main__')
-            : ((classroom.breakoutRooms || []).find((r) => (r.memberUids || []).includes(user.uid))?.id || '__main__'))
+        ? (joinedBreakoutPod ? joinedBreakoutPod.id : '__main__')
         : '';
 
       localPodIdRef.current = effectiveLocalPodId;
@@ -17381,6 +17612,28 @@
       speakerMutedRef.current = speakerMuted;
       speakerVolumeRef.current = speakerVolume;
       selectedSpeakerIdRef.current = selectedSpeakerId;
+
+      // Automatically enter assigned Breakout Pod when teacher opens Breakouts, and return to Main Stage when closed
+      useEffect(() => {
+        const wasOpen = prevBreakoutOpenRef.current;
+        prevBreakoutOpenRef.current = !!classroom.breakoutRoomsOpen;
+        if (!classroom.breakoutRoomsOpen) {
+          leftToMainStageRef.current = false;
+          if (activeBreakoutId) setActiveBreakoutId('');
+          return;
+        }
+        if (!isStaff && myAssignedPod) {
+          if ((!wasOpen || !activeBreakoutId) && !leftToMainStageRef.current) {
+            setActiveBreakoutId(myAssignedPod.id);
+            if (!wasOpen) {
+              playPortalChime('join', speakerVolumeRef.current, speakerMutedRef.current);
+              notify(`🧩 Moved into ${myAssignedPod.name} (Pod Audio Isolated)!`);
+            }
+          }
+        } else if (!isStaff && activeBreakoutId && !myAssignedPod) {
+          setActiveBreakoutId('');
+        }
+      }, [classroom.breakoutRoomsOpen, myAssignedPod?.id, isStaff]);
 
       const refreshAudioDevices = useCallback(async () => {
         try {
@@ -17485,29 +17738,44 @@
         }
       }, []);
 
+      const resolvePeerPodId = useCallback((remoteUid) => {
+        const cls = classroomRef.current;
+        if (!cls || !cls.breakoutRoomsOpen) return '';
+        const synced = peerPodsRef.current.get(remoteUid);
+        if (synced) return synced;
+        const liveP = (cls.liveParticipants || []).find((p) => p.uid === remoteUid);
+        const knownUser = (usersRef.current || []).find((u) => u.uid === remoteUid);
+        const lookupObj = liveP || knownUser || { uid: remoteUid };
+        const foundPod = (cls.breakoutRooms || []).find((r) => isParticipantInPod(r, lookupObj));
+        return foundPod ? foundPod.id : '__main__';
+      }, []);
+
       const applyAudioElSettings = useCallback((audioEl, remoteUid) => {
         if (!audioEl) return;
         try {
+          const cls = classroomRef.current;
           const localPod = localPodIdRef.current || '';
-          let peerPod = peerPodsRef.current.get(remoteUid) || '';
-          if (!peerPod && classroom && classroom.breakoutRoomsOpen) {
-            const foundPod = (classroom.breakoutRooms || []).find((r) => (r.memberUids || []).includes(remoteUid));
-            peerPod = foundPod ? foundPod.id : '__main__';
+          const peerPod = resolvePeerPodId(remoteUid);
+          const isolatedAway = Boolean(cls?.breakoutRoomsOpen && localPod && peerPod && localPod !== peerPod);
+          const shouldMute = !!speakerMutedRef.current || isolatedAway;
+          audioEl.muted = shouldMute;
+          audioEl.volume = isolatedAway ? 0 : Math.max(0, Math.min(1, Number(speakerVolumeRef.current) || 0.85));
+          if (audioEl.srcObject && typeof audioEl.srcObject.getAudioTracks === 'function') {
+            audioEl.srcObject.getAudioTracks().forEach((tr) => {
+              tr.enabled = !shouldMute;
+            });
           }
-          const isolatedAway = Boolean(classroom?.breakoutRoomsOpen && localPod && peerPod && localPod !== peerPod);
-          audioEl.muted = !!speakerMutedRef.current || isolatedAway;
-          audioEl.volume = Math.max(0, Math.min(1, Number(speakerVolumeRef.current) || 0.85));
           if (selectedSpeakerIdRef.current && typeof audioEl.setSinkId === 'function') {
             audioEl.setSinkId(selectedSpeakerIdRef.current).catch(() => {});
           }
-          if (!audioEl.muted && audioEl.srcObject) {
+          if (!shouldMute && audioEl.srcObject) {
             const p = audioEl.play();
             if (p && typeof p.then === 'function') {
               p.then(() => setAudioPlaybackBlocked(false)).catch(() => setAudioPlaybackBlocked(true));
             }
           }
         } catch {}
-      }, [classroom?.breakoutRoomsOpen, classroom?.breakoutRooms]);
+      }, [resolvePeerPodId]);
 
       const enableRoomAudioNow = useCallback(async () => {
         await unlockWebAudio();
@@ -17516,19 +17784,8 @@
         let blocked = false;
         const attempts = [];
         remoteAudioElsRef.current.forEach((audioEl, remoteUid) => {
+          applyAudioElSettings(audioEl, remoteUid);
           try {
-            const localPod = localPodIdRef.current || '';
-            let peerPod = peerPodsRef.current.get(remoteUid) || '';
-            if (!peerPod && classroom && classroom.breakoutRoomsOpen) {
-              const foundPod = (classroom.breakoutRooms || []).find((r) => (r.memberUids || []).includes(remoteUid));
-              peerPod = foundPod ? foundPod.id : '__main__';
-            }
-            const isolatedAway = Boolean(classroom?.breakoutRoomsOpen && localPod && peerPod && localPod !== peerPod);
-            audioEl.muted = isolatedAway;
-            audioEl.volume = Math.max(0, Math.min(1, Number(speakerVolumeRef.current) || 0.85));
-            if (selectedSpeakerIdRef.current && typeof audioEl.setSinkId === 'function') {
-              audioEl.setSinkId(selectedSpeakerIdRef.current).catch(() => {});
-            }
             if (!audioEl.muted && audioEl.srcObject) {
               attempts.push(audioEl.play().catch(() => { blocked = true; }));
             }
@@ -17542,14 +17799,14 @@
             ? '⚠️ Browser still paused audio — click anywhere on the page and tap Enable Audio again.'
             : `🔊 Room audio unlocked & active (${remoteAudioElsRef.current.size} peer stream${remoteAudioElsRef.current.size === 1 ? '' : 's'})`
         );
-      }, []);
+      }, [applyAudioElSettings]);
 
       // Sync speaker volume, mute, output sink, & breakout pod isolation across all remote audio elements
       useEffect(() => {
         remoteAudioElsRef.current.forEach((audioEl, remoteUid) => {
           applyAudioElSettings(audioEl, remoteUid);
         });
-      }, [speakerMuted, speakerVolume, selectedSpeakerId, effectiveLocalPodId, peerAudioCount, applyAudioElSettings]);
+      }, [speakerMuted, speakerVolume, selectedSpeakerId, effectiveLocalPodId, classroom.breakoutRoomsOpen, classroom.breakoutRooms, peerAudioCount, applyAudioElSettings]);
 
       // Notify peers whenever our local breakout pod assignment changes
       useEffect(() => {
@@ -17600,15 +17857,22 @@
           }
           iceCandidateQueueRef.current.delete(remoteUid);
           makingOfferRef.current.delete(remoteUid);
+          pendingRenegotiateRef.current.delete(remoteUid);
         };
 
         const sendOfferToPeer = async (remoteUid, pc) => {
           if (disposed || !relay || !pc) return;
           try {
-            if (makingOfferRef.current.get(remoteUid)) return;
+            if (makingOfferRef.current.get(remoteUid) || pc.signalingState !== 'stable') {
+              pendingRenegotiateRef.current.set(remoteUid, true);
+              return;
+            }
             makingOfferRef.current.set(remoteUid, true);
             const offer = await pc.createOffer({ offerToReceiveAudio: true });
-            if (pc.signalingState !== 'stable') return;
+            if (pc.signalingState !== 'stable') {
+              pendingRenegotiateRef.current.set(remoteUid, true);
+              return;
+            }
             await pc.setLocalDescription(offer);
             relay.publish({
               type: 'OFFER',
@@ -17623,8 +17887,9 @@
             makingOfferRef.current.set(remoteUid, false);
           }
         };
+        sendOfferToPeerRef.current = sendOfferToPeer;
 
-        const createPeer = (remoteUid) => {
+        const createPeer = (remoteUid, isInitiator = false) => {
           const existing = peerConnsRef.current.get(remoteUid);
           if (existing && !['closed', 'failed'].includes(existing.connectionState)) {
             return existing;
@@ -17638,7 +17903,7 @@
               tr.enabled = !!micOnRef.current;
               pc.addTrack(tr, micStreamRef.current);
             });
-          } else if (typeof pc.addTransceiver === 'function') {
+          } else if (isInitiator && typeof pc.addTransceiver === 'function') {
             try { pc.addTransceiver('audio', { direction: 'sendrecv' }); } catch {}
           }
 
@@ -17671,9 +17936,19 @@
               remoteAudioElsRef.current.set(remoteUid, el);
             }
             el.srcObject = stream;
+            if (ev.track) {
+              ev.track.onunmute = () => applyAudioElSettings(el, remoteUid);
+            }
             applyAudioElSettings(el, remoteUid);
             setPeerAudioCount(remoteAudioElsRef.current.size);
             setAudioStatusMsg(`🔊 Connected live voice audio (${remoteAudioElsRef.current.size} peer${remoteAudioElsRef.current.size === 1 ? '' : 's'})`);
+          };
+
+          pc.onsignalingstatechange = () => {
+            if (pc.signalingState === 'stable' && pendingRenegotiateRef.current.get(remoteUid)) {
+              pendingRenegotiateRef.current.delete(remoteUid);
+              sendOfferToPeer(remoteUid, pc);
+            }
           };
 
           pc.onconnectionstatechange = () => {
@@ -17707,10 +17982,11 @@
             if (d.type === 'HELLO') {
               const existingPc = peerConnsRef.current.get(d.from);
               const needsNew = !existingPc || ['closed', 'failed'].includes(existingPc.connectionState);
-              const pc = createPeer(d.from);
               if (needsNew && String(user.uid) < String(d.from)) {
+                const pc = createPeer(d.from, true);
                 await sendOfferToPeer(d.from, pc);
               } else if (needsNew && String(user.uid) >= String(d.from)) {
+                createPeer(d.from, false);
                 relay?.publish({
                   type: 'HELLO',
                   from: user.uid,
@@ -17723,7 +17999,7 @@
             } else if (d.type === 'BYE') {
               cleanupPeer(d.from);
             } else if (d.type === 'OFFER' && d.sdp) {
-              const pc = createPeer(d.from);
+              const pc = createPeer(d.from, false);
               const polite = String(user.uid) > String(d.from);
               const offerCollision = Boolean(makingOfferRef.current.get(d.from) || pc.signalingState !== 'stable');
               if (!polite && offerCollision) return;
@@ -17735,8 +18011,14 @@
               if (micStreamRef.current && micStreamRef.current.getAudioTracks().length > 0) {
                 const tr = micStreamRef.current.getAudioTracks()[0];
                 tr.enabled = !!micOnRef.current;
-                const audioSender = (pc.getSenders ? pc.getSenders() : []).find(
-                  (s) => s.track?.kind === 'audio' || (pc.getTransceivers && pc.getTransceivers().some((tc) => tc.sender === s))
+                const audioTransceiver = pc.getTransceivers ? pc.getTransceivers().find(
+                  (tc) => tc.receiver?.track?.kind === 'audio' || tc.sender?.track?.kind === 'audio'
+                ) : null;
+                if (audioTransceiver) {
+                  try { audioTransceiver.direction = 'sendrecv'; } catch {}
+                }
+                const audioSender = audioTransceiver?.sender || (pc.getSenders ? pc.getSenders() : []).find(
+                  (s) => s.track?.kind === 'audio'
                 );
                 if (audioSender && typeof audioSender.replaceTrack === 'function') {
                   await audioSender.replaceTrack(tr).catch(() => {});
@@ -17793,6 +18075,7 @@
           const hb = setInterval(announceHello, 4500);
           return () => {
             disposed = true;
+            sendOfferToPeerRef.current = null;
             clearTimeout(t1);
             clearInterval(hb);
             try { relay?.publish({ type: 'BYE', from: user.uid }); } catch {}
@@ -17802,6 +18085,7 @@
             remoteAudioElsRef.current.clear();
             iceCandidateQueueRef.current.clear();
             makingOfferRef.current.clear();
+            pendingRenegotiateRef.current.clear();
             peerPodsRef.current.clear();
             setPeerAudioCount(0);
             try { relay?.close(); } catch {}
@@ -17809,7 +18093,7 @@
           };
         } catch {}
         return undefined;
-      }, [classroom.id, user.uid, isKicked, needsWaitingAdmission, applyAudioElSettings]);
+      }, [classroom.id, user.uid, isKicked, needsWaitingAdmission]);
 
       const runMicToSpeakerTest = useCallback(async () => {
         await unlockWebAudio();
@@ -18410,32 +18694,28 @@
               audioTrack.enabled = true;
               peerConnsRef.current.forEach((pc, remoteUid) => {
                 try {
+                  const audioTransceiver = pc.getTransceivers ? pc.getTransceivers().find(
+                    (tc) => tc.receiver?.track?.kind === 'audio' || tc.sender?.track?.kind === 'audio'
+                  ) : null;
+                  if (audioTransceiver) {
+                    try { audioTransceiver.direction = 'sendrecv'; } catch {}
+                  }
                   const senders = pc.getSenders ? pc.getSenders() : [];
-                  const audioSender = senders.find(
-                    (s) => s.track?.kind === 'audio' || (pc.getTransceivers && pc.getTransceivers().some((tc) => tc.sender === s))
+                  const audioSender = audioTransceiver?.sender || senders.find(
+                    (s) => s.track?.kind === 'audio'
                   );
+                  const afterAttach = () => {
+                    if (pc.signalingState === 'stable') {
+                      sendOfferToPeerRef.current?.(remoteUid, pc);
+                    } else {
+                      pendingRenegotiateRef.current.set(remoteUid, true);
+                    }
+                  };
                   if (audioSender && typeof audioSender.replaceTrack === 'function') {
-                    audioSender.replaceTrack(audioTrack).catch(() => {});
+                    audioSender.replaceTrack(audioTrack).then(afterAttach).catch(afterAttach);
                   } else {
                     pc.addTrack(audioTrack, stream);
-                  }
-                  if (rtcChannelRef.current && !makingOfferRef.current.get(remoteUid)) {
-                    makingOfferRef.current.set(remoteUid, true);
-                    pc.createOffer({ offerToReceiveAudio: true })
-                      .then((offer) => pc.setLocalDescription(offer))
-                      .then(() => {
-                        rtcChannelRef.current?.publish({
-                          type: 'OFFER',
-                          from: user.uid,
-                          to: remoteUid,
-                          sdp: pc.localDescription
-                            ? { type: pc.localDescription.type, sdp: pc.localDescription.sdp }
-                            : null,
-                          podId: localPodIdRef.current || '',
-                        });
-                      })
-                      .catch(() => {})
-                      .finally(() => makingOfferRef.current.set(remoteUid, false));
+                    afterAttach();
                   }
                 } catch {}
               });
@@ -18734,12 +19014,31 @@
         return (em && seatAssignLookup.get(em)) || (uid && seatAssignLookup.get(uid)) || '';
       };
 
-      const podiumParticipants = stageParticipants.filter((p) => isStaffRole(p.role) || p.uid === classroom.spotlightUid);
-      const raisedHandQueue = stageParticipants
+      const breakoutRooms = classroom.breakoutRooms || [];
+      const myBreakoutRoom = breakoutRooms.find((r) => isParticipantInPod(r, user)) || null;
+      const focusedBreakoutRoom =
+        breakoutRooms.find((r) => r.id === chatDrawerPodId) ||
+        joinedBreakoutPod ||
+        (classroom.breakoutRoomsOpen ? myBreakoutRoom : null);
+      const unassignedBreakoutStudents = stageParticipants.filter(
+        (p) => p.role === 'STUDENT' && !breakoutRooms.some((r) => isParticipantInPod(r, p))
+      );
+
+      // Isolate stage participants when Breakout Rooms are Open so entering a pod genuinely enters that pod
+      const visibleStageParticipants = classroom.breakoutRoomsOpen
+        ? (joinedBreakoutPod
+            ? stageParticipants.filter((p) => p.uid === user.uid || isParticipantInPod(joinedBreakoutPod, p))
+            : stageParticipants.filter(
+                (p) => p.uid === user.uid || isStaffRole(p.role) || !breakoutRooms.some((r) => isParticipantInPod(r, p))
+              ))
+        : stageParticipants;
+
+      const podiumParticipants = visibleStageParticipants.filter((p) => isStaffRole(p.role) || p.uid === classroom.spotlightUid);
+      const raisedHandQueue = visibleStageParticipants
         .filter((p) => p.handRaised)
         .sort((a, b) => (a.handRaisedAt || 0) - (b.handRaisedAt || 0));
       const raisedHandRankMap = new Map(raisedHandQueue.map((p, idx) => [p.uid, idx + 1]));
-      const seatingParticipants = stageParticipants
+      const seatingParticipants = visibleStageParticipants
         .filter((p) => !podiumParticipants.some((pod) => pod.uid === p.uid))
         .sort((a, b) => {
           const ar = raisedHandRankMap.get(a.uid) || 9999;
@@ -18759,15 +19058,6 @@
       });
       const pulseSummary = computeClassPulseSummary(classroom.pulseSignals || {});
       const myPulseSignal = (classroom.pulseSignals || {})[user.uid]?.signal || '';
-      const breakoutRooms = classroom.breakoutRooms || [];
-      const myBreakoutRoom = breakoutRooms.find((r) => (r.memberUids || []).includes(user.uid)) || null;
-      const focusedBreakoutRoom =
-        breakoutRooms.find((r) => r.id === activeBreakoutId) ||
-        (classroom.breakoutRoomsOpen ? myBreakoutRoom : null);
-      const breakoutAssignedUids = new Set(breakoutRooms.flatMap((r) => r.memberUids || []));
-      const unassignedBreakoutStudents = stageParticipants.filter(
-        (p) => p.role === 'STUDENT' && !breakoutAssignedUids.has(p.uid)
-      );
       const agendaItems = classroom.liveAgenda || [];
       const agendaDoneCount = agendaItems.filter((a) => a.done).length;
 
@@ -19047,7 +19337,7 @@
                 </span>
                 {classroom.breakoutRoomsOpen && (
                   <span className="px-2.5 py-1 rounded-full bg-purple-950/80 border border-purple-600 text-[11px] font-bold text-purple-200">
-                    🎧 Audio Channel: {focusedBreakoutRoom && effectiveLocalPodId === focusedBreakoutRoom.id ? `${focusedBreakoutRoom.name} (Isolated Pod)` : 'Main Stage'}
+                    🎧 Audio Channel: {joinedBreakoutPod ? `${joinedBreakoutPod.name} (Isolated Pod)` : 'Main Stage (Isolated)'}
                   </span>
                 )}
                 <span className="text-[11px] text-slate-400">{audioStatusMsg}</span>
@@ -19098,8 +19388,17 @@
                   onClick={() => setShowAudioTestModal(true)}
                   className="px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-[11px] font-bold"
                 >
-                  🎙️ Test Voice & AI
+                  🎙️ Test Voice &amp; AI
                 </button>
+                <a
+                  href={BAYAAN_SCHOOL_INFO.helpDeskUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-2.5 py-1 rounded-lg bg-sky-700 hover:bg-sky-600 text-white text-[11px] font-bold"
+                  title={`Bayaan Help Desk • ${BAYAAN_SCHOOL_INFO.phone}`}
+                >
+                  🛟 Help Desk ↗
+                </a>
               </div>
             </div>
 
@@ -20191,8 +20490,10 @@
                             notify('Breakout pods are not assigned yet.');
                             return;
                           }
+                          leftToMainStageRef.current = false;
                           setShowBreakoutsPanel(true);
                           setActiveBreakoutId(myBreakoutRoom.id);
+                          setChatDrawerPodId(myBreakoutRoom.id);
                         }}
                         className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 hover:border-purple-500 text-left text-xs font-bold"
                       >
@@ -20372,6 +20673,7 @@
                               breakoutRooms: moveParticipantToBreakoutPod({
                                 rooms: c.breakoutRooms || [],
                                 participantUid: st.uid,
+                                participantEmail: st.email || '',
                                 targetRoomId: targetId,
                               }),
                             }));
@@ -20392,19 +20694,22 @@
                 {breakoutRooms.length > 0 && (
                   <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                     {breakoutRooms.map((pod) => {
-                      const isMine = (pod.memberUids || []).includes(user.uid);
-                      const isViewing = focusedBreakoutRoom?.id === pod.id;
+                      const isMine = isParticipantInPod(pod, user);
+                      const isViewing = joinedBreakoutPod?.id === pod.id;
                       const isEditing = editingPodId === pod.id;
-                      const memberObjs = (pod.memberUids || []).map((mUid) => {
-                        const mp = stageParticipants.find((p) => p.uid === mUid);
-                        return { uid: mUid, name: mp ? mp.name : mUid };
+                      const memberObjs = (pod.memberUids || []).map((mUid, idx) => {
+                        const mEm = (pod.memberEmails || [])[idx] || '';
+                        const mp = stageParticipants.find(
+                          (p) => p.uid === mUid || (mEm && (p.email || '').toLowerCase() === mEm.toLowerCase())
+                        );
+                        return { uid: mUid, email: mp?.email || mEm || '', name: mp ? mp.name : (mEm ? mEm.split('@')[0] : mUid) };
                       });
                       return (
                         <div
                           key={pod.id}
                           className={`p-3 rounded-xl border text-xs space-y-2 ${
                             isViewing
-                              ? 'bg-purple-950/60 border-purple-400'
+                              ? 'bg-purple-950/60 border-purple-400 ring-1 ring-purple-400'
                               : pod.helpRequested
                               ? 'bg-rose-950/50 border-rose-500'
                               : 'bg-slate-950 border-slate-800'
@@ -20476,6 +20781,7 @@
                                           title="Delete pod"
                                           onClick={() => {
                                             if (activeBreakoutId === pod.id) setActiveBreakoutId('');
+                                            if (chatDrawerPodId === pod.id) setChatDrawerPodId('');
                                             onUpdateClassroom((c) => ({
                                               ...c,
                                               breakoutRooms: removeBreakoutPod(c.breakoutRooms || [], pod.id),
@@ -20513,6 +20819,7 @@
                                           breakoutRooms: moveParticipantToBreakoutPod({
                                             rooms: c.breakoutRooms || [],
                                             participantUid: mem.uid,
+                                            participantEmail: mem.email || '',
                                             targetRoomId: destId,
                                           }),
                                         }));
@@ -20535,16 +20842,32 @@
                             {(isStaff || isMine) && (
                               <button
                                 type="button"
-                                onClick={() => setActiveBreakoutId(isViewing ? '' : pod.id)}
-                                className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-[10px] font-bold"
+                                onClick={() => {
+                                  if (!classroom.breakoutRoomsOpen && isStaff) {
+                                    onUpdateClassroom((c) => ({ ...c, breakoutRoomsOpen: true }));
+                                  }
+                                  if (isViewing) {
+                                    leftToMainStageRef.current = true;
+                                    setActiveBreakoutId('');
+                                    notify('Returned to Main Stage (Audio Isolated).');
+                                  } else {
+                                    leftToMainStageRef.current = false;
+                                    setActiveBreakoutId(pod.id);
+                                    setChatDrawerPodId(pod.id);
+                                    notify(`🧩 Entered ${pod.name}!`);
+                                  }
+                                }}
+                                className={`px-2.5 py-1 rounded-lg text-white text-[10px] font-bold ${
+                                  isViewing ? 'bg-amber-600 hover:bg-amber-500' : 'bg-purple-600 hover:bg-purple-500'
+                                }`}
                               >
-                                {isViewing ? 'Back to Stage' : 'Enter Pod'}
+                                {isViewing ? '← Leave to Main' : '🚪 Enter Pod'}
                               </button>
                             )}
                             <button
                               type="button"
                               onClick={() => {
-                                setActiveBreakoutId(pod.id);
+                                setChatDrawerPodId(pod.id);
                                 setShowChat(true);
                                 setChatDrawerTab('BREAKOUT');
                               }}
@@ -20561,10 +20884,13 @@
                                     breakoutRooms: moveParticipantToBreakoutPod({
                                       rooms: c.breakoutRooms || [],
                                       participantUid: user.uid,
+                                      participantEmail: user.email || '',
                                       targetRoomId: pod.id,
                                     }),
                                   }));
+                                  leftToMainStageRef.current = false;
                                   setActiveBreakoutId(pod.id);
+                                  setChatDrawerPodId(pod.id);
                                   notify(`Joined ${pod.name}!`);
                                 }}
                                 className="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-[10px] font-bold"
@@ -20634,10 +20960,10 @@
                         </button>
                         <button
                           type="button"
-                          onClick={() => setActiveBreakoutId('')}
+                          onClick={() => setChatDrawerPodId('')}
                           className="text-[11px] text-slate-400 hover:text-white"
                         >
-                          Minimize Pod
+                          Hide Pod Chat
                         </button>
                       </div>
                     </div>
@@ -20697,6 +21023,91 @@
                     </form>
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* Active Breakout Room Stage Banner (Visible whenever user enters a pod or breakouts are open) */}
+            {classroom.breakoutRoomsOpen && (
+              <div className={`p-3.5 rounded-2xl border-2 flex flex-wrap items-center justify-between gap-3 shadow-lg ${
+                joinedBreakoutPod
+                  ? 'bg-gradient-to-r from-purple-950/90 to-indigo-950/90 border-purple-400'
+                  : 'bg-slate-900/90 border-purple-700/60'
+              }`}>
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="px-2.5 py-0.5 rounded-full bg-purple-600 text-white text-[10px] font-extrabold uppercase tracking-wider">
+                      {joinedBreakoutPod ? `🧩 INSIDE: ${joinedBreakoutPod.name}` : '🏛️ MAIN STAGE (BREAKOUTS ACTIVE)'}
+                    </span>
+                    <span className="text-[11px] font-bold text-purple-200">
+                      🎧 Audio Isolated — {joinedBreakoutPod
+                        ? `You only hear members of ${joinedBreakoutPod.name}`
+                        : 'You only hear Main Stage participants'}
+                    </span>
+                  </div>
+                  {joinedBreakoutPod && (
+                    <p className="text-xs text-slate-200">
+                      Topic: <strong>{joinedBreakoutPod.topic}</strong> • {visibleStageParticipants.length} participant{visibleStageParticipants.length === 1 ? '' : 's'} in this room
+                    </p>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {joinedBreakoutPod ? (
+                    <>
+                      {!isStaff && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onUpdateClassroom((c) => ({
+                              ...c,
+                              breakoutRooms: (c.breakoutRooms || []).map((r) => (r.id === joinedBreakoutPod.id ? { ...r, helpRequested: true } : r)),
+                            }));
+                            notify(`🙋 Requested teacher help in ${joinedBreakoutPod.name}!`);
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/60 text-amber-200 text-xs font-bold"
+                        >
+                          🙋 Ask Teacher for Help
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setChatDrawerPodId(joinedBreakoutPod.id);
+                          setShowChat(true);
+                          setChatDrawerTab('BREAKOUT');
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-purple-700 hover:bg-purple-600 text-white text-xs font-bold"
+                      >
+                        💬 Pod Chat
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          leftToMainStageRef.current = true;
+                          setActiveBreakoutId('');
+                          notify('Returned to Main Stage.');
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white text-xs font-bold"
+                      >
+                        ← Leave to Main Stage
+                      </button>
+                    </>
+                  ) : (
+                    myBreakoutRoom && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          leftToMainStageRef.current = false;
+                          setActiveBreakoutId(myBreakoutRoom.id);
+                          setChatDrawerPodId(myBreakoutRoom.id);
+                          notify(`🧩 Entered ${myBreakoutRoom.name}!`);
+                        }}
+                        className="px-3.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-extrabold"
+                      >
+                        🚪 Enter My Pod: {myBreakoutRoom.name}
+                      </button>
+                    )
+                  )}
+                </div>
               </div>
             )}
 
@@ -20804,9 +21215,11 @@
             <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <p className="text-xs font-bold text-emerald-300">
-                  {viewLayout === 'PODIUM_SEATING'
-                    ? `🎓 Front-of-Room Podium & Seating (${stageParticipants.length})`
-                    : `👥 Live Classroom Gallery (${stageParticipants.length})`}
+                  {joinedBreakoutPod
+                    ? `🧩 ${joinedBreakoutPod.name} Room (${visibleStageParticipants.length})`
+                    : viewLayout === 'PODIUM_SEATING'
+                    ? `🎓 Front-of-Room Podium & Seating (${visibleStageParticipants.length})`
+                    : `👥 Live Classroom Gallery (${visibleStageParticipants.length})`}
                   {raisedHandQueue.length > 0 && ` • ✋ ${raisedHandQueue.length} in Hand-Raise Queue`}
                 </p>
                 <div className="flex items-center gap-1.5 flex-wrap">
@@ -20956,7 +21369,7 @@
               )}
 
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
-                {(viewLayout === 'PODIUM_SEATING' ? seatingParticipants : stageParticipants).map((p) => {
+                {(viewLayout === 'PODIUM_SEATING' ? seatingParticipants : visibleStageParticipants).map((p) => {
                   const pEmail = (p.email || '').toLowerCase();
                   const isSpotlit = classroom.spotlightUid === p.uid;
                   const handRank = raisedHandRankMap.get(p.uid);
@@ -21787,17 +22200,20 @@
                             key={pod.id}
                             type="button"
                             onClick={() => {
-                              if (!isStaff && classroom.breakoutSelfSelect && !(pod.memberUids || []).includes(user.uid)) {
+                              if (!isStaff && classroom.breakoutSelfSelect && !isParticipantInPod(pod, user)) {
                                 onUpdateClassroom((c) => ({
                                   ...c,
                                   breakoutRooms: moveParticipantToBreakoutPod({
                                     rooms: c.breakoutRooms || [],
                                     participantUid: user.uid,
+                                    participantEmail: user.email || '',
                                     targetRoomId: pod.id,
                                   }),
                                 }));
+                                leftToMainStageRef.current = false;
+                                setActiveBreakoutId(pod.id);
                               }
-                              setActiveBreakoutId(pod.id);
+                              setChatDrawerPodId(pod.id);
                             }}
                             className={`px-2 py-1 rounded-lg text-[10px] font-bold shrink-0 ${
                               focusedBreakoutRoom?.id === pod.id
@@ -21895,8 +22311,8 @@
           )}
           </div>
 
-          {/* Managed Hidden Audio Output Host for WebRTC Remote Peers */}
-          <div ref={remoteAudioHostRef} className="hidden" aria-hidden="true" />
+          {/* Managed Audio Output Host for WebRTC Remote Peers (sr-only keeps Chromium playback active) */}
+          <div ref={remoteAudioHostRef} className="sr-only" aria-hidden="true" />
 
           {/* Enhanced Live Closed Captions (CC) Bar directly above Bottom Daily Dock */}
           {captionsEnabled && (
@@ -26075,10 +26491,41 @@
       const [sandboxDrafts, setSandboxDrafts] = useState({});
       const [itNoteDrafts, setItNoteDrafts] = useState({});
       const [reportNoteDrafts, setReportNoteDrafts] = useState({});
+      const [sandboxCheckRes, setSandboxCheckRes] = useState(null);
 
       const [newRepTitle, setNewRepTitle] = useState('');
       const [newRepSteps, setNewRepSteps] = useState('');
       const [newRepCat, setNewRepCat] = useState('BUG');
+
+      useEffect(() => {
+        if (isStaff && activeSubTab === 'REPORTS') {
+          setActiveSubTab('ONBOARDING');
+        }
+      }, [isStaff]);
+
+      const runInteractiveSandboxDiagnostic = () => {
+        const hasRtc = !!(typeof window !== 'undefined' && window.RTCPeerConnection);
+        const hasMedia = !!(navigator?.mediaDevices?.getUserMedia);
+        const hasSpeech = !!(typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition));
+        const hasAudioCtx = !!(typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext));
+        let storageOk = false;
+        try {
+          localStorage.setItem('__ba_it_probe', '1');
+          storageOk = localStorage.getItem('__ba_it_probe') === '1';
+          localStorage.removeItem('__ba_it_probe');
+        } catch {}
+        setSandboxCheckRes({
+          checkedAt: new Date().toLocaleTimeString(),
+          origin: typeof window !== 'undefined' ? window.location.origin : '',
+          hasRtc,
+          hasMedia,
+          hasSpeech,
+          hasAudioCtx,
+          storageOk,
+          relayStatus,
+        });
+        notify('🧪 IT Sandbox diagnostics complete!');
+      };
 
       const copyDiagnostics = () => {
         const diag = JSON.stringify(
@@ -26269,6 +26716,13 @@
                             >
                               💬 Needs Technical Info
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => onItReviewApp({ appId: app.id, decision: 'IT_DECLINE', note: noteVal, assignedTeam: teamVal, sandboxAccessLevel: sandboxVal })}
+                              className="px-3 py-1.5 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-800 text-xs font-bold"
+                            >
+                              ❌ Decline
+                            </button>
                           </div>
                         </>
                       ) : (
@@ -26374,23 +26828,75 @@
           )}
 
           {activeSubTab === 'SANDBOX' && (
-            <div className="grid md:grid-cols-3 gap-4">
-              <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-2">
-                <p className="text-xs font-extrabold uppercase text-sky-600">Signaling &amp; Mesh Status</p>
-                <p className="text-lg font-extrabold">{relayStatus === 'CLOUD_LIVE' ? '🟢 Cloud Sync Active' : '🔵 Local Browser Relay'}</p>
-                <p className="text-xs text-slate-500">Courses: {classroomsCount} • Users: {usersCount}</p>
+            <div className="space-y-4">
+              <div className="grid md:grid-cols-3 gap-4">
+                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-2">
+                  <p className="text-xs font-extrabold uppercase text-sky-600">Signaling &amp; Mesh Status</p>
+                  <p className="text-lg font-extrabold">{relayStatus === 'CLOUD_LIVE' ? '🟢 Cloud Sync Active' : '🔵 Local Browser Relay'}</p>
+                  <p className="text-xs text-slate-500">Courses: {classroomsCount} • Users: {usersCount}</p>
+                  <button
+                    type="button"
+                    onClick={runInteractiveSandboxDiagnostic}
+                    className="mt-1 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold"
+                  >
+                    🧪 Run Full Browser Diagnostic
+                  </button>
+                </div>
+                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-2">
+                  <p className="text-xs font-extrabold uppercase text-emerald-600">Approved Contributors</p>
+                  <p className="text-lg font-extrabold">{stats?.approvedDevelopers || 0} Devs • {stats?.approvedBetaTesters || 0} Beta Testers</p>
+                  <p className="text-xs text-slate-500">All approved students appear with badges across the portal.</p>
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    <a
+                      href={BAYAAN_SCHOOL_INFO.helpDeskUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 rounded-xl bg-sky-100 dark:bg-sky-950/60 text-sky-900 dark:text-sky-200 text-xs font-bold hover:underline"
+                    >
+                      🛟 Help Desk ↗
+                    </a>
+                    <a
+                      href={BAYAAN_SCHOOL_INFO.website}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 text-xs font-bold hover:underline"
+                    >
+                      🌐 Website ↗
+                    </a>
+                  </div>
+                </div>
+                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-2">
+                  <p className="text-xs font-extrabold uppercase text-amber-600">IT Security &amp; Support Contact</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    Student Developers never bypass Teacher Permissions, Chat Locks, or BA Bucks Vault verification. Build safely in Python &amp; Sandbox rooms!
+                  </p>
+                  <p className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                    ☎️ {BAYAAN_SCHOOL_INFO.phone} • ✉️ {BAYAAN_SCHOOL_INFO.supportEmail}
+                  </p>
+                </div>
               </div>
-              <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-2">
-                <p className="text-xs font-extrabold uppercase text-emerald-600">Approved Contributors</p>
-                <p className="text-lg font-extrabold">{stats?.approvedDevelopers || 0} Devs • {stats?.approvedBetaTesters || 0} Beta Testers</p>
-                <p className="text-xs text-slate-500">All approved students appear with badges across the portal.</p>
-              </div>
-              <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-2">
-                <p className="text-xs font-extrabold uppercase text-amber-600">IT Security Guidelines</p>
-                <p className="text-xs text-slate-600 dark:text-slate-300">
-                  Student Developers never bypass Teacher Permissions, Chat Locks, or BA Bucks Vault verification. Build safely in Python &amp; Sandbox rooms!
-                </p>
-              </div>
+
+              {sandboxCheckRes && (
+                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-sky-300 dark:border-sky-800 p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="font-extrabold text-sm">🧪 Diagnostic Probe Results ({sandboxCheckRes.checkedAt})</h4>
+                    <span className="text-[11px] font-mono text-slate-500">{sandboxCheckRes.origin}</span>
+                  </div>
+                  <div className="grid sm:grid-cols-5 gap-2 text-xs font-bold">
+                    {[
+                      ['WebRTC Mesh', sandboxCheckRes.hasRtc],
+                      ['Microphone API', sandboxCheckRes.hasMedia],
+                      ['WebAudio Engine', sandboxCheckRes.hasAudioCtx],
+                      ['Speech Rec (STT)', sandboxCheckRes.hasSpeech],
+                      ['Local Storage', sandboxCheckRes.storageOk],
+                    ].map(([lbl, ok]) => (
+                      <div key={lbl} className={`p-2.5 rounded-xl border ${ok ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 text-emerald-900 dark:text-emerald-200' : 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 text-amber-900 dark:text-amber-200'}`}>
+                        {ok ? '✅' : '⚠️'} {lbl}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -27265,8 +27771,8 @@
       );
     }
 
-    function AttendanceQrModal({ classroom, activeDateLabel, attendanceRecords, onMarkAttendance, onClose, notify }) {
-      const checkinUrl = `https://portal.bayaanacademy.com/checkin?class=${encodeURIComponent(classroom.id)}&code=${encodeURIComponent(classroom.baCourseCode || 'live')}&date=${encodeURIComponent(activeDateLabel)}`;
+    function AttendanceQrModal({ classroom, user, activeDateLabel, attendanceRecords, onMarkAttendance, onClose, notify }) {
+      const checkinUrl = `${getBaseWebUrl()}?checkin=1&class=${encodeURIComponent(classroom.id)}&code=${encodeURIComponent(classroom.baCourseCode || 'live')}&date=${encodeURIComponent(activeDateLabel)}`;
       
       const matrixSize = 21;
       const seedStr = classroom.id + activeDateLabel;
@@ -27288,13 +27794,18 @@
       for (let r = 0; r < matrixSize; r++) {
         for (let c = 0; c < matrixSize; c++) {
           if (isFinderPattern(r, c)) {
-            const isOuter = (r === 0 || r === 6 || c === 0 || c === 6) ||
-              (r === 0 || r === 6 || c === matrixSize - 1 || c === matrixSize - 7) ||
-              (r === matrixSize - 1 || r === matrixSize - 7 || c === 0 || c === 6);
-            const isInner = (r >= 2 && r <= 4 && c >= 2 && c <= 4) ||
-              (r >= 2 && r <= 4 && c >= matrixSize - 5 && c === matrixSize - 3) ||
+            const topLeft = r <= 6 && c <= 6;
+            const topRight = r <= 6 && c >= matrixSize - 7;
+            const botLeft = r >= matrixSize - 7 && c <= 6;
+            const isOuter =
+              (topLeft && (r === 0 || r === 6 || c === 0 || c === 6)) ||
+              (topRight && (r === 0 || r === 6 || c === matrixSize - 1 || c === matrixSize - 7)) ||
+              (botLeft && (r === matrixSize - 1 || r === matrixSize - 7 || c === 0 || c === 6));
+            const isInner =
+              (r >= 2 && r <= 4 && c >= 2 && c <= 4) ||
+              (r >= 2 && r <= 4 && c >= matrixSize - 5 && c <= matrixSize - 3) ||
               (r >= matrixSize - 5 && r <= matrixSize - 3 && c >= 2 && c <= 4);
-            cells.push({ r, c, dark: isOuter || isInner || (r === 0 && c >= 2 && c <= 4) });
+            cells.push({ r, c, dark: isOuter || isInner });
           } else {
             const bit = Math.abs(Math.sin(hash + r * 12.9898 + c * 78.233) * 43758.5453) % 1 > 0.5;
             cells.push({ r, c, dark: bit });
@@ -27306,7 +27817,7 @@
         <ModalShell title={`📷 QR Attendance Check-In — ${classroom.title}`} onClose={onClose} size="lg">
           <div className="space-y-4 text-slate-800 dark:text-slate-100">
             <div className="p-3 rounded-xl bg-violet-50 dark:bg-violet-950/40 border border-violet-200 dark:border-violet-800 text-xs font-semibold text-violet-900 dark:text-violet-200">
-              💡 Display this QR code on the classroom projector or screen. Students can scan with their phone, tablet, or Chromebook camera to check in instantly for {activeDateLabel}!
+              💡 Display this QR code on the classroom projector or screen. Students can scan or open the check-in link to automatically mark Present for {activeDateLabel}!
             </div>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-6 p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
@@ -27345,23 +27856,25 @@
 
             <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 space-y-3">
               <h5 className="font-bold text-xs uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                ⚡ Quick Student Scan &amp; Check-In Simulation
+                ⚡ Quick Student Scan &amp; Check-In
               </h5>
               <p className="text-xs text-slate-500">
-                Click below to instantly mark your student account or any enrolled student as PRESENT via QR scan:
+                Click below to instantly mark your account or any enrolled student as PRESENT via QR scan:
               </p>
               <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onMarkAttendance(user.email, 'PRESENT', activeDateLabel);
-                    notify(`✅ Checked in Present for ${classroom.title}!`);
-                  }}
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
-                >
-                  ✓ Scan &amp; Check In ({user.name})
-                </button>
-                {classroom.enrolledEmails.slice(0, 5).map((em) => (
+                {user?.email && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onMarkAttendance(user.email, 'PRESENT', activeDateLabel);
+                      notify(`✅ Checked in Present for ${classroom.title}!`);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                  >
+                    ✓ Scan &amp; Check In ({user.name || user.email})
+                  </button>
+                )}
+                {(classroom.enrolledEmails || []).slice(0, 5).map((em) => (
                   <button
                     key={em}
                     type="button"
@@ -27371,7 +27884,7 @@
                     }}
                     className="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100"
                   >
-                    Simulate Scan: {em.split('@')[0]}
+                    Check In: {em.split('@')[0]}
                   </button>
                 ))}
               </div>
@@ -27384,50 +27897,47 @@
     function AudioTestBotModal({ user, onClose, notify }) {
       const [testingState, setTestingState] = useState('IDLE'); // 'IDLE' | 'LISTENING' | 'SPEAKING' | 'SUCCESS'
       const [spokenTranscript, setSpokenTranscript] = useState('');
-      const [aiResponseText, setAiResponseText] = useState('Click "Start Voice Test" to speak into your microphone and test AI voice echo feedback.');
+      const [micInputPct, setMicInputPct] = useState(0);
+      const [aiResponseText, setAiResponseText] = useState('Click "Start Voice & Mic Test" to speak into your microphone and verify AI voice echo feedback.');
 
-      const startVoiceTest = () => {
-        setTestingState('LISTENING');
-        setSpokenTranscript('Listening to your voice...');
-        setAiResponseText('Say something or test your microphone...');
-        
-        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (SpeechRec) {
-          try {
-            const rec = new SpeechRec();
-            rec.lang = 'en-US';
-            rec.interimResults = true;
-            rec.onresult = (e) => {
-              const text = Array.from(e.results).map((r) => r[0].transcript).join('');
-              setSpokenTranscript(text);
-            };
-            rec.onerror = () => {};
-            rec.onend = () => {
-              triggerAiVoiceReply(spokenTranscript || 'Assalamu Alaikum Bayaan Academy!');
-            };
-            rec.start();
-            setTimeout(() => {
-              try { rec.stop(); } catch {}
-            }, 4000);
-          } catch {
-            setTimeout(() => triggerAiVoiceReply('Assalamu Alaikum Bayaan Academy!'), 2000);
-          }
-        } else {
-          setTimeout(() => triggerAiVoiceReply('Assalamu Alaikum Bayaan Academy!'), 2000);
+      const spokenTranscriptRef = useRef('');
+      const peakMicLevelRef = useRef(0);
+      const cleanupRef = useRef(null);
+
+      const stopActiveCapture = () => {
+        if (cleanupRef.current) {
+          try { cleanupRef.current(); } catch {}
+          cleanupRef.current = null;
         }
       };
 
+      useEffect(() => () => {
+        stopActiveCapture();
+        try { window.speechSynthesis?.cancel?.(); } catch {}
+      }, []);
+
       const triggerAiVoiceReply = (userWords) => {
+        stopActiveCapture();
         setTestingState('SPEAKING');
-        const reply = `Wa Alaikum Assalamu, ${user.name}! I heard you loud and clear: "${userWords}". Your microphone and speaker are working perfectly. Welcome to Bayaan Academy!`;
+        const heardWords = (userWords || '').trim();
+        const detectedAudio = peakMicLevelRef.current > 0.04;
+        const spokenSummary = heardWords || (detectedAudio
+          ? 'Live microphone voice signal detected!'
+          : 'Assalamu Alaikum Bayaan Academy!');
+        const reply = heardWords
+          ? `Wa Alaikum Assalamu, ${user.name}! I heard you say: "${heardWords}". Your microphone and speaker are working properly!`
+          : detectedAudio
+          ? `Wa Alaikum Assalamu, ${user.name}! I detected your live microphone audio signal. Your mic and speaker are working!`
+          : `Wa Alaikum Assalamu, ${user.name}! Speaker test succeeded. If your mic bar stayed at zero, check browser microphone permissions.`;
+        setSpokenTranscript(spokenSummary);
         setAiResponseText(reply);
 
         if (typeof window !== 'undefined' && window.speechSynthesis) {
           try {
             window.speechSynthesis.cancel();
             const utter = new SpeechSynthesisUtterance(reply);
-            utter.rate = 0.95;
-            utter.pitch = 1.05;
+            utter.rate = 0.96;
+            utter.pitch = 1.04;
             utter.onend = () => setTestingState('SUCCESS');
             utter.onerror = () => setTestingState('SUCCESS');
             window.speechSynthesis.speak(utter);
@@ -27438,10 +27948,93 @@
           setTestingState('SUCCESS');
         }
         playPortalChime('join', 0.9, false);
+        notify?.('🎙️ Voice & Speaker test completed!');
+      };
+
+      const startVoiceTest = async () => {
+        await unlockWebAudio();
+        stopActiveCapture();
+        spokenTranscriptRef.current = '';
+        peakMicLevelRef.current = 0;
+        setMicInputPct(0);
+        setTestingState('LISTENING');
+        setSpokenTranscript('Listening to your microphone...');
+        setAiResponseText('Speak a few words now — monitoring mic level and speech...');
+
+        let stream = null;
+        let audioCtx = null;
+        let rafId = null;
+        let rec = null;
+        let finishTimer = null;
+        let finished = false;
+
+        const finishOnce = () => {
+          if (finished) return;
+          finished = true;
+          triggerAiVoiceReply(spokenTranscriptRef.current);
+        };
+
+        cleanupRef.current = () => {
+          if (finishTimer) clearTimeout(finishTimer);
+          if (rafId) cancelAnimationFrame(rafId);
+          try { rec?.stop(); } catch {}
+          stream?.getTracks().forEach((t) => t.stop());
+          if (audioCtx && audioCtx !== window.__bayaanAudioCtx) {
+            audioCtx.close().catch(() => {});
+          }
+          setMicInputPct(0);
+        };
+
+        try {
+          if (navigator.mediaDevices?.getUserMedia) {
+            stream = await navigator.mediaDevices.getUserMedia({
+              audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+            });
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+              audioCtx = (await unlockWebAudio()) || new AudioCtx();
+              const src = audioCtx.createMediaStreamSource(stream);
+              const analyser = audioCtx.createAnalyser();
+              analyser.fftSize = 256;
+              src.connect(analyser);
+              const buf = new Uint8Array(analyser.frequencyBinCount);
+              const sampleMeter = () => {
+                analyser.getByteFrequencyData(buf);
+                const avg = buf.reduce((a, b) => a + b, 0) / buf.length;
+                const norm = Math.min(1, avg / 65);
+                if (norm > peakMicLevelRef.current) peakMicLevelRef.current = norm;
+                setMicInputPct(Math.round(norm * 100));
+                if (!finished) rafId = requestAnimationFrame(sampleMeter);
+              };
+              sampleMeter();
+            }
+          }
+        } catch {}
+
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (SpeechRec) {
+          try {
+            rec = new SpeechRec();
+            rec.lang = 'en-US';
+            rec.interimResults = true;
+            rec.onresult = (e) => {
+              const text = Array.from(e.results).map((r) => r[0].transcript).join('').trim();
+              spokenTranscriptRef.current = text;
+              setSpokenTranscript(text || 'Listening to your microphone...');
+            };
+            rec.onerror = () => {};
+            rec.onend = () => finishOnce();
+            rec.start();
+          } catch {}
+        }
+
+        finishTimer = setTimeout(() => {
+          finishOnce();
+        }, 4000);
       };
 
       return (
-        <ModalShell title="🎙️ Bayaan Academy Voice Test & AI Echo Bot" onClose={onClose} size="md">
+        <ModalShell title="🎙️ Bayaan Academy Voice Test & AI Echo Bot" onClose={() => { stopActiveCapture(); onClose(); }} size="md">
           <div className="space-y-4 text-slate-800 dark:text-slate-100 text-center p-2">
             <div className="w-16 h-16 rounded-3xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 mx-auto flex items-center justify-center text-3xl shadow-inner">
               {testingState === 'LISTENING' ? '🎙️' : testingState === 'SPEAKING' ? '🤖' : '🎧'}
@@ -27449,20 +28042,34 @@
             <div>
               <h4 className="font-extrabold text-lg">{user.name}&apos;s Voice &amp; Audio Test</h4>
               <p className="text-xs text-slate-500 mt-1">
-                Test if your microphone works and hear the AI Voice Assistant echo back to verify speaker and audio connectivity.
+                Test if others can hear your microphone and hear the AI Voice Assistant echo back to verify speaker audio.
               </p>
             </div>
 
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-left space-y-2">
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-left space-y-2.5">
               <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300">
                 <span>Status:</span>
                 <span className={testingState === 'SUCCESS' ? 'text-emerald-600 font-extrabold' : 'text-violet-600 font-extrabold'}>
                   {testingState === 'IDLE' && 'Ready to Test'}
                   {testingState === 'LISTENING' && '🎙️ Listening to your mic...'}
                   {testingState === 'SPEAKING' && '🤖 AI Bot Speaking...'}
-                  {testingState === 'SUCCESS' && '✅ Audio Test Passed Successfully!'}
+                  {testingState === 'SUCCESS' && '✅ Audio Test Completed!'}
                 </span>
               </div>
+              {testingState === 'LISTENING' && (
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[10px] font-bold text-slate-500">
+                    <span>Live Mic Input Level</span>
+                    <span>{micInputPct}%</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-900 overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-500 transition-all duration-75"
+                      style={{ width: `${Math.max(4, micInputPct)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
               <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs">
                 <p className="font-bold text-slate-500 mb-1">You said / Mic Input:</p>
                 <p className="font-mono text-slate-800 dark:text-slate-200">{spokenTranscript || '(Not recording yet)'}</p>
@@ -27484,7 +28091,7 @@
               </button>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={() => { stopActiveCapture(); onClose(); }}
                 className="px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800"
               >
                 Close
@@ -27510,7 +28117,7 @@
       const validCount = courses.filter((c) => c.title.trim()).length;
 
       return (
-        <ModalShell title="Create ES / MS / HS Courses & Invite Students" onClose={onClose}>
+        <ModalShell title="Create ES / MS / HS / Tahfeez Courses & Invite Students" onClose={onClose}>
           <div className="space-y-3">
             <div className="p-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-900 text-[11px] font-semibold text-sky-900 dark:text-sky-200">
               Clean Account Ready — Zero courses were auto-added. Create your custom course below, or optionally use a division template pack.
@@ -27518,15 +28125,15 @@
             {/* Optional 1-Tap Bayaan Division Starter Packs */}
             <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 space-y-2">
               <p className="text-[11px] font-bold uppercase text-emerald-800 dark:text-emerald-300">✨ Optional Division Template Packs</p>
-              <div className="grid grid-cols-3 gap-1.5">
-                {['ES', 'MS', 'HS'].map((divCode) => (
+              <div className="grid grid-cols-4 gap-1.5">
+                {['ES', 'MS', 'HS', 'TAHFEEZ'].map((divCode) => (
                   <button
                     key={divCode}
                     type="button"
                     onClick={() => onImportDivisionPack(divCode)}
-                    className="py-1.5 px-2 rounded-lg bg-white dark:bg-slate-900 border border-emerald-300 text-emerald-800 dark:text-emerald-300 text-xs font-bold hover:bg-emerald-100"
+                    className="py-1.5 px-2 rounded-lg bg-white dark:bg-slate-900 border border-emerald-300 text-emerald-800 dark:text-emerald-300 text-[11px] font-bold hover:bg-emerald-100"
                   >
-                    + Add {divCode} Pack
+                    + {divCode}
                   </button>
                 ))}
               </div>
@@ -27568,6 +28175,7 @@
                       <option value="ES">ES (Elem)</option>
                       <option value="MS">MS (Middle)</option>
                       <option value="HS">HS (High)</option>
+                      <option value="TAHFEEZ">Tahfeez (Hifz)</option>
                       <option value="ALL">All Divisions</option>
                     </select>
                     <select
@@ -27666,12 +28274,12 @@
     // =========================================================================
     // MODAL: TEACHER GOOGLE ONBOARDING WIZARD
     // Answers:
-    // 1. Which level: MS, HS, ES (or choose multiple)
+    // 1. Which level: MS, HS, ES, TAHFEEZ (or choose multiple)
     // 2. Course names for all selected levels
     // 3. Students invitation (+ optional co-teachers)
     // =========================================================================
     function TeacherGoogleOnboardingModal({ user, onClose, onComplete }) {
-      const [selectedLevels, setSelectedLevels] = useState(['MS']); // Array of 'ES' | 'MS' | 'HS'
+      const [selectedLevels, setSelectedLevels] = useState(['MS']); // Array of 'ES' | 'MS' | 'HS' | 'TAHFEEZ'
       const [coursesByLevel, setCoursesByLevel] = useState({
         ES: [
           { title: 'ES Quran Recitation & Tajweed 101', description: 'Elementary foundational Tajweed, Makharij, and short Surahs.', division: 'ES', sectionLabel: 'Section A' },
@@ -27684,6 +28292,9 @@
         HS: [
           { title: 'HS Advanced Quran & Tafseer', description: 'In-depth Quranic Arabic, Tajweed precision, and contextual Tafseer.', division: 'HS', sectionLabel: 'Section A' },
           { title: 'HS Python Systems & Discord Security', description: 'Object-oriented programming, async bot frameworks, and web security.', division: 'HS', sectionLabel: 'Section A' },
+        ],
+        TAHFEEZ: [
+          { title: 'Tahfeez Al-Quran & Hifz Fluency', description: 'Daily Hifz Sabaq, Sabqi, Manzil tracking & Tajweed mastery.', division: 'TAHFEEZ', sectionLabel: 'Section A' },
         ],
       });
       const [inviteEmailsRaw, setInviteEmailsRaw] = useState('');
@@ -27765,11 +28376,12 @@
               <label className="block text-xs font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                 1. Which Level do you teach? (Choose one or multiple)
               </label>
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 {[
-                  { id: 'ES', label: 'Elementary School (ES)', desc: 'Grades K–5' },
+                  { id: 'ES', label: 'Elementary (ES)', desc: 'Grades K–5' },
                   { id: 'MS', label: 'Middle School (MS)', desc: 'Grades 6–8' },
                   { id: 'HS', label: 'High School (HS)', desc: 'Grades 9–12' },
+                  { id: 'TAHFEEZ', label: 'Tahfeez (Hifz)', desc: 'Quran Hifz Track' },
                 ].map(({ id, label, desc }) => {
                   const active = selectedLevels.includes(id);
                   return (

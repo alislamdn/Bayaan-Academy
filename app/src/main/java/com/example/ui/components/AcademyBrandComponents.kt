@@ -175,6 +175,7 @@ fun RoleBadgeChip(role: UserRole, isOwner: Boolean = false, modifier: Modifier =
     val (bg, fg) = when (role) {
         UserRole.ADMIN -> IndigoContainer to IndigoAccent
         UserRole.TEACHER -> EmeraldContainer to EmeraldDeep
+        UserRole.CLASS_ASSISTANT -> AmberContainer to Color(0xFF92400E)
         UserRole.STUDENT -> Slate200 to Slate700
         UserRole.PARENT -> SkyContainer to SkyInfo
     }
@@ -184,7 +185,7 @@ fun RoleBadgeChip(role: UserRole, isOwner: Boolean = false, modifier: Modifier =
         modifier = modifier
     ) {
         Text(
-            text = role.displayName.uppercase(),
+            text = if (role == UserRole.CLASS_ASSISTANT) "CLASS ASSISTANT" else role.displayName.uppercase(),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = fg,
@@ -217,6 +218,7 @@ fun DivisionBadgeChip(division: CourseDivision, modifier: Modifier = Modifier) {
         CourseDivision.ES -> AmberContainer to AmberWarning
         CourseDivision.MS -> EmeraldContainer to EmeraldDeep
         CourseDivision.HS -> IndigoContainer to IndigoAccent
+        CourseDivision.TAHFEEZ -> SkyContainer to SkyInfo
         CourseDivision.ALL -> Slate200 to Slate700
     }
     Surface(

@@ -96,6 +96,7 @@ fun RosterEnrollmentTab(
     onMarkAllPresent: () -> Unit,
     onSetStudentCameraForced: (studentUid: String, forced: Boolean) -> Unit = { _, _ -> },
     onAwardStudentBucks: (toUid: String, toName: String, toEmail: String, amount: Long, reason: String) -> Unit = { _, _, _, _, _ -> },
+    onUpdateStudentRole: (studentEmail: String, newRole: UserRole, studentUid: String) -> Unit = { _, _, _ -> },
     scheduleStatus: AcademyScheduleStatus = remember { AcademyScheduleHelper.evaluate() },
     modifier: Modifier = Modifier
 ) {
@@ -240,7 +241,7 @@ fun RosterEnrollmentTab(
                         }
                     }
 
-                    if (profile.parsedRole == UserRole.STUDENT) {
+                    if (profile.parsedRole.isStudentOrAssistant) {
                         Spacer(modifier = Modifier.height(10.dp))
                         val myRecord = todayRecords.firstOrNull {
                             it.studentUid == profile.uid || it.studentEmail.equals(profile.email, ignoreCase = true)
@@ -456,6 +457,30 @@ fun RosterEnrollmentTab(
                             }
                         }
 
+                        val isClassAssistant = classroom.isClassAssistantEmail(enrolledEmail)
+                        val isCoTeacher = resolvedUid.isNotBlank() && resolvedUid in classroom.staffUids
+                        val currentRosterRole = when {
+                            isCoTeacher -> UserRole.TEACHER
+                            isClassAssistant -> UserRole.CLASS_ASSISTANT
+                            else -> UserRole.STUDENT
+                        }
+                        if (isClassAssistant || isCoTeacher) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Surface(
+                                color = if (isCoTeacher) EmeraldContainer else AmberContainer,
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.testTag("roster_role_badge_${enrolledEmail.lowercase()}")
+                            ) {
+                                Text(
+                                    text = if (isCoTeacher) "CO-TEACHER (Staff)" else "★ CLASS ASSISTANT (Perk)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isCoTeacher) EmeraldDeep else AmberWarning,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+
                         if (canManageStudentCamera || isStaff) {
                             Spacer(modifier = Modifier.height(10.dp))
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -500,6 +525,35 @@ fun RosterEnrollmentTab(
                                         Spacer(modifier = Modifier.width(5.dp))
                                         Text("+10 Bucks", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                                     }
+                                }
+                            }
+                        }
+                        if (isStaff) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Class Role (BA Bucks Perk / Assistant)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Slate600,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                listOf(
+                                    UserRole.STUDENT to "Student",
+                                    UserRole.CLASS_ASSISTANT to "Class Assistant",
+                                    UserRole.TEACHER to "Co-Teacher"
+                                ).forEach { (targetRole, roleLabel) ->
+                                    val roleKey = when (targetRole) {
+                                        UserRole.CLASS_ASSISTANT -> "assistant"
+                                        UserRole.TEACHER -> "coteacher"
+                                        else -> "student"
+                                    }
+                                    FilterChip(
+                                        selected = currentRosterRole == targetRole,
+                                        onClick = { onUpdateStudentRole(enrolledEmail, targetRole, resolvedUid) },
+                                        label = { Text(roleLabel, style = MaterialTheme.typography.labelSmall) },
+                                        modifier = Modifier.testTag("roster_role_${enrolledEmail.lowercase()}_$roleKey")
+                                    )
                                 }
                             }
                         }

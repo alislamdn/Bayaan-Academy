@@ -103,7 +103,7 @@ service cloud.firestore {
       return isStringBounded(data.uid, 1, 128) &&
              isStringBounded(data.name, 1, 80) &&
              isStringBounded(data.email, 3, 150) &&
-             data.role in ['ADMIN', 'TEACHER', 'STUDENT', 'PARENT'] &&
+             data.role in ['ADMIN', 'TEACHER', 'CLASS_ASSISTANT', 'STUDENT', 'PARENT'] &&
              data.dailyProgressEnabled is bool &&
              (!('institutionName' in data) || isStringBounded(data.institutionName, 0, 120)) &&
              (!('linkedStudentEmail' in data) || isStringBounded(data.linkedStudentEmail, 0, 150));
@@ -136,8 +136,9 @@ service cloud.firestore {
              (!('screenShareTitle' in data) || (data.screenShareTitle is string && data.screenShareTitle.size() <= 120)) &&
              (!('screenShareBody' in data) || (data.screenShareBody is string && data.screenShareBody.size() <= 1000)) &&
              (!('lessonTimerEndMs' in data) || (data.lessonTimerEndMs is int && data.lessonTimerEndMs >= 0)) &&
-             (!('division' in data) || data.division in ['ES', 'MS', 'HS', 'ALL']) &&
+             (!('division' in data) || data.division in ['ES', 'MS', 'HS', 'TAHFEEZ', 'ALL']) &&
              (!('baCourseCode' in data) || (data.baCourseCode is string && data.baCourseCode.size() <= 64)) &&
+             (!('classAssistantEmails' in data) || isBoundedList(data.classAssistantEmails, 100)) &&
              (!('screenShareProctorRequired' in data) || data.screenShareProctorRequired is bool) &&
              (!('forceStudentCamerasOn' in data) || data.forceStudentCamerasOn is bool) &&
              (!('forceCameraStudentUids' in data) || (data.forceCameraStudentUids is list && data.forceCameraStudentUids.size() <= 100)) &&
@@ -150,7 +151,7 @@ service cloud.firestore {
     function isValidMessage(data) {
       return isStringBounded(data.senderId, 1, 128) &&
              isStringBounded(data.senderName, 1, 80) &&
-             data.senderRole in ['ADMIN', 'TEACHER', 'STUDENT', 'PARENT'] &&
+             data.senderRole in ['ADMIN', 'TEACHER', 'CLASS_ASSISTANT', 'STUDENT', 'PARENT'] &&
              isStringBounded(data.text, 1, 1000) &&
              data.pinned is bool &&
              (!('audioDurationSec' in data) || (data.audioDurationSec is int && data.audioDurationSec >= 0 && data.audioDurationSec <= 300)) &&
@@ -163,7 +164,7 @@ service cloud.firestore {
     function isValidLiveParticipant(data) {
       return isStringBounded(data.uid, 1, 128) &&
              isStringBounded(data.name, 1, 80) &&
-             data.role in ['ADMIN', 'TEACHER', 'STUDENT', 'PARENT'] &&
+             data.role in ['ADMIN', 'TEACHER', 'CLASS_ASSISTANT', 'STUDENT', 'PARENT'] &&
              data.cameraEnabled is bool &&
              data.micMuted is bool &&
              data.handRaised is bool &&
@@ -366,7 +367,7 @@ service cloud.firestore {
                          'spotlightUid', 'screenShareActive', 'screenSharePresenterUid',
                          'screenSharePresenterName', 'screenShareMode', 'screenShareTitle',
                          'screenShareBody', 'lessonTimerEndMs',
-                         'division', 'baCourseCode', 'screenShareProctorRequired',
+                         'division', 'baCourseCode', 'classAssistantEmails', 'screenShareProctorRequired',
                          'forceStudentCamerasOn', 'forceCameraStudentUids',
                          'mutedChatStudentUids', 'kickedLiveUids',
                          'reactionsLocked', 'autoMuteOnJoin',
@@ -395,7 +396,7 @@ service cloud.firestore {
                              'spotlightUid', 'screenShareActive', 'screenSharePresenterUid',
                              'screenSharePresenterName', 'screenShareMode', 'screenShareTitle',
                              'screenShareBody', 'lessonTimerEndMs',
-                             'division', 'baCourseCode', 'screenShareProctorRequired',
+                             'division', 'baCourseCode', 'classAssistantEmails', 'screenShareProctorRequired',
                              'forceStudentCamerasOn', 'forceCameraStudentUids',
                              'mutedChatStudentUids', 'kickedLiveUids',
                              'reactionsLocked', 'autoMuteOnJoin', 'createdAt', 'updatedAt'
@@ -1041,7 +1042,7 @@ service cloud.firestore {
                        incoming().keys().hasOnly(['classId', 'title', 'division', 'classOwnerId', 'staffUids', 'createdAt', 'updatedAt']) &&
                        isStringBounded(incoming().classId, 1, 128) &&
                        isStringBounded(incoming().title, 2, 80) &&
-                       (!('division' in incoming()) || incoming().division in ['ES', 'MS', 'HS', 'ALL']) &&
+                       (!('division' in incoming()) || incoming().division in ['ES', 'MS', 'HS', 'TAHFEEZ', 'ALL']) &&
                        isBoundedList(incoming().staffUids, 20) &&
                        hasValidTimestampsOnCreate(incoming());
 
@@ -1051,7 +1052,7 @@ service cloud.firestore {
                        incoming().classOwnerId == existing().classOwnerId &&
                        isStringBounded(incoming().classId, 1, 128) &&
                        isStringBounded(incoming().title, 2, 80) &&
-                       (!('division' in incoming()) || incoming().division in ['ES', 'MS', 'HS', 'ALL']) &&
+                       (!('division' in incoming()) || incoming().division in ['ES', 'MS', 'HS', 'TAHFEEZ', 'ALL']) &&
                        isBoundedList(incoming().staffUids, 20) &&
                        hasValidTimestampsOnUpdate(incoming(), existing()) &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['classId', 'title', 'division', 'staffUids', 'updatedAt']);

@@ -1748,7 +1748,7 @@ fun LiveClassroomScreen(
                         }
                         OutlinedButton(
                             onClick = {
-                                val targets = participants.filter { !it.parsedRole.isStaff }
+                                val targets = participants.filter { !it.hasStaffControl }
                                 if (targets.isEmpty()) {
                                     onFeedback("No student participants in room to praise.")
                                 } else {
@@ -2199,7 +2199,7 @@ fun LiveClassroomScreen(
                 }
 
                 if (isStaff) {
-                    val studentsInRoom = participants.filter { !it.parsedRole.isStaff }
+                    val studentsInRoom = participants.filter { !it.hasStaffControl }
                     Button(
                         onClick = {
                             val picked = studentsInRoom.randomOrNull()
@@ -2642,7 +2642,7 @@ private fun ParticipantStageTile(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(CircleShape)
-                        .background(if (participant.parsedRole.isStaff) EmeraldPrimary else Slate800)
+                        .background(if (participant.hasStaffControl) EmeraldPrimary else Slate800)
                 ) {
                     Text(
                         text = participant.name.take(1).uppercase(),
@@ -2732,7 +2732,7 @@ private fun ParticipantStageTile(
                             color = if (isSpotlighted) AmberWarning else PureWhite
                         )
                     }
-                    if (!isSelf && !participant.parsedRole.isStaff) {
+                    if (!isSelf && !participant.hasStaffControl) {
                         OutlinedButton(
                             onClick = onToggleMute,
                             border = BorderStroke(1.dp, Slate700),
@@ -2747,7 +2747,7 @@ private fun ParticipantStageTile(
                         }
                     }
                 }
-                if (!isSelf && !participant.parsedRole.isStaff) {
+                if (!isSelf && !participant.hasStaffControl) {
                     Spacer(modifier = Modifier.height(4.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(

@@ -756,4 +756,86 @@ class LiveBaClassUnitTest {
         assertEquals(3, summary.entries[2].rank)
         assertEquals(215L, summary.totalCohortEarned)
     }
+
+    @Test
+    fun ownerRankEmailsGrantStaffControlEvenWithStudentRole() {
+        val dawudSchoolOwner = UserProfile(
+            uid = "owner_ba_1",
+            name = "Dawud Ehtasham",
+            email = "Dawud.Ehtasham@student.bayaanacademy.com",
+            role = UserRole.STUDENT.name
+        )
+        val dawudPersonalOwner = UserProfile(
+            uid = "owner_ba_2",
+            name = "Dawud Owner",
+            email = "dawude627@gmail.com",
+            role = UserRole.STUDENT.name
+        )
+        val regularStudent = UserProfile(
+            uid = "regular_student_1",
+            name = "Regular Student",
+            email = "student@bayaan.edu",
+            role = UserRole.STUDENT.name
+        )
+
+        assertTrue(dawudSchoolOwner.isAcademyOwner())
+        assertTrue(dawudSchoolOwner.hasStaffControl)
+        assertTrue(dawudPersonalOwner.isAcademyOwner())
+        assertTrue(dawudPersonalOwner.hasStaffControl)
+        assertFalse(regularStudent.isAcademyOwner())
+        assertFalse(regularStudent.hasStaffControl)
+    }
+
+    @Test
+    fun tahfeezDivisionProvidesStarterCoursesAndCwHwPacks() {
+        val starters = BaCwHwClient.starterCoursesFor(CourseDivision.TAHFEEZ)
+        assertTrue(starters.isNotEmpty())
+        assertTrue(starters.all { it.division == CourseDivision.TAHFEEZ })
+
+        val tahfeezPack = BaCwHwClient.cwHwPacksFor(CourseDivision.TAHFEEZ, "Tahfeez Circle")
+        assertEquals(2, tahfeezPack.size)
+        assertTrue(tahfeezPack.any { !it.isAssignment } && tahfeezPack.any { it.isAssignment })
+    }
+
+    @Test
+    fun rosterRoleUpdatePromotesAndDemotesClassAssistantAndCoTeacher() {
+        runBlocking {
+            val classroom = DemoAcademyStore.classrooms.value.first { it.id == "quran_tajweed" }
+            val student = DemoAcademyStore.profiles.value.getValue(DemoAcademyStore.STUDENT_UID)
+
+            val promoteAssistant = repository.updateStudentClassRole(
+                classroom = classroom,
+                studentEmail = student.email,
+                newRole = UserRole.CLASS_ASSISTANT,
+                studentUid = student.uid
+            )
+            assertTrue(promoteAssistant.isSuccess)
+            var updated = DemoAcademyStore.classrooms.value.first { it.id == "quran_tajweed" }
+            assertTrue(updated.isClassAssistantEmail(student.email))
+            assertFalse(student.uid in updated.staffUids)
+
+            val promoteCoTeacher = repository.updateStudentClassRole(
+                classroom = updated,
+                studentEmail = student.email,
+                newRole = UserRole.TEACHER,
+                studentUid = student.uid
+            )
+            assertTrue(promoteCoTeacher.isSuccess)
+            updated = DemoAcademyStore.classrooms.value.first { it.id == "quran_tajweed" }
+            assertFalse(updated.isClassAssistantEmail(student.email))
+            assertTrue(student.uid in updated.staffUids)
+
+            val demoteStudent = repository.updateStudentClassRole(
+                classroom = updated,
+                studentEmail = student.email,
+                newRole = UserRole.STUDENT,
+                studentUid = student.uid
+            )
+            assertTrue(demoteStudent.isSuccess)
+            updated = DemoAcademyStore.classrooms.value.first { it.id == "quran_tajweed" }
+            assertFalse(updated.isClassAssistantEmail(student.email))
+            assertFalse(student.uid in updated.staffUids)
+        }
+    }
 }
+

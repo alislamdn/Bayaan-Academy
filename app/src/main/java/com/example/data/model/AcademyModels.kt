@@ -9,12 +9,16 @@ import com.google.firebase.firestore.ServerTimestamp
 enum class UserRole(val displayName: String) {
     ADMIN("Admin"),
     TEACHER("Teacher"),
+    CLASS_ASSISTANT("Class Assistant"),
     STUDENT("Student"),
     PARENT("Parent");
 
     val isStaff: Boolean get() = this == ADMIN || this == TEACHER
+    val isStudentOrAssistant: Boolean get() = this == STUDENT || this == CLASS_ASSISTANT
 
     companion object {
+        val primaryRoles: List<UserRole> = listOf(ADMIN, TEACHER, STUDENT, PARENT)
+
         fun fromRaw(raw: String?): UserRole =
             entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: STUDENT
     }
@@ -83,7 +87,8 @@ enum class CourseDivision(val code: String, val label: String, val shortLabel: S
     ALL("ALL", "All Divisions", "All"),
     ES("ES", "Elementary (ES)", "ES"),
     MS("MS", "Middle School (MS)", "MS"),
-    HS("HS", "High School (HS)", "HS");
+    HS("HS", "High School (HS)", "HS"),
+    TAHFEEZ("TAHFEEZ", "Tahfeez (Hifz)", "Tahfeez");
 
     companion object {
         fun fromRaw(raw: String?): CourseDivision =
@@ -175,6 +180,7 @@ data class Classroom(
     val lessonTimerEndMs: Long = 0L,
     val division: String = CourseDivision.ALL.code,
     val baCourseCode: String = "",
+    val classAssistantEmails: List<String> = emptyList(),
     val screenShareProctorRequired: Boolean = false,
     val forceStudentCamerasOn: Boolean = false,
     val forceCameraStudentUids: List<String> = emptyList(),
@@ -187,6 +193,11 @@ data class Classroom(
 ) {
     val parsedChannelType: ChannelType get() = ChannelType.fromRaw(channelType)
     val parsedDivision: CourseDivision get() = CourseDivision.fromRaw(division)
+
+    fun isClassAssistantEmail(email: String): Boolean {
+        val normalized = email.trim().lowercase()
+        return normalized.isNotBlank() && classAssistantEmails.any { it.trim().lowercase() == normalized }
+    }
 
     fun isCameraForcedForStudent(uid: String, email: String = ""): Boolean =
         forceStudentCamerasOn ||

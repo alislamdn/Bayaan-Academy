@@ -1610,7 +1610,7 @@ private fun BaCwHwSyncDialog(
                 )
                 Text("School Division", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(CourseDivision.ES, CourseDivision.MS, CourseDivision.HS).forEach { div ->
+                    listOf(CourseDivision.ES, CourseDivision.MS, CourseDivision.HS, CourseDivision.TAHFEEZ).forEach { div ->
                         FilterChip(
                             selected = selectedDivision == div,
                             onClick = { selectedDivision = div },

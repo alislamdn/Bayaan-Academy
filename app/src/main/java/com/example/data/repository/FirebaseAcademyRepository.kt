@@ -171,7 +171,7 @@ class FirebaseAcademyRepository(
                     .snapshots()
                     .map { it.toObjects(Classroom::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
             }
-            UserRole.STUDENT -> {
+            UserRole.STUDENT, UserRole.CLASS_ASSISTANT -> {
                 val byUid = db.collection("classrooms")
                     .whereArrayContains("studentUids", uid)
                     .snapshots()
@@ -198,7 +198,7 @@ class FirebaseAcademyRepository(
 
         baseFlow
             .map { list ->
-                if (role == UserRole.STUDENT) {
+                if (role.isStudentOrAssistant) {
                     list.forEach { classroom ->
                         if (uid !in classroom.studentUids && emailLower in classroom.enrolledEmails) {
                             claimStudentUidSilently(classroom, uid)
@@ -1162,7 +1162,7 @@ class FirebaseAcademyRepository(
         }.map { list ->
             list.distinctBy { it.uid }
                 .sortedWith(
-                    compareByDescending<LiveParticipant> { it.parsedRole.isStaff }
+                    compareByDescending<LiveParticipant> { it.hasStaffControl }
                         .thenByDescending { it.handRaised }
                         .thenBy { it.name }
                 )
@@ -1618,7 +1618,7 @@ class FirebaseAcademyRepository(
             if (resolvedClassId.isBlank()) {
                 return Result.failure(IllegalArgumentException("Enter a valid BA CW/HW Code, Invite Link, or Class Code."))
             }
-            if (!profile.parsedRole.isStaff) {
+            if (!profile.hasStaffControl) {
                 db.collection("classrooms").document(resolvedClassId).update(
                     mapOf(
                         "studentUids" to FieldValue.arrayUnion(uid),
@@ -1938,6 +1938,43 @@ class FirebaseAcademyRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun updateStudentClassRole(
+        classroom: Classroom,
+        studentEmail: String,
+        newRole: UserRole,
+        studentUid: String
+    ): Result<Unit> {
+        val normalizedEmail = studentEmail.trim().lowercase()
+        val path = "classrooms/${classroom.id}"
+        return try {
+            requireUserId()
+            require(normalizedEmail.isNotBlank() || studentUid.isNotBlank()) { "Select a valid student." }
+            val nextAssistants = when (newRole) {
+                UserRole.CLASS_ASSISTANT -> (classroom.classAssistantEmails + normalizedEmail).filter { it.isNotBlank() }.distinct().take(100)
+                else -> classroom.classAssistantEmails.filterNot { it.equals(normalizedEmail, ignoreCase = true) }
+            }
+            val nextStaff = when {
+                newRole.isStaff && studentUid.isNotBlank() -> (classroom.staffUids + studentUid).distinct().take(20)
+                !newRole.isStaff && studentUid.isNotBlank() && studentUid != classroom.ownerId ->
+                    classroom.staffUids.filterNot { it == studentUid }
+                else -> classroom.staffUids
+            }
+            db.collection("classrooms").document(classroom.id).update(
+                mapOf(
+                    "classAssistantEmails" to nextAssistants,
+                    "staffUids" to nextStaff,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }

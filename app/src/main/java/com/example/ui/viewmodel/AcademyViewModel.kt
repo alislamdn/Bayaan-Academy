@@ -314,7 +314,9 @@ class AcademyViewModel(
         institutionName: String,
         dailyProgressEnabled: Boolean,
         linkedStudentEmail: String,
-        parentClassCode: String
+        parentClassCode: String,
+        onboardingCoursesByLevel: Map<CourseDivision, String> = emptyMap(),
+        onboardingInviteEmails: String = ""
     ) {
         viewModelScope.launch {
             _isMutating.value = true
@@ -330,6 +332,23 @@ class AcademyViewModel(
             result.onSuccess { saved ->
                 if (role.isStaff) {
                     repository.seedDefaultSchoolIfNeeded(saved)
+                    val parsedCourses = onboardingCoursesByLevel.entries.flatMap { (division, rawNames) ->
+                        rawNames.split(',', ';', '\n')
+                            .map { it.trim() }
+                            .filter { it.length >= 2 }
+                            .map { title -> Triple(title, "${division.label} • Bayaan Academy", division) }
+                    }
+                    if (parsedCourses.isNotEmpty()) {
+                        val invited = parseEmailList(onboardingInviteEmails)
+                        repository.createMultipleCourses(
+                            ownerProfile = saved,
+                            courses = parsedCourses,
+                            studentEmails = invited,
+                            dailyProgressEnabled = dailyProgressEnabled
+                        ).onSuccess { ids ->
+                            ids.firstOrNull()?.let { _selectedClassId.value = it }
+                        }
+                    }
                 }
                 if (role == UserRole.PARENT && linkedStudentEmail.isNotBlank() && parentClassCode.isNotBlank()) {
                     repository.createParentLinkRequest(saved, linkedStudentEmail, parentClassCode)
@@ -807,6 +826,27 @@ class AcademyViewModel(
                     }
                     .onFailure { _feedbackMessage.value = it.localizedMessage ?: "Unable to enroll student emails." }
             }
+        }
+    }
+
+    fun updateRosterStudentRole(
+        studentEmail: String,
+        newRole: UserRole,
+        studentUid: String = ""
+    ) {
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.updateStudentClassRole(classroom, studentEmail, newRole, studentUid)
+                .onSuccess {
+                    _feedbackMessage.value = when (newRole) {
+                        UserRole.CLASS_ASSISTANT -> "Promoted $studentEmail to Class Assistant (Perk Active)!"
+                        UserRole.TEACHER -> "Updated $studentEmail to Co-Teacher."
+                        else -> "Updated $studentEmail role to ${newRole.displayName}."
+                    }
+                }
+                .onFailure {
+                    _feedbackMessage.value = it.localizedMessage ?: "Failed to update student role."
+                }
         }
     }
 
@@ -1400,7 +1440,7 @@ class AcademyViewModel(
     fun autoAssignBreakoutPods(roomCount: Int) {
         val count = roomCount.coerceIn(2, 4)
         val participants = (liveParticipantsState.value as? UiState.Success)?.data.orEmpty()
-        val studentsFirst = participants.filter { !it.parsedRole.isStaff }.ifEmpty { participants }
+        val studentsFirst = participants.filter { !it.hasStaffControl }.ifEmpty { participants }
         val pods = (1..count).map { idx ->
             LiveBreakoutPod(id = "pod_$idx", title = "Breakout Pod $idx")
         }.toMutableList()

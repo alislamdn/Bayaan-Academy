@@ -64,6 +64,13 @@ interface AcademyRepository {
 
     suspend fun enrollStudentEmails(classroom: Classroom, studentEmails: List<String>): Result<Int>
 
+    suspend fun updateStudentClassRole(
+        classroom: Classroom,
+        studentEmail: String,
+        newRole: UserRole,
+        studentUid: String = ""
+    ): Result<Unit>
+
     fun observeMessages(classId: String, uid: String, email: String): Flow<List<ChatMessage>>
 
     suspend fun sendMessage(

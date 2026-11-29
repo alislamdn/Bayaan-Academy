@@ -151,6 +151,18 @@ object BaCwHwClient {
                 description = "High School division • Usul al-Fiqh, community leadership & ethics",
                 division = CourseDivision.HS,
                 baCourseCode = "BA-HS-102"
+            ),
+            BaStarterCourseTemplate(
+                title = "Tahfeez (Hifz) Mastery Circle",
+                description = "Tahfeez division • Daily Sabaq, Sabqi, Manzil & Tajweed memorization",
+                division = CourseDivision.TAHFEEZ,
+                baCourseCode = "BA-TAHFEEZ-101"
+            ),
+            BaStarterCourseTemplate(
+                title = "Tahfeez Muraja'ah & Mutashabihat",
+                description = "Tahfeez division • Juz review lab & similar-verse mastery",
+                division = CourseDivision.TAHFEEZ,
+                baCourseCode = "BA-TAHFEEZ-102"
             )
         )
         return if (division == CourseDivision.ALL) all else all.filter { it.division == division }
@@ -161,6 +173,7 @@ object BaCwHwClient {
             CourseDivision.ES -> "Elementary (ES)"
             CourseDivision.MS -> "Middle School (MS)"
             CourseDivision.HS -> "High School (HS)"
+            CourseDivision.TAHFEEZ -> "Tahfeez (Hifz)"
             CourseDivision.ALL -> "Bayaan Academy"
         }
         return when (division) {
@@ -197,6 +210,24 @@ object BaCwHwClient {
                     lessonContent = "Submit a structured 1-paragraph explanation covering today's lesson rules and include two Quranic or Hadith examples.",
                     isAssignment = true,
                     dueDateLabel = "Due Next Class • BA CW/HW",
+                    maxPoints = 100L
+                )
+            )
+            CourseDivision.TAHFEEZ -> listOf(
+                BaCwHwItemTemplate(
+                    title = "BA CW: Daily Sabaq & Sabqi Hifz Check ($classTitle)",
+                    description = "$label Classwork • Recite today's new lines & recent Sabaq.",
+                    lessonContent = "1. Recite your new Sabaq lines clearly with Tajweed.\n2. Review the last 7 days of Sabqi smoothly without prompts.\n3. Mark tricky Mutashabihat verses in your Mushaf.",
+                    isAssignment = false,
+                    dueDateLabel = "In-Class CW",
+                    maxPoints = 50L
+                ),
+                BaCwHwItemTemplate(
+                    title = "BA HW: Manzil Revision & Audio Log",
+                    description = "$label Homework • Complete Manzil review and log lines memorized.",
+                    lessonContent = "Revise 1 full Juz (Manzil) at home and submit which Surah or Juz section needs extra focus tomorrow.",
+                    isAssignment = true,
+                    dueDateLabel = "Due Next Hifz Circle • BA CW/HW",
                     maxPoints = 100L
                 )
             )
