@@ -628,6 +628,7 @@
       ADMIN: 'ADMIN',
       TEACHER: 'TEACHER',
       CO_TEACHER: 'CO_TEACHER',
+      CLASS_ASSISTANT: 'CLASS_ASSISTANT',
       STUDENT: 'STUDENT',
       PARENT: 'PARENT',
     };
@@ -704,6 +705,7 @@
       { code: 'ES', label: 'Elementary (ES)', short: 'ES' },
       { code: 'MS', label: 'Middle School (MS)', short: 'MS' },
       { code: 'HS', label: 'High School (HS)', short: 'HS' },
+      { code: 'TAHFEEZ', label: 'Tahfeez Al-Quran (Hifz)', short: 'Tahfeez' },
     ];
 
     const GRADE_LEVELS = [
@@ -757,13 +759,15 @@
       name: 'Bayaan Academy',
       tagline: 'Cognia-Accredited K–12 Global Online & Hybrid Islamic Academy',
       address: '10917 N. 56th Street, Temple Terrace, FL 33617',
-      phone: '(813) 442-4539',
-      infoEmail: 'info@bayaanacademy.org',
+      phone: '(813) 489-4089',
+      infoEmail: 'info@bayaanacademy.com',
+      supportEmail: 'support@bayaanacademy.com',
       registrarEmail: 'registrar@bayaanacademy.org',
       website: 'https://bayaanacademy.com',
+      helpDeskUrl: 'https://portal.bayaanacademy.com/help-desk?_gl=1*16o1lu7*_ga*OTMzODUzODc5LjE3ODg2Mzg5Mjc.*_ga_W0QTF8TBV3*czE3OTU5NTQ3NDUkbzQwJGcwJHQxNzk1OTU0NzQ1JGo2MCRsMCRoMA..*_gcl_au*MTczNDUzNDM0NC4xNzg4NjM4OTI4',
       weeklyCadence: 'Live classes Mon–Thu • Friday off for Jumu’ah & optional async BA CW/HW',
       highlights: [
-        'Cognia accredited K–12 Islamic school offering Elementary (KG–5), Middle School (6–8), and High School (9–12).',
+        'Cognia accredited K–12 Islamic school offering Elementary (KG–5), Middle School (6–8), High School (9–12), and Tahfeez Al-Quran (Hifz).',
         'Dual-excellence model combining Core Academics (Math, Science, ELA, Social Studies) with Quran, Arabic, Islamic Studies & Hifdh.',
         'Core Academy & Premium/Platinum tracks follow a structured 10-month academic year with small live interactive pods.',
       ],
@@ -772,6 +776,7 @@
         { division: 'Elementary (Gr 3–5)', morning: '8:45 AM – 11:15 AM EST', islamicBlock: '11:30 AM – 2:30 PM EST', afternoon: '2:15 PM – 4:45 PM EST' },
         { division: 'Middle School (Gr 6–8)', morning: '9:00 AM – 11:00 AM EST', islamicBlock: '11:30 AM – 2:30 PM EST', afternoon: '2:15 PM – 4:15 PM EST' },
         { division: 'High School (Gr 9–12)', morning: '9:00 AM – 11:00 AM EST', islamicBlock: '11:30 AM – 2:30 PM EST', afternoon: '3:15 PM – 5:15 PM EST' },
+        { division: 'Tahfeez Al-Quran (Hifz)', morning: '8:00 AM – 11:00 AM EST', islamicBlock: '11:30 AM – 1:30 PM EST', afternoon: '2:30 PM – 4:30 PM EST' },
       ],
     };
 
@@ -798,11 +803,21 @@
         case 'ES': return 'bg-sky-100 text-sky-800 border-sky-300 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800';
         case 'MS': return 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800';
         case 'HS': return 'bg-indigo-100 text-indigo-800 border-indigo-300 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800';
+        case 'TAHFEEZ': return 'bg-purple-100 text-purple-800 border-purple-300 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800';
         default: return 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
       }
     };
 
     const REWARD_CATALOG = [
+      {
+        id: 'reward_class_assistant',
+        title: '🌟 Class Assistant for 1 Term',
+        description: 'Earn official Class Assistant status: assist your teacher, help lead study pods, hold the golden badge on the roster, and support your classmates!',
+        cost: 100,
+        category: 'leadership',
+        needsLeadApproval: true,
+        spotlightEligible: true,
+      },
       {
         id: 'reward_brain_break',
         title: 'Class brain break or 10-minute supervised game',
@@ -1394,6 +1409,7 @@
         case 'ADMIN': return 'bg-emerald-900 text-white border-emerald-950';
         case 'TEACHER': return 'bg-emerald-100 text-emerald-800 border-emerald-300';
         case 'CO_TEACHER': return 'bg-teal-100 text-teal-800 border-teal-300';
+        case 'CLASS_ASSISTANT': return 'bg-amber-100 text-amber-900 border-amber-400 font-extrabold shadow-sm';
         case 'STUDENT': return 'bg-sky-100 text-sky-800 border-sky-300';
         case 'PARENT': return 'bg-amber-100 text-amber-800 border-amber-300';
         default: return 'bg-slate-100 text-slate-700 border-slate-300';
@@ -1409,6 +1425,7 @@
         case 'ADMIN': return 'Principal / Admin';
         case 'TEACHER': return 'Teacher';
         case 'CO_TEACHER': return 'Co-Teacher';
+        case 'CLASS_ASSISTANT': return '🌟 Class Assistant';
         case 'PARENT': return 'Parent / Guardian';
         default: return 'Student';
       }
@@ -1538,18 +1555,38 @@
 
     const doesAnnouncementMatchUser = ({ post, user, userClassrooms = [], linkedStudent = null }) => {
       if (!post || !user) return false;
-      if (user.role === 'ADMIN' || post.authorUid === user.uid) return true;
-      const scope = post.targetScope || 'WHOLE_SCHOOL';
-      if (post.category !== 'ANNOUNCEMENT' || scope === 'WHOLE_SCHOOL') return true;
+      // Staff, Owners, and Author always see announcements to manage them
+      if (isStaffRole(user.role) || isOwnerUser(user) || post.authorUid === user.uid) return true;
+      const scope = post.targetScope || 'GLOBAL';
+      if (post.category !== 'ANNOUNCEMENT' || scope === 'GLOBAL' || scope === 'WHOLE_SCHOOL') return true;
       const userEmailLower = String(user.email || '').trim().toLowerCase();
       const studentEmailLower = String(linkedStudent?.email || user.linkedStudentEmail || '').trim().toLowerCase();
       const directlyTargetedPerson =
         (post.targetPersonUids || []).includes(user.uid) ||
         (userEmailLower && (post.targetPersonEmails || []).map((e) => e.toLowerCase()).includes(userEmailLower));
+
       if (user.role === 'PARENT' && post.includeParents === false && !directlyTargetedPerson) {
         return false;
       }
-      if (scope === 'SCHOOL_DIVISION') {
+
+      // 1. CLASS Scope (Specific Course)
+      if (scope === 'CLASS') {
+        const targetClassId = post.targetClassId || post.targetSectionId || '';
+        if (!targetClassId) return true;
+        return (userClassrooms || []).some((c) => c.id === targetClassId);
+      }
+
+      // 2. SECTION Scope (Section Track)
+      if (scope === 'SECTION') {
+        const secId = post.targetSectionId || '';
+        const secLbl = String(post.targetSectionLabel || '').trim().toLowerCase();
+        return (userClassrooms || []).some(
+          (c) => (secId && c.id === secId) || (secLbl && String(c.sectionLabel || '').trim().toLowerCase() === secLbl)
+        );
+      }
+
+      // 3. SCHOOL / DIVISION Scope (ES, MS, HS, TAHFEEZ)
+      if (scope === 'SCHOOL' || scope === 'SCHOOL_DIVISION') {
         const div = post.targetDivision || 'ALL';
         if (div === 'ALL') return true;
         return (
@@ -1558,6 +1595,8 @@
           (userClassrooms || []).some((c) => c.division === div)
         );
       }
+
+      // 4. GRADE Scope
       if (scope === 'GRADE') {
         const grade = String(post.targetGrade || '').trim().toLowerCase();
         if (!grade) return true;
@@ -1567,13 +1606,8 @@
           (userClassrooms || []).some((c) => String(c.gradeLevel || '').trim().toLowerCase() === grade)
         );
       }
-      if (scope === 'SECTION') {
-        const secId = post.targetSectionId || '';
-        const secLbl = String(post.targetSectionLabel || '').trim().toLowerCase();
-        return (userClassrooms || []).some(
-          (c) => (secId && c.id === secId) || (secLbl && String(c.sectionLabel || '').trim().toLowerCase() === secLbl)
-        );
-      }
+
+      // 5. PERSON Scope
       if (scope === 'PERSON') {
         if (directlyTargetedPerson) return true;
         if (user.role === 'PARENT' && post.includeParents !== false) {
@@ -1582,20 +1616,23 @@
         }
         return false;
       }
+
       return true;
     };
 
     const formatAnnouncementTargetBadge = (post) => {
-      const scope = post?.targetScope || 'WHOLE_SCHOOL';
+      const scope = post?.targetScope || 'GLOBAL';
       switch (scope) {
-        case 'SCHOOL_DIVISION': return `🎓 ${post.targetDivision || 'Division'} School`;
-        case 'GRADE': return `📚 ${post.targetGrade || 'Grade'}`;
+        case 'CLASS': return `📖 ${post.targetClassTitle || post.targetSectionTitle || 'Specific Class'}`;
         case 'SECTION': return `🧩 ${post.targetSectionTitle || post.targetSectionLabel || 'Section'}`;
+        case 'SCHOOL':
+        case 'SCHOOL_DIVISION': return `🎓 ${post.targetDivision || 'School'} Division`;
+        case 'GRADE': return `📚 ${post.targetGrade || 'Grade'}`;
         case 'PERSON': {
           const names = post.targetPersonNames || [];
           return names.length > 0 ? `👤 Direct: ${names.join(', ')}` : '👤 Direct Notice';
         }
-        default: return '🏫 Whole Bayaan Academy';
+        default: return '🏫 Whole Bayaan Academy (Global)';
       }
     };
 
@@ -6181,6 +6218,17 @@
           const tUid = target?.uid || '';
           const nextClassrooms = prev.classrooms.map((c) => {
             if (c.id !== classId) return c;
+            if (safeRole === 'CLASS_ASSISTANT') {
+              return {
+                ...c,
+                enrolledEmails: tEmail ? Array.from(new Set([...(c.enrolledEmails || []), tEmail])) : (c.enrolledEmails || []),
+                studentUids: tUid ? Array.from(new Set([...(c.studentUids || []), tUid])) : (c.studentUids || []),
+                classAssistantEmails: tEmail ? Array.from(new Set([...(c.classAssistantEmails || []), tEmail])) : (c.classAssistantEmails || []),
+                classAssistantUids: tUid ? Array.from(new Set([...(c.classAssistantUids || []), tUid])) : (c.classAssistantUids || []),
+                staffUids: tUid && c.ownerId !== tUid ? (c.staffUids || []).filter((id) => id !== tUid) : (c.staffUids || []),
+                coTeacherEmails: tEmail ? (c.coTeacherEmails || []).filter((e) => e.toLowerCase() !== tEmail) : (c.coTeacherEmails || []),
+              };
+            }
             if (safeRole === 'CO_TEACHER' || safeRole === 'TEACHER' || safeRole === 'ADMIN') {
               return {
                 ...c,
@@ -6188,6 +6236,8 @@
                 coTeacherEmails: tEmail ? Array.from(new Set([...(c.coTeacherEmails || []), tEmail])) : (c.coTeacherEmails || []),
                 enrolledEmails: tEmail ? (c.enrolledEmails || []).filter((e) => e.toLowerCase() !== tEmail) : (c.enrolledEmails || []),
                 studentUids: tUid ? (c.studentUids || []).filter((id) => id !== tUid) : (c.studentUids || []),
+                classAssistantEmails: tEmail ? (c.classAssistantEmails || []).filter((e) => e.toLowerCase() !== tEmail) : (c.classAssistantEmails || []),
+                classAssistantUids: tUid ? (c.classAssistantUids || []).filter((id) => id !== tUid) : (c.classAssistantUids || []),
               };
             }
             if (safeRole === 'PARENT') {
@@ -6196,6 +6246,8 @@
                 approvedParentUids: tUid ? Array.from(new Set([...(c.approvedParentUids || []), tUid])) : (c.approvedParentUids || []),
                 staffUids: tUid && c.ownerId !== tUid ? (c.staffUids || []).filter((id) => id !== tUid) : (c.staffUids || []),
                 coTeacherEmails: tEmail ? (c.coTeacherEmails || []).filter((e) => e.toLowerCase() !== tEmail) : (c.coTeacherEmails || []),
+                classAssistantEmails: tEmail ? (c.classAssistantEmails || []).filter((e) => e.toLowerCase() !== tEmail) : (c.classAssistantEmails || []),
+                classAssistantUids: tUid ? (c.classAssistantUids || []).filter((id) => id !== tUid) : (c.classAssistantUids || []),
               };
             }
             return {
@@ -6204,6 +6256,8 @@
               studentUids: tUid ? Array.from(new Set([...(c.studentUids || []), tUid])) : (c.studentUids || []),
               staffUids: tUid && c.ownerId !== tUid ? (c.staffUids || []).filter((id) => id !== tUid) : (c.staffUids || []),
               coTeacherEmails: tEmail ? (c.coTeacherEmails || []).filter((e) => e.toLowerCase() !== tEmail) : (c.coTeacherEmails || []),
+              classAssistantEmails: tEmail ? (c.classAssistantEmails || []).filter((e) => e.toLowerCase() !== tEmail) : (c.classAssistantEmails || []),
+              classAssistantUids: tUid ? (c.classAssistantUids || []).filter((id) => id !== tUid) : (c.classAssistantUids || []),
             };
           });
           return { ...prev, users: nextUsers, classrooms: nextClassrooms };
@@ -15909,6 +15963,9 @@
                 (x) => x.toLowerCase() === targetKey.toLowerCase() || x.toLowerCase() === emailLower
               );
 
+              const isClassAssistant = matchedUser?.role === 'CLASS_ASSISTANT' ||
+                (classroom.classAssistantEmails || []).some((e) => e.toLowerCase() === emailLower);
+
               return (
                 <div key={em} className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
@@ -15917,6 +15974,11 @@
                       <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
                         {matchedUser ? 'ACTIVE' : 'PRE-SYNCED'}
                       </span>
+                      {isClassAssistant && (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-400 text-amber-950 font-black text-[10px] border border-amber-600 shadow-sm animate-pulse">
+                          🌟 CLASS ASSISTANT (Perk Active)
+                        </span>
+                      )}
                       {(classroom.forceStudentCamerasOn || isForcedIndividual) && (
                         <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">
                           📹 CAM FORCED
@@ -15935,11 +15997,12 @@
                     {isStaff && onUpdateUserRole && (
                       <select
                         aria-label={`Role for ${studentLabel}`}
-                        value={matchedUser?.role || 'STUDENT'}
+                        value={isClassAssistant ? 'CLASS_ASSISTANT' : (matchedUser?.role || 'STUDENT')}
                         onChange={(e) => onUpdateUserRole(matchedUser?.uid || emailLower, e.target.value, studentLabel)}
                         className="px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-bold"
                       >
                         <option value="STUDENT">Student</option>
+                        <option value="CLASS_ASSISTANT">🌟 Class Assistant (Perk)</option>
                         <option value="CO_TEACHER">Co-Teacher</option>
                         <option value="TEACHER">Teacher</option>
                         <option value="ADMIN">Principal / Admin</option>
@@ -23229,6 +23292,39 @@
     // =========================================================================
     // INTERACTIVE BAYAAN HUB SCREEN (WITH TARGETED ANNOUNCEMENTS)
     // =========================================================================
+    const renderPostBodyWithMentions = (bodyText) => {
+      if (!bodyText) return '';
+      const parts = String(bodyText).split(/(@\w+)/g);
+      return parts.map((part, idx) => {
+        if (part.startsWith('@')) {
+          const lower = part.toLowerCase();
+          const isEveryone = lower === '@everyone';
+          const isStudents = lower === '@students';
+          const isTeachers = lower === '@teachers';
+          const isParents = lower === '@parents';
+          return (
+            <span
+              key={idx}
+              className={`inline-block px-1.5 py-0.2 mx-0.5 rounded font-extrabold text-[12px] border ${
+                isEveryone
+                  ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 border-rose-300'
+                  : isStudents
+                  ? 'bg-sky-100 dark:bg-sky-950/60 text-sky-800 dark:text-sky-200 border-sky-300'
+                  : isTeachers
+                  ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border-emerald-300'
+                  : isParents
+                  ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border-amber-300'
+                  : 'bg-teal-100 dark:bg-teal-950/60 text-teal-800 dark:text-teal-200 border-teal-300'
+              }`}
+            >
+              {part}
+            </span>
+          );
+        }
+        return part;
+      });
+    };
+
     function BayaanHubScreen({
       user, isStaff, users = [], classrooms = [], userClassrooms = [],
       classroomsCount, bucksBalance, posts, checkinState, studySessionsCount,
@@ -23249,6 +23345,8 @@
       const [targetSectionLabel, setTargetSectionLabel] = useState(SECTION_LABELS[0] || 'Section A');
       const [personSearch, setPersonSearch] = useState('');
       const [selectedPersonUids, setSelectedPersonUids] = useState([]);
+      const [directLinkUrl, setDirectLinkUrl] = useState('');
+      const [directLinkTitle, setDirectLinkTitle] = useState('');
       const [priority, setPriority] = useState('NORMAL'); // NORMAL | IMPORTANT | URGENT
       const [pinned, setPinned] = useState(false);
       const [includeParents, setIncludeParents] = useState(true);
@@ -23346,12 +23444,16 @@
           targetScope: postCategory === 'ANNOUNCEMENT' ? targetScope : 'WHOLE_SCHOOL',
           targetDivision,
           targetGrade,
+          targetClassId: targetScope === 'CLASS' ? targetSectionId : '',
+          targetClassTitle: targetScope === 'CLASS' ? (chosenSectionClass?.title || 'Class') : '',
           targetSectionId,
           targetSectionLabel: chosenSectionClass?.sectionLabel || targetSectionLabel,
           targetSectionTitle: chosenSectionClass?.title || targetSectionLabel,
           targetPersonUids: selectedPeople.map((u) => u.uid),
           targetPersonEmails: selectedPeople.map((u) => u.email).filter(Boolean),
           targetPersonNames: selectedPeople.map((u) => u.name).filter(Boolean),
+          directLinkUrl: (directLinkUrl || '').trim(),
+          directLinkTitle: (directLinkTitle || '').trim(),
           priority,
           pinned,
           includeParents,
@@ -23359,6 +23461,8 @@
         if (ok) {
           setPostTitle('');
           setPostBody('');
+          setDirectLinkUrl('');
+          setDirectLinkTitle('');
           setSelectedPersonUids([]);
           setPinned(false);
           setPriority('NORMAL');
@@ -23508,13 +23612,30 @@
                           onChange={(e) => setTargetScope(e.target.value)}
                           className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 text-xs font-bold"
                         >
-                          <option value="WHOLE_SCHOOL">🏫 Whole Bayaan Academy</option>
-                          <option value="SCHOOL_DIVISION">🎓 By School Division (ES / MS / HS)</option>
+                          <option value="WHOLE_SCHOOL">🏫 Whole Bayaan Academy (Global)</option>
+                          <option value="SCHOOL_DIVISION">🎓 School Division (ES / MS / HS / Tahfeez)</option>
+                          <option value="CLASS">📖 Specific Class / Course</option>
+                          <option value="SECTION">🧩 By Section Track (Sec A, B, Honors, Hifdh)</option>
                           <option value="GRADE">📚 By Grade Level (KG – Gr 12)</option>
-                          <option value="SECTION">🧩 By Class / Section</option>
                           <option value="PERSON">👤 Specific Person(s)</option>
                         </select>
                       </div>
+
+                      {targetScope === 'CLASS' && (
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-1">Select Specific Class</label>
+                          <select
+                            value={targetSectionId}
+                            onChange={(e) => setTargetSectionId(e.target.value)}
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
+                          >
+                            <option value="">Choose a Class</option>
+                            {classrooms.map((c) => (
+                              <option key={c.id} value={c.id}>{c.title}{c.sectionLabel ? ` (${c.sectionLabel})` : ''}</option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
 
                       {targetScope === 'SCHOOL_DIVISION' && (
                         <div>
@@ -23655,9 +23776,89 @@
                     rows={3}
                     value={postBody}
                     onChange={(e) => setPostBody(e.target.value)}
-                    placeholder="Write your announcement, reminder, or appreciation message..."
+                    placeholder="Write your announcement, reminder, or appreciation message... (Use @everyone, @students, @teachers, @parents to ping)"
                     className="w-full p-3 rounded-xl border text-sm dark:bg-slate-800 dark:border-slate-700"
                   />
+
+                  {/* Quick Pings Toolbar */}
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <span className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">Quick Pings:</span>
+                    {[
+                      { tag: '@everyone', label: '@everyone' },
+                      { tag: '@students', label: '@students' },
+                      { tag: '@teachers', label: '@teachers' },
+                      { tag: '@parents', label: '@parents' },
+                    ].map(({ tag, label }) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => setPostBody((prev) => `${prev ? prev + ' ' : ''}${tag} `)}
+                        className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-teal-100 dark:hover:bg-teal-950/50 text-[11px] font-bold text-teal-800 dark:text-teal-300 border border-slate-200 dark:border-slate-700 transition"
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Direct Link Fields (Staff announcements) */}
+                  {isStaff && postCategory === 'ANNOUNCEMENT' && (
+                    <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                          🔗 Direct Link Action (Optional)
+                        </label>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDirectLinkUrl(BAYAAN_SCHOOL_INFO.helpDeskUrl);
+                            setDirectLinkTitle('Bayaan Academy Help Desk (Live Support)');
+                          }}
+                          className="px-2 py-0.5 rounded-md bg-emerald-100 hover:bg-emerald-200 text-emerald-900 text-[10px] font-bold border border-emerald-300"
+                        >
+                          + 🟢 BA Help Desk
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDirectLinkUrl(BAYAAN_SCHOOL_INFO.website);
+                            setDirectLinkTitle('Bayaan Academy Portal');
+                          }}
+                          className="px-2 py-0.5 rounded-md bg-sky-100 hover:bg-sky-200 text-sky-900 text-[10px] font-bold border border-sky-300"
+                        >
+                          + 🌐 BA Website
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDirectLinkUrl('#live-section');
+                            setDirectLinkTitle('Join Live Classroom');
+                          }}
+                          className="px-2 py-0.5 rounded-md bg-rose-100 hover:bg-rose-200 text-rose-900 text-[10px] font-bold border border-rose-300"
+                        >
+                          + 🔴 Live Class
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          value={directLinkTitle}
+                          onChange={(e) => setDirectLinkTitle(e.target.value)}
+                          placeholder="Button Label (e.g. Help Desk)"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                        />
+                        <input
+                          type="text"
+                          value={directLinkUrl}
+                          onChange={(e) => setDirectLinkUrl(e.target.value)}
+                          placeholder="URL (https://...)"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono"
+                        />
+                      </div>
+                    </div>
+                  )}
+
                   <button
                     disabled={(!postTitle.trim() && !postBody.trim()) || (isStaff && postCategory === 'ANNOUNCEMENT' && targetScope === 'PERSON' && selectedPersonUids.length === 0)}
                     onClick={handlePublishHubPost}
@@ -23703,6 +23904,13 @@
                 ) : (
                   filteredPosts.map((p) => {
                     const badge = categoryLabel(p.category);
+                    const isMentioned = (p.body || '').includes('@everyone') ||
+                      (user.role === 'STUDENT' && (p.body || '').includes('@students')) ||
+                      (isStaff && (p.body || '').includes('@teachers')) ||
+                      (user.role === 'PARENT' && (p.body || '').includes('@parents')) ||
+                      (user.name && (p.body || '').toLowerCase().includes(`@${user.name.toLowerCase()}`)) ||
+                      (user.email && (p.body || '').toLowerCase().includes(`@${user.email.toLowerCase()}`));
+
                     return (
                       <div
                         key={p.id}
@@ -23726,6 +23934,11 @@
                               {p.priority === 'IMPORTANT' && (
                                 <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-extrabold">🟡 IMPORTANT</span>
                               )}
+                              {isMentioned && (
+                                <span className="px-2 py-0.5 rounded-full bg-amber-400 text-amber-950 font-black text-[10px] border border-amber-600 animate-pulse">
+                                  🔔 Mentioned You
+                                </span>
+                              )}
                               <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${badge.cls}`}>{badge.text}</span>
                               {p.category === 'ANNOUNCEMENT' && (
                                 <span className="px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-200 border border-teal-200 dark:border-teal-800 text-[10px] font-bold">
@@ -23747,7 +23960,22 @@
                             </button>
                           )}
                         </div>
-                        <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-wrap">{p.body}</p>
+                        <div className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-wrap">
+                          {renderPostBodyWithMentions(p.body)}
+                        </div>
+                        {p.directLinkUrl && (
+                          <div className="pt-1">
+                            <a
+                              href={p.directLinkUrl}
+                              target={p.directLinkUrl.startsWith('http') ? '_blank' : '_self'}
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-sm transition"
+                            >
+                              <span>🔗 {p.directLinkTitle || 'Direct Academy Link'}</span>
+                              <span className="text-[10px]">↗</span>
+                            </a>
+                          </div>
+                        )}
                         <div className="flex flex-wrap gap-2 pt-1">
                           {[
                             ['star', '🌟'],
