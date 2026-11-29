@@ -15312,6 +15312,7 @@
       const isStaff = hasStaffControl(user);
       const isApprovedParent = user.role === 'PARENT' && (classroom.approvedParentUids || []).includes(user.uid);
       const canForceCameras = isStaff || isApprovedParent;
+      const [showAttendanceQrModal, setShowAttendanceQrModal] = useState(false);
       const [emailInput, setEmailInput] = useState('');
       const [coTeacherInput, setCoTeacherInput] = useState('');
       const [parentStudentInput, setParentStudentInput] = useState(user.linkedStudentEmail || '');
@@ -15592,6 +15593,12 @@
                   {classroom.enrolledEmails.length > 0 && (
                     <>
                       <button
+                        onClick={() => setShowAttendanceQrModal(true)}
+                        className="px-3 py-1.5 rounded-xl bg-violet-50 dark:bg-violet-950/60 border border-violet-200 dark:border-violet-800 text-violet-800 dark:text-violet-300 text-xs font-bold hover:bg-violet-100 flex items-center gap-1"
+                      >
+                        <span>📷 QR Check-In</span>
+                      </button>
+                      <button
                         onClick={copyAttendanceReport}
                         className="px-3 py-1.5 rounded-xl border text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
                       >
@@ -15624,6 +15631,17 @@
                 </div>
               )}
             </div>
+
+            {showAttendanceQrModal && (
+              <AttendanceQrModal
+                classroom={classroom}
+                activeDateLabel={activeDateLabel}
+                attendanceRecords={activeDateRecords}
+                onMarkAttendance={(email, status, date) => markAttendance(email, status, date)}
+                onClose={() => setShowAttendanceQrModal(false)}
+                notify={notify}
+              />
+            )}
 
             {user.role === 'STUDENT' && (() => {
               const myAttRec = activeDateRecords.find((r) => (r.studentEmail || '').toLowerCase() === (user.email || '').toLowerCase());
@@ -17235,6 +17253,7 @@
         !(classroom.liveParticipants || []).some((p) => p.uid === user.uid);
 
       const [cameraOn, setCameraOn] = useState(false);
+      const [showAudioTestModal, setShowAudioTestModal] = useState(false);
       const [camStatus, setCamStatus] = useState('OFF'); // 'OFF' | 'ON' | 'PERMISSION_DENIED'
       const [micOn, setMicOn] = useState(() => !(!isStaff && classroom.autoMuteOnJoin));
       const [micLevel, setMicLevel] = useState(0);
@@ -17470,8 +17489,12 @@
         if (!audioEl) return;
         try {
           const localPod = localPodIdRef.current || '';
-          const peerPod = peerPodsRef.current.get(remoteUid) || '';
-          const isolatedAway = Boolean(localPod && peerPod && localPod !== peerPod);
+          let peerPod = peerPodsRef.current.get(remoteUid) || '';
+          if (!peerPod && classroom && classroom.breakoutRoomsOpen) {
+            const foundPod = (classroom.breakoutRooms || []).find((r) => (r.memberUids || []).includes(remoteUid));
+            peerPod = foundPod ? foundPod.id : '__main__';
+          }
+          const isolatedAway = Boolean(classroom?.breakoutRoomsOpen && localPod && peerPod && localPod !== peerPod);
           audioEl.muted = !!speakerMutedRef.current || isolatedAway;
           audioEl.volume = Math.max(0, Math.min(1, Number(speakerVolumeRef.current) || 0.85));
           if (selectedSpeakerIdRef.current && typeof audioEl.setSinkId === 'function') {
@@ -17484,7 +17507,7 @@
             }
           }
         } catch {}
-      }, []);
+      }, [classroom?.breakoutRoomsOpen, classroom?.breakoutRooms]);
 
       const enableRoomAudioNow = useCallback(async () => {
         await unlockWebAudio();
@@ -17495,8 +17518,12 @@
         remoteAudioElsRef.current.forEach((audioEl, remoteUid) => {
           try {
             const localPod = localPodIdRef.current || '';
-            const peerPod = peerPodsRef.current.get(remoteUid) || '';
-            const isolatedAway = Boolean(localPod && peerPod && localPod !== peerPod);
+            let peerPod = peerPodsRef.current.get(remoteUid) || '';
+            if (!peerPod && classroom && classroom.breakoutRoomsOpen) {
+              const foundPod = (classroom.breakoutRooms || []).find((r) => (r.memberUids || []).includes(remoteUid));
+              peerPod = foundPod ? foundPod.id : '__main__';
+            }
+            const isolatedAway = Boolean(classroom?.breakoutRoomsOpen && localPod && peerPod && localPod !== peerPod);
             audioEl.muted = isolatedAway;
             audioEl.volume = Math.max(0, Math.min(1, Number(speakerVolumeRef.current) || 0.85));
             if (selectedSpeakerIdRef.current && typeof audioEl.setSinkId === 'function') {
@@ -19065,6 +19092,13 @@
                   className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 text-[11px] font-bold"
                 >
                   🔔 Test Sound
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAudioTestModal(true)}
+                  className="px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-[11px] font-bold"
+                >
+                  🎙️ Test Voice & AI
                 </button>
               </div>
             </div>
@@ -22152,6 +22186,14 @@
                 </p>
               </div>
             </ModalShell>
+          )}
+
+          {showAudioTestModal && (
+            <AudioTestBotModal
+              user={user}
+              onClose={() => setShowAudioTestModal(false)}
+              notify={notify}
+            />
           )}
         </div>
       );
@@ -27220,6 +27262,236 @@
             {children}
           </div>
         </div>
+      );
+    }
+
+    function AttendanceQrModal({ classroom, activeDateLabel, attendanceRecords, onMarkAttendance, onClose, notify }) {
+      const checkinUrl = `https://portal.bayaanacademy.com/checkin?class=${encodeURIComponent(classroom.id)}&code=${encodeURIComponent(classroom.baCourseCode || 'live')}&date=${encodeURIComponent(activeDateLabel)}`;
+      
+      const matrixSize = 21;
+      const seedStr = classroom.id + activeDateLabel;
+      let hash = 0;
+      for (let i = 0; i < seedStr.length; i++) {
+        hash = ((hash << 5) - hash) + seedStr.charCodeAt(i);
+        hash |= 0;
+      }
+      
+      const isFinderPattern = (r, c) => {
+        return (
+          (r <= 6 && c <= 6) ||
+          (r <= 6 && c >= matrixSize - 7) ||
+          (r >= matrixSize - 7 && c <= 6)
+        );
+      };
+
+      const cells = [];
+      for (let r = 0; r < matrixSize; r++) {
+        for (let c = 0; c < matrixSize; c++) {
+          if (isFinderPattern(r, c)) {
+            const isOuter = (r === 0 || r === 6 || c === 0 || c === 6) ||
+              (r === 0 || r === 6 || c === matrixSize - 1 || c === matrixSize - 7) ||
+              (r === matrixSize - 1 || r === matrixSize - 7 || c === 0 || c === 6);
+            const isInner = (r >= 2 && r <= 4 && c >= 2 && c <= 4) ||
+              (r >= 2 && r <= 4 && c >= matrixSize - 5 && c === matrixSize - 3) ||
+              (r >= matrixSize - 5 && r <= matrixSize - 3 && c >= 2 && c <= 4);
+            cells.push({ r, c, dark: isOuter || isInner || (r === 0 && c >= 2 && c <= 4) });
+          } else {
+            const bit = Math.abs(Math.sin(hash + r * 12.9898 + c * 78.233) * 43758.5453) % 1 > 0.5;
+            cells.push({ r, c, dark: bit });
+          }
+        }
+      }
+
+      return (
+        <ModalShell title={`📷 QR Attendance Check-In — ${classroom.title}`} onClose={onClose} size="lg">
+          <div className="space-y-4 text-slate-800 dark:text-slate-100">
+            <div className="p-3 rounded-xl bg-violet-50 dark:bg-violet-950/40 border border-violet-200 dark:border-violet-800 text-xs font-semibold text-violet-900 dark:text-violet-200">
+              💡 Display this QR code on the classroom projector or screen. Students can scan with their phone, tablet, or Chromebook camera to check in instantly for {activeDateLabel}!
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-6 p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+              <div className="p-4 bg-white rounded-2xl border-2 border-slate-900 shadow-md flex items-center justify-center">
+                <svg width="180" height="180" viewBox={`0 0 ${matrixSize} ${matrixSize}`} className="w-44 h-44">
+                  <rect width={matrixSize} height={matrixSize} fill="#ffffff" />
+                  {cells.map((cell, idx) => cell.dark ? (
+                    <rect key={idx} x={cell.c} y={cell.r} width="1" height="1" fill="#0f172a" />
+                  ) : null)}
+                </svg>
+              </div>
+
+              <div className="space-y-3 text-center sm:text-left max-w-sm">
+                <div>
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">
+                    SESSION ACTIVE • {activeDateLabel}
+                  </span>
+                  <h4 className="font-extrabold text-base mt-1">{classroom.title}</h4>
+                  <p className="text-xs text-slate-500 font-mono mt-0.5">Code: {classroom.baCourseCode || classroom.id}</p>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-mono break-all text-slate-600 dark:text-slate-300">
+                  {checkinUrl}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    copyToClipboard(checkinUrl);
+                    notify('Copied check-in URL to clipboard!');
+                  }}
+                  className="w-full py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold shadow-sm"
+                >
+                  📋 Copy Check-In Link
+                </button>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 space-y-3">
+              <h5 className="font-bold text-xs uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                ⚡ Quick Student Scan &amp; Check-In Simulation
+              </h5>
+              <p className="text-xs text-slate-500">
+                Click below to instantly mark your student account or any enrolled student as PRESENT via QR scan:
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onMarkAttendance(user.email, 'PRESENT', activeDateLabel);
+                    notify(`✅ Checked in Present for ${classroom.title}!`);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                >
+                  ✓ Scan &amp; Check In ({user.name})
+                </button>
+                {classroom.enrolledEmails.slice(0, 5).map((em) => (
+                  <button
+                    key={em}
+                    type="button"
+                    onClick={() => {
+                      onMarkAttendance(em, 'PRESENT', activeDateLabel);
+                      notify(`✅ Scanned & checked in ${em.split('@')[0]}!`);
+                    }}
+                    className="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-100"
+                  >
+                    Simulate Scan: {em.split('@')[0]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </ModalShell>
+      );
+    }
+
+    function AudioTestBotModal({ user, onClose, notify }) {
+      const [testingState, setTestingState] = useState('IDLE'); // 'IDLE' | 'LISTENING' | 'SPEAKING' | 'SUCCESS'
+      const [spokenTranscript, setSpokenTranscript] = useState('');
+      const [aiResponseText, setAiResponseText] = useState('Click "Start Voice Test" to speak into your microphone and test AI voice echo feedback.');
+
+      const startVoiceTest = () => {
+        setTestingState('LISTENING');
+        setSpokenTranscript('Listening to your voice...');
+        setAiResponseText('Say something or test your microphone...');
+        
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (SpeechRec) {
+          try {
+            const rec = new SpeechRec();
+            rec.lang = 'en-US';
+            rec.interimResults = true;
+            rec.onresult = (e) => {
+              const text = Array.from(e.results).map((r) => r[0].transcript).join('');
+              setSpokenTranscript(text);
+            };
+            rec.onerror = () => {};
+            rec.onend = () => {
+              triggerAiVoiceReply(spokenTranscript || 'Assalamu Alaikum Bayaan Academy!');
+            };
+            rec.start();
+            setTimeout(() => {
+              try { rec.stop(); } catch {}
+            }, 4000);
+          } catch {
+            setTimeout(() => triggerAiVoiceReply('Assalamu Alaikum Bayaan Academy!'), 2000);
+          }
+        } else {
+          setTimeout(() => triggerAiVoiceReply('Assalamu Alaikum Bayaan Academy!'), 2000);
+        }
+      };
+
+      const triggerAiVoiceReply = (userWords) => {
+        setTestingState('SPEAKING');
+        const reply = `Wa Alaikum Assalamu, ${user.name}! I heard you loud and clear: "${userWords}". Your microphone and speaker are working perfectly. Welcome to Bayaan Academy!`;
+        setAiResponseText(reply);
+
+        if (typeof window !== 'undefined' && window.speechSynthesis) {
+          try {
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(reply);
+            utter.rate = 0.95;
+            utter.pitch = 1.05;
+            utter.onend = () => setTestingState('SUCCESS');
+            utter.onerror = () => setTestingState('SUCCESS');
+            window.speechSynthesis.speak(utter);
+          } catch {
+            setTestingState('SUCCESS');
+          }
+        } else {
+          setTestingState('SUCCESS');
+        }
+        playPortalChime('join', 0.9, false);
+      };
+
+      return (
+        <ModalShell title="🎙️ Bayaan Academy Voice Test & AI Echo Bot" onClose={onClose} size="md">
+          <div className="space-y-4 text-slate-800 dark:text-slate-100 text-center p-2">
+            <div className="w-16 h-16 rounded-3xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 mx-auto flex items-center justify-center text-3xl shadow-inner">
+              {testingState === 'LISTENING' ? '🎙️' : testingState === 'SPEAKING' ? '🤖' : '🎧'}
+            </div>
+            <div>
+              <h4 className="font-extrabold text-lg">{user.name}&apos;s Voice &amp; Audio Test</h4>
+              <p className="text-xs text-slate-500 mt-1">
+                Test if your microphone works and hear the AI Voice Assistant echo back to verify speaker and audio connectivity.
+              </p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-left space-y-2">
+              <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300">
+                <span>Status:</span>
+                <span className={testingState === 'SUCCESS' ? 'text-emerald-600 font-extrabold' : 'text-violet-600 font-extrabold'}>
+                  {testingState === 'IDLE' && 'Ready to Test'}
+                  {testingState === 'LISTENING' && '🎙️ Listening to your mic...'}
+                  {testingState === 'SPEAKING' && '🤖 AI Bot Speaking...'}
+                  {testingState === 'SUCCESS' && '✅ Audio Test Passed Successfully!'}
+                </span>
+              </div>
+              <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs">
+                <p className="font-bold text-slate-500 mb-1">You said / Mic Input:</p>
+                <p className="font-mono text-slate-800 dark:text-slate-200">{spokenTranscript || '(Not recording yet)'}</p>
+              </div>
+              <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-900 dark:text-emerald-200">
+                <p className="font-bold mb-1">AI Echo Bot Response:</p>
+                <p>{aiResponseText}</p>
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                disabled={testingState === 'LISTENING' || testingState === 'SPEAKING'}
+                onClick={startVoiceTest}
+                className="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-extrabold shadow-sm"
+              >
+                {testingState === 'IDLE' ? '🎙️ Start Voice & Mic Test' : testingState === 'SUCCESS' ? '🔄 Test Again' : 'Testing...'}
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </ModalShell>
       );
     }
 

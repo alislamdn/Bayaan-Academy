@@ -138,12 +138,10 @@ data class UserProfile(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     val parsedRole: UserRole get() = UserRole.fromRaw(role)
+    fun isAcademyOwner(): Boolean = email.trim().lowercase() in ACADEMY_OWNER_EMAILS
     val isOwner: Boolean get() = isAcademyOwner()
     val hasStaffControl: Boolean get() = parsedRole.isStaff || isAcademyOwner()
 }
-
-fun UserProfile.isAcademyOwner(): Boolean =
-    email.trim().lowercase() in ACADEMY_OWNER_EMAILS
 
 @Keep
 @IgnoreExtraProperties
