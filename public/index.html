@@ -109,6 +109,16 @@
     html.high-contrast .text-slate-500, html.high-contrast .text-slate-400 { color: #1e293b !important; }
     html.high-contrast button { font-weight: 700 !important; }
   </style>
+  <!-- Netlify badge: kept in the page (not removed), only visually hidden -->
+  <style id="hide-netlify-badge">
+    [id*="netlify-badge" i], [class*="netlify-badge" i], [id*="netlify_badge" i],
+    [data-netlify-badge], a[href*="netlify.com"][href*="utm_"], a[href*="netlify.com"][aria-label*="netlify" i],
+    iframe[src*="netlify.com/badge"], img[src*="netlify.com/img/global/badges"], img[src*="netlify.com/assets/badges"] {
+      visibility: hidden !important; opacity: 0 !important; pointer-events: none !important;
+      position: fixed !important; width: 1px !important; height: 1px !important; overflow: hidden !important;
+      clip: rect(0 0 0 0) !important; clip-path: inset(50%) !important;
+    }
+  </style>
 </head>
 <body class="bg-slate-50 text-slate-900 antialiased selection:bg-emerald-200 selection:text-emerald-950">
   <div id="root">
