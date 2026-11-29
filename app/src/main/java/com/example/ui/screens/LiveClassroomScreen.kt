@@ -253,7 +253,7 @@ fun LiveClassroomScreen(
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-    val isStaff = profile.parsedRole.isStaff
+    val isStaff = profile.hasStaffControl
 
     var hasCameraPerm by remember { mutableStateOf(PermissionUtils.hasCamera(context)) }
     var hasAudioPerm by remember { mutableStateOf(PermissionUtils.hasAudio(context)) }
@@ -2378,8 +2378,8 @@ private fun InMeetingChatSheet(
     onToggleMuteStudentChat: (Boolean) -> Unit,
     onClose: () -> Unit
 ) {
-    val isStaff = profile.parsedRole.isStaff
-    val isStudentMuted = profile.parsedRole == UserRole.STUDENT && classroom.isStudentChatMuted(profile.uid)
+    val isStaff = profile.hasStaffControl
+    val isStudentMuted = !profile.hasStaffControl && classroom.isStudentChatMuted(profile.uid)
     var draft by remember { mutableStateOf("") }
 
     Column(

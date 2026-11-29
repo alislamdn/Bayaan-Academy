@@ -167,7 +167,11 @@ fun BayaanHeroBanner(
 }
 
 @Composable
-fun RoleBadgeChip(role: UserRole, modifier: Modifier = Modifier) {
+fun RoleBadgeChip(role: UserRole, isOwner: Boolean = false, modifier: Modifier = Modifier) {
+    if (isOwner) {
+        OwnerBadgeChip(modifier = modifier)
+        return
+    }
     val (bg, fg) = when (role) {
         UserRole.ADMIN -> IndigoContainer to IndigoAccent
         UserRole.TEACHER -> EmeraldContainer to EmeraldDeep
@@ -184,6 +188,23 @@ fun RoleBadgeChip(role: UserRole, modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = fg,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
+    }
+}
+
+@Composable
+fun OwnerBadgeChip(modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = Color(0xFFFEF3C7),
+        modifier = modifier
+    ) {
+        Text(
+            text = "👑 OWNER",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.ExtraBold,
+            color = Color(0xFF92400E),
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
         )
     }

@@ -973,15 +973,19 @@ class DemoAcademyRepository : AcademyRepository {
 
     override fun observeClassroomsForUser(profile: UserProfile): Flow<List<Classroom>> =
         DemoAcademyStore.classrooms.map { list ->
-            val role = profile.parsedRole
-            val email = profile.email.trim().lowercase()
-            list.filter { c ->
-                when (role) {
-                    UserRole.ADMIN, UserRole.TEACHER -> true
-                    UserRole.STUDENT -> profile.uid in c.studentUids || email in c.enrolledEmails || c.parsedChannelType != ChannelType.CLASS
-                    UserRole.PARENT -> profile.uid in c.approvedParentUids || c.parsedChannelType != ChannelType.CLASS
-                }
-            }.sortedWith(compareBy<Classroom> { it.parsedChannelType.ordinal }.thenBy { it.title })
+            if (profile.isAcademyOwner()) {
+                list.sortedWith(compareBy<Classroom> { it.parsedChannelType.ordinal }.thenBy { it.title })
+            } else {
+                val role = profile.parsedRole
+                val email = profile.email.trim().lowercase()
+                list.filter { c ->
+                    when (role) {
+                        UserRole.ADMIN, UserRole.TEACHER -> true
+                        UserRole.STUDENT -> profile.uid in c.studentUids || email in c.enrolledEmails || c.parsedChannelType != ChannelType.CLASS
+                        UserRole.PARENT -> profile.uid in c.approvedParentUids || c.parsedChannelType != ChannelType.CLASS
+                    }
+                }.sortedWith(compareBy<Classroom> { it.parsedChannelType.ordinal }.thenBy { it.title })
+            }
         }
 
     override suspend fun createClassroom(

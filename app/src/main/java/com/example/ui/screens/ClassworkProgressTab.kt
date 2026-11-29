@@ -136,7 +136,7 @@ fun ClassworkProgressTab(
     proctorSessionsState: UiState<List<ProctorSession>> = UiState.Success(emptyList()),
     modifier: Modifier = Modifier
 ) {
-    val isStaff = profile.parsedRole.isStaff
+    val isStaff = profile.hasStaffControl
     val isParent = profile.parsedRole == UserRole.PARENT
     val identityUid = if (isParent) "" else profile.uid
     val identityEmail = if (isParent) profile.linkedStudentEmail else profile.email

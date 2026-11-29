@@ -97,7 +97,7 @@ fun BayaanBucksCenterScreen(
 ) {
     BackHandler(onBack = onClose)
 
-    val isStaff = profile.parsedRole.isStaff
+    val isStaff = profile.hasStaffControl
     val classList = remember(classrooms) { classrooms.filter { it.parsedChannelType == ChannelType.CLASS } }
     var targetClassId by remember(selectedClassroom?.id, classList) {
         mutableStateOf(

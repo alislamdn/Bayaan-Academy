@@ -99,7 +99,7 @@ fun RosterEnrollmentTab(
     scheduleStatus: AcademyScheduleStatus = remember { AcademyScheduleHelper.evaluate() },
     modifier: Modifier = Modifier
 ) {
-    val isStaff = profile.parsedRole.isStaff
+    val isStaff = profile.hasStaffControl
     val isApprovedParent = profile.parsedRole == UserRole.PARENT && profile.uid in classroom.approvedParentUids
     val clipboard = LocalClipboardManager.current
     var emailInput by remember(classroom.id) { mutableStateOf("") }

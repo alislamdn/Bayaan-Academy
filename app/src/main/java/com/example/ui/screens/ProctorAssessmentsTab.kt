@@ -119,7 +119,7 @@ fun ProctorAssessmentsTab(
     onSetTestLocked: (studentUid: String, locked: Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isStaff = profile.parsedRole.isStaff
+    val isStaff = profile.hasStaffControl
     var showCreateQuizDialog by remember { mutableStateOf(false) }
     var warningTargetSession by remember { mutableStateOf<ProctorSession?>(null) }
 

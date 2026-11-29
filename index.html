@@ -10177,7 +10177,7 @@
     // TAB 1: LIVE MESSAGING
     // =========================================================================
     function LiveMessagingTab({ classroom, user, users = [], messages, polls, onUpdateClassroom, onUpdateMessages, onUpdatePolls, notify }) {
-      const isStaff = isStaffRole(user.role);
+      const isStaff = hasStaffControl(user);
       const lockMode = getEffectiveChatLockMode(classroom);
       const [draft, setDraft] = useState('');
       const [activeChannel, setActiveChannel] = useState('#general');
@@ -11237,6 +11237,7 @@
       onOpenBucksCenter,
       onOpenDeadline,
       onOpenClassLog,
+      onOpenGames,
       notify = () => {},
     }) {
       const [collapsed, setCollapsed] = useState(false);
@@ -11421,6 +11422,15 @@
               >
                 📓 Class Log
               </button>
+              {onOpenGames && (
+                <button
+                  type="button"
+                  onClick={onOpenGames}
+                  className="px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-extrabold flex items-center gap-1 shadow-sm"
+                >
+                  🎮 Play Games
+                </button>
+              )}
               <button
                 onClick={() => setCollapsed((v) => !v)}
                 className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -11766,6 +11776,992 @@
     }
 
     // =========================================================================
+    // CANVAS LMS COURSE INTERIOR: SPEEDGRADER, MODULES & STUDY SKETCHPAD
+    // =========================================================================
+    function CanvasSpeedGraderModal({ classroom, item, items = [], submissions = [], users = [], onClose, onSaveGrade, onAwardBucks }) {
+      const enrolledEmails = classroom?.enrolledEmails || [];
+      const studentUsers = useMemo(() => {
+        const list = [];
+        const seen = new Set();
+        (enrolledEmails || []).forEach((em) => {
+          const emLower = (em || '').trim().toLowerCase();
+          if (!emLower || seen.has(emLower)) return;
+          seen.add(emLower);
+          const u = (users || []).find((x) => (x.email || '').toLowerCase() === emLower);
+          list.push({
+            uid: u?.uid || `email_${emLower}`,
+            email: emLower,
+            name: u?.name || emLower.split('@')[0],
+          });
+        });
+        (submissions || []).forEach((s) => {
+          if (s.classworkId !== item?.id) return;
+          const emLower = (s.studentEmail || '').trim().toLowerCase();
+          if (emLower && !seen.has(emLower)) {
+            seen.add(emLower);
+            list.push({
+              uid: s.studentUid || `email_${emLower}`,
+              email: emLower,
+              name: s.studentName || emLower.split('@')[0],
+            });
+          }
+        });
+        return list;
+      }, [enrolledEmails, submissions, item?.id, users]);
+
+      const [studentIdx, setStudentIdx] = useState(0);
+      const activeStudent = studentUsers[studentIdx] || null;
+
+      const currentSub = useMemo(() => {
+        if (!activeStudent || !item) return null;
+        return (submissions || []).find(
+          (s) =>
+            s.classworkId === item.id &&
+            ((s.studentUid && s.studentUid === activeStudent.uid) ||
+              (s.studentEmail && s.studentEmail.toLowerCase() === activeStudent.email.toLowerCase()))
+        ) || null;
+      }, [submissions, item, activeStudent]);
+
+      const [scoreDraft, setScoreDraft] = useState('');
+      const [feedbackDraft, setFeedbackDraft] = useState('');
+      const [rubricScores, setRubricScores] = useState({
+        accuracy: 3,
+        effort: 3,
+        completeness: 3,
+        adab: 4,
+      });
+
+      useEffect(() => {
+        if (currentSub && currentSub.gradeScore != null) {
+          setScoreDraft(String(currentSub.gradeScore));
+          setFeedbackDraft(currentSub.teacherFeedback || '');
+        } else {
+          setScoreDraft(currentSub?.status === 'SUBMITTED' ? String(item?.maxPoints || 100) : '');
+          setFeedbackDraft('');
+        }
+      }, [currentSub, item]);
+
+      const handleSave = (advance = false) => {
+        if (!activeStudent || !item) return;
+        const subId = currentSub?.id || uidGen('sub');
+        const numScore = Number(scoreDraft) || 0;
+        onSaveGrade(subId, numScore, feedbackDraft);
+        if (advance && studentIdx < studentUsers.length - 1) {
+          setStudentIdx((i) => i + 1);
+        }
+      };
+
+      const maxPts = Number(item?.maxPoints || 100);
+
+      return (
+        <ModalShell title={`⚡ Canvas SpeedGrader — ${item?.title || 'Assignment'}`} size="xl" onClose={onClose}>
+          <div className="space-y-4">
+            {/* SpeedGrader Top Nav Bar */}
+            <div className="p-3 rounded-2xl bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3 shadow-md">
+              <div className="flex items-center gap-2">
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-extrabold text-xs">
+                  Student {studentUsers.length > 0 ? studentIdx + 1 : 0} of {studentUsers.length}
+                </span>
+                <span className="text-xs text-slate-300">
+                  {classroom?.title} ({classroom?.baCourseCode || 'Canvas LMS'})
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={studentIdx <= 0}
+                  onClick={() => setStudentIdx((i) => Math.max(0, i - 1))}
+                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-bold text-white"
+                >
+                  ◀ Prev
+                </button>
+                <select
+                  aria-label="Jump to student"
+                  value={studentIdx}
+                  onChange={(e) => setStudentIdx(Number(e.target.value))}
+                  className="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-white"
+                >
+                  {studentUsers.map((st, i) => {
+                    const stSub = (submissions || []).find((s) => s.classworkId === item?.id && (s.studentUid === st.uid || s.studentEmail === st.email));
+                    const badge = stSub?.status === 'GRADED' ? `✓ ${stSub.gradeScore}p` : stSub?.status === 'SUBMITTED' ? '⏳ Submitted' : '○ Not yet';
+                    return (
+                      <option key={st.email} value={i}>
+                        {st.name} ({badge})
+                      </option>
+                    );
+                  })}
+                </select>
+                <button
+                  type="button"
+                  disabled={studentIdx >= studentUsers.length - 1}
+                  onClick={() => setStudentIdx((i) => Math.min(studentUsers.length - 1, i + 1))}
+                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-bold text-white"
+                >
+                  Next ▶
+                </button>
+              </div>
+            </div>
+
+            {studentUsers.length === 0 ? (
+              <p className="text-sm text-slate-500 py-8 text-center">No students currently enrolled in this course.</p>
+            ) : (
+              <div className="grid md:grid-cols-12 gap-4">
+                {/* Left: Student Submission Viewer */}
+                <div className="md:col-span-7 space-y-3">
+                  <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+                    <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5">
+                      <div>
+                        <h4 className="font-extrabold text-base text-slate-900 dark:text-white">
+                          {activeStudent?.name}
+                        </h4>
+                        <p className="text-xs text-slate-500">{activeStudent?.email}</p>
+                      </div>
+                      <span className={`px-2.5 py-1 rounded-full text-xs font-extrabold ${
+                        currentSub?.status === 'GRADED'
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
+                          : currentSub?.status === 'SUBMITTED'
+                          ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300'
+                          : 'bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-300'
+                      }`}>
+                        {currentSub?.status === 'GRADED'
+                          ? `✓ Graded (${currentSub.gradeScore}/${maxPts})`
+                          : currentSub?.status === 'SUBMITTED'
+                          ? '⏳ Submitted (Needs Grade)'
+                          : '○ Missing / Not Submitted'}
+                      </span>
+                    </div>
+
+                    <div>
+                      <p className="text-[11px] font-bold uppercase text-slate-400 mb-1">Student Work / Response</p>
+                      <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-100 whitespace-pre-wrap leading-relaxed min-h-[140px]">
+                        {currentSub?.responseText || 'No text submitted yet by student.'}
+                      </div>
+                    </div>
+
+                    {currentSub?.attachmentUrl && (
+                      <div className="p-3 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 flex items-center justify-between text-xs">
+                        <span className="truncate text-sky-900 dark:text-sky-200">📎 Attachment: {currentSub.attachmentUrl}</span>
+                        <a
+                          href={currentSub.attachmentUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-2.5 py-1 rounded-lg bg-sky-600 text-white font-bold text-[11px] shrink-0"
+                        >
+                          Open Link ↗
+                        </a>
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
+                      <span>Submitted: {currentSub?.updatedAt ? fmtTime(currentSub.updatedAt) : '—'}</span>
+                      {onAwardBucks && currentSub && (
+                        <button
+                          type="button"
+                          onClick={() => onAwardBucks(currentSub)}
+                          className="px-2.5 py-1 rounded-lg bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border border-amber-300 text-xs font-bold hover:bg-amber-200"
+                        >
+                          🪙 Award +5 B Bonus
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right: Rubric & SpeedGrader Grading Console */}
+                <div className="md:col-span-5 space-y-3">
+                  <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+                    <h5 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <span>🎯 Assessment &amp; Rubric</span>
+                    </h5>
+
+                    {/* Score Input */}
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
+                        Grade Score (out of {maxPts} pts)
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          value={scoreDraft}
+                          onChange={(e) => setScoreDraft(e.target.value)}
+                          placeholder="Score"
+                          className="flex-1 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-base font-extrabold focus:ring-2 focus:ring-emerald-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setScoreDraft(String(maxPts))}
+                          className="px-3 py-2 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-bold"
+                        >
+                          100%
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* 4-Point Quick Rubric */}
+                    <div className="space-y-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">4-Point Evaluator Rubric</p>
+                      {[
+                        ['accuracy', 'Tajweed & Accuracy'],
+                        ['effort', 'Effort & Diligence'],
+                        ['completeness', 'Completeness'],
+                        ['adab', 'Adab & Etiquette'],
+                      ].map(([key, label]) => (
+                        <div key={key} className="flex items-center justify-between gap-1 text-xs">
+                          <span className="text-slate-600 dark:text-slate-300 text-[11px] font-medium">{label}</span>
+                          <div className="flex gap-1">
+                            {[1, 2, 3, 4].map((star) => (
+                              <button
+                                key={star}
+                                type="button"
+                                onClick={() => {
+                                  const next = { ...rubricScores, [key]: star };
+                                  setRubricScores(next);
+                                  const avg = (next.accuracy + next.effort + next.completeness + next.adab) / 4;
+                                  const computedScore = Math.round((avg / 4) * maxPts);
+                                  setScoreDraft(String(computedScore));
+                                }}
+                                className={`w-6 h-6 rounded-lg text-xs font-extrabold transition ${
+                                  rubricScores[key] === star
+                                    ? 'bg-emerald-600 text-white shadow-sm'
+                                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                                }`}
+                              >
+                                {star}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Teacher Feedback */}
+                    <div className="pt-1">
+                      <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
+                        Teacher Feedback / Praise
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={feedbackDraft}
+                        onChange={(e) => setFeedbackDraft(e.target.value)}
+                        placeholder="Excellent tajweed articulation and diligent effort. Keep it up!"
+                        className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => handleSave(true)}
+                        className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm flex items-center justify-center gap-1.5"
+                      >
+                        <span>✓ Save &amp; Next Student →</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSave(false)}
+                        className="w-full py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300"
+                      >
+                        Save Grade
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </ModalShell>
+      );
+    }
+
+    function CanvasModulesInterior({
+      classroom, user, isStaff, items = [], submissions = [], quizzes = [], users = [],
+      onOpenItem, onToggleComplete, onOpenSpeedGrader, onOpenSketchpad, onOpenGradebook, onOpenClassLog, onAddCourseItem, notify,
+    }) {
+      const [collapsedMods, setCollapsedMods] = useState({ mod_3: false });
+      const toggleMod = (id) => setCollapsedMods((p) => ({ ...p, [id]: !p[id] }));
+
+      // Partition items into Canvas LMS-style course modules
+      const modules = useMemo(() => {
+        const mod1 = {
+          id: 'mod_1',
+          title: 'Unit 1: Foundations & Core Principles',
+          desc: 'Essential introductory lessons, foundational tajweed & core concepts.',
+          items: [],
+        };
+        const mod2 = {
+          id: 'mod_2',
+          title: 'Unit 2: Active Classwork & Daily Practice',
+          desc: 'Interactive assignments, recitation checks, and formative classwork exercises.',
+          items: [],
+        };
+        const mod3 = {
+          id: 'mod_3',
+          title: 'Unit 3: Mastery Assessments & Knowledge Base',
+          desc: 'Summative assessments, review guides, and reference resources.',
+          items: [],
+        };
+
+        items.forEach((it, idx) => {
+          if (it.itemType === 'MATERIAL') {
+            mod1.items.push(it);
+          } else if (it.itemType === 'ASSIGNMENT') {
+            mod2.items.push(it);
+          } else if (it.itemType === 'RESOURCE') {
+            mod3.items.push(it);
+          } else {
+            if (idx % 3 === 0) mod1.items.push(it);
+            else if (idx % 3 === 1) mod2.items.push(it);
+            else mod3.items.push(it);
+          }
+        });
+
+        if (mod1.items.length === 0 && mod2.items.length === 0 && mod3.items.length === 0 && items.length > 0) {
+          mod1.items = items;
+        }
+        return [mod1, mod2, mod3].filter((m) => m.items.length > 0 || isStaff);
+      }, [items, isStaff]);
+
+      const mySubs = useMemo(() => {
+        return submissions.filter(
+          (s) =>
+            s.studentUid === user.uid ||
+            (user.email && (s.studentEmail || '').toLowerCase() === user.email.toLowerCase())
+        );
+      }, [submissions, user]);
+
+      const myDoneIds = useMemo(() => new Set(mySubs.map((s) => s.classworkId)), [mySubs]);
+
+      // To-Do list for students / actionable list for teachers
+      const toDoList = useMemo(() => {
+        if (isStaff) {
+          return items
+            .filter((i) => i.itemType === 'ASSIGNMENT')
+            .map((i) => {
+              const pendingCount = submissions.filter((s) => s.classworkId === i.id && s.status === 'SUBMITTED').length;
+              return { item: i, pendingCount };
+            })
+            .filter((x) => x.pendingCount > 0);
+        }
+        return items
+          .filter((i) => (i.itemType === 'ASSIGNMENT' || i.itemType === 'MATERIAL') && !myDoneIds.has(i.id))
+          .slice(0, 5);
+      }, [items, submissions, myDoneIds, isStaff]);
+
+      return (
+        <div className="space-y-4">
+          {/* Canvas LMS Top Banner */}
+          <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white border border-indigo-900 shadow-md flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-extrabold uppercase tracking-wider">
+                  Canvas Interior
+                </span>
+                <span className="text-xs text-indigo-200">
+                  {classroom.division || 'School'} • 2026–2027 Academic Year
+                </span>
+                {classroom.baCourseCode && (
+                  <span className="mono px-2 py-0.5 rounded bg-white/10 text-emerald-300 text-[10px] font-bold">
+                    {classroom.baCourseCode}
+                  </span>
+                )}
+              </div>
+              <h3 className="font-extrabold text-base sm:text-lg">{classroom.title} Modules</h3>
+              <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
+                Structured unit curriculum with interactive lessons, BA CW/HW assignments, resource libraries, and 1-tap SpeedGrader.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={onOpenSketchpad}
+                className="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold flex items-center gap-1.5 transition"
+              >
+                <span>🎨 2D Sketchpad</span>
+              </button>
+              {isStaff && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onOpenSpeedGrader(null)}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-sm flex items-center gap-1.5 transition"
+                  >
+                    <span>⚡ SpeedGrader</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onAddCourseItem}
+                    className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-sm"
+                  >
+                    + Add Item
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Canvas Course Grid: Modules List (Main) + Course Rail (Side) */}
+          <div className="grid lg:grid-cols-12 gap-4">
+            {/* Main Modules Column */}
+            <div className="lg:col-span-8 space-y-4">
+              {modules.map((mod, modIdx) => {
+                const isCollapsed = !!collapsedMods[mod.id];
+                const modDoneCount = mod.items.filter((it) => myDoneIds.has(it.id)).length;
+                const modProgressPct = mod.items.length > 0 ? Math.round((modDoneCount / mod.items.length) * 100) : 0;
+                return (
+                  <div key={mod.id} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm">
+                    {/* Module Unit Header */}
+                    <div
+                      onClick={() => toggleMod(mod.id)}
+                      className="p-3.5 sm:p-4 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 cursor-pointer select-none hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="text-slate-400 text-xs font-bold">{isCollapsed ? '▶' : '▼'}</span>
+                        <div className="min-w-0">
+                          <h4 className="font-extrabold text-sm text-slate-900 dark:text-white truncate">
+                            {mod.title}
+                          </h4>
+                          <p className="text-[11px] text-slate-500 truncate">{mod.desc}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {!isStaff && mod.items.length > 0 && (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 text-[10px] font-extrabold border border-emerald-200 dark:border-emerald-800">
+                            {modDoneCount}/{mod.items.length} ({modProgressPct}%)
+                          </span>
+                        )}
+                        <span className="text-xs text-slate-400">{mod.items.length} items</span>
+                      </div>
+                    </div>
+
+                    {/* Module Items Rows */}
+                    {!isCollapsed && (
+                      <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {mod.items.map((it) => {
+                          const mySub = mySubs.find((s) => s.classworkId === it.id);
+                          const isDone = myDoneIds.has(it.id);
+                          const isAssignment = it.itemType === 'ASSIGNMENT';
+                          const isResource = it.itemType === 'RESOURCE';
+                          const isLesson = it.itemType === 'MATERIAL';
+                          const icon = isAssignment ? '📝' : isResource ? '🔗' : '📄';
+                          const pendingReviewCount = submissions.filter((s) => s.classworkId === it.id && s.status === 'SUBMITTED').length;
+
+                          return (
+                            <div
+                              key={it.id}
+                              className="p-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition text-xs"
+                            >
+                              <div className="flex items-center gap-3 min-w-0 flex-1">
+                                <button
+                                  type="button"
+                                  onClick={() => !isStaff && onToggleComplete && onToggleComplete(it)}
+                                  className={`w-6 h-6 rounded-full border flex items-center justify-center shrink-0 transition ${
+                                    isDone
+                                      ? 'bg-emerald-600 border-emerald-600 text-white font-extrabold text-xs'
+                                      : 'border-slate-300 dark:border-slate-600 hover:border-emerald-500 text-transparent'
+                                  }`}
+                                  title={isStaff ? 'Student completion checkbox' : isDone ? 'Completed' : 'Click to mark complete'}
+                                >
+                                  ✓
+                                </button>
+                                <span className="text-base shrink-0">{icon}</span>
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="font-extrabold text-slate-900 dark:text-white truncate">
+                                      {it.title}
+                                    </span>
+                                    {isAssignment && (
+                                      <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                                        {inferCwHwKind(it)}
+                                      </span>
+                                    )}
+                                    {it.maxPoints && (
+                                      <span className="text-[10px] text-slate-400 font-semibold">
+                                        {it.maxPoints} pts
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-[11px] text-slate-500 truncate">
+                                    Due: {it.dueDateLabel || 'Self-Paced'} {it.description ? `• ${it.description}` : ''}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-2 shrink-0">
+                                {!isStaff && (
+                                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                    mySub?.status === 'GRADED'
+                                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                      : mySub?.status === 'SUBMITTED'
+                                      ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300'
+                                      : isDone
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                                  }`}>
+                                    {mySub?.status === 'GRADED'
+                                      ? `Graded: ${mySub.gradeScore}p`
+                                      : mySub?.status === 'SUBMITTED'
+                                      ? 'Submitted'
+                                      : isDone
+                                      ? 'Completed'
+                                      : 'Pending'}
+                                  </span>
+                                )}
+
+                                {isStaff && isAssignment && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenSpeedGrader(it)}
+                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${
+                                      pendingReviewCount > 0
+                                        ? 'bg-amber-500 text-amber-950 hover:bg-amber-400 shadow-sm'
+                                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                                    }`}
+                                  >
+                                    ⚡ SpeedGrader {pendingReviewCount > 0 ? `(${pendingReviewCount})` : ''}
+                                  </button>
+                                )}
+
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenItem(it)}
+                                  className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-bold text-xs"
+                                >
+                                  {isStaff && isAssignment ? 'Review' : isAssignment ? 'Submit' : 'Open'}
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                        {mod.items.length === 0 && (
+                          <div className="p-4 text-center text-xs text-slate-400">
+                            No items published in this module yet.
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Side Rail (Course Interior To-Do & Quick Tools) */}
+            <div className="lg:col-span-4 space-y-4">
+              {/* Course Info Card */}
+              <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5 shadow-sm">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                  Course Interior Syllabus
+                </span>
+                <h4 className="font-extrabold text-sm text-slate-900 dark:text-white">
+                  {classroom.title}
+                </h4>
+                <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1">
+                  <p><strong>Code:</strong> <span className="mono">{classroom.baCourseCode || 'BA-101'}</span></p>
+                  <p><strong>Division:</strong> {classroom.division || 'All School'}</p>
+                  <p><strong>Schedule:</strong> {classroom.scheduleTime || 'Mon–Thu Live'}</p>
+                </div>
+              </div>
+
+              {/* To-Do List */}
+              <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5 shadow-sm">
+                <div className="flex items-center justify-between">
+                  <h5 className="font-extrabold text-xs uppercase tracking-wider text-slate-500">
+                    {isStaff ? '⚡ To-Do (Grading Queue)' : '📌 Course To-Do'}
+                  </h5>
+                  <span className="text-[10px] font-bold text-slate-400">
+                    {toDoList.length} item(s)
+                  </span>
+                </div>
+                {toDoList.length === 0 ? (
+                  <p className="text-xs text-slate-400 py-2">🎉 Zero pending items in your course queue!</p>
+                ) : (
+                  <div className="space-y-2">
+                    {toDoList.map((entry, idx) => {
+                      const it = isStaff ? entry.item : entry;
+                      const pending = isStaff ? entry.pendingCount : null;
+                      return (
+                        <div
+                          key={it.id || idx}
+                          className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-bold truncate text-slate-900 dark:text-white">{it.title}</p>
+                            <p className="text-[10px] text-slate-500">
+                              {isStaff ? `${pending} submission(s) to grade` : `Due: ${it.dueDateLabel || 'Soon'}`}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => (isStaff ? onOpenSpeedGrader(it) : onOpenItem(it))}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[10px] shrink-0"
+                          >
+                            {isStaff ? 'Grade' : 'Open'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Course Interior Shortcuts */}
+              <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 shadow-sm">
+                <h5 className="font-extrabold text-xs uppercase tracking-wider text-slate-500 mb-1">Course Tools</h5>
+                <button
+                  type="button"
+                  onClick={onOpenSketchpad}
+                  className="w-full px-3 py-2 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 text-xs font-bold flex items-center justify-between"
+                >
+                  <span>🎨 2D Study Sketchpad</span>
+                  <span>Open →</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenGradebook}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  <span>📊 Gradebook Matrix</span>
+                  <span>View →</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenClassLog}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  <span>📓 Class Session Log</span>
+                  <span>View →</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function CanvasSketchpadView({ classroom, user, notify }) {
+      const canvasRef = useRef(null);
+      const isDrawingRef = useRef(false);
+      const startCoordRef = useRef({ x: 0, y: 0 });
+      const [tool, setTool] = useState('PEN'); // 'PEN' | 'HIGHLIGHTER' | 'RECT' | 'CIRCLE' | 'LINE' | 'ERASER'
+      const [color, setColor] = useState('#0f172a');
+      const [brushSize, setBrushSize] = useState(4);
+      const [paperBg, setPaperBg] = useState('RULED'); // 'BLANK' | 'RULED' | 'GRID'
+      const historyStackRef = useRef([]);
+
+      const saveSnapshot = () => {
+        const c = canvasRef.current;
+        if (!c) return;
+        const ctx = c.getContext('2d');
+        if (historyStackRef.current.length >= 12) {
+          historyStackRef.current.shift();
+        }
+        historyStackRef.current.push(ctx.getImageData(0, 0, c.width, c.height));
+      };
+
+      const handleUndo = () => {
+        const c = canvasRef.current;
+        if (!c || historyStackRef.current.length === 0) return;
+        const ctx = c.getContext('2d');
+        const prev = historyStackRef.current.pop();
+        if (prev) {
+          ctx.putImageData(prev, 0, 0);
+          notify('↩️ Undo');
+        }
+      };
+
+      const handleClear = () => {
+        const c = canvasRef.current;
+        if (!c) return;
+        saveSnapshot();
+        const ctx = c.getContext('2d');
+        ctx.clearRect(0, 0, c.width, c.height);
+        notify('Cleared canvas sketchpad.');
+      };
+
+      const handleDownload = () => {
+        const c = canvasRef.current;
+        if (!c) return;
+        // Render onto an offscreen canvas with white background
+        const exportCanvas = document.createElement('canvas');
+        exportCanvas.width = c.width;
+        exportCanvas.height = c.height;
+        const eCtx = exportCanvas.getContext('2d');
+        eCtx.fillStyle = '#ffffff';
+        eCtx.fillRect(0, 0, c.width, c.height);
+        if (paperBg === 'RULED') {
+          eCtx.strokeStyle = '#e2e8f0';
+          eCtx.lineWidth = 1;
+          for (let y = 30; y < c.height; y += 28) {
+            eCtx.beginPath();
+            eCtx.moveTo(0, y);
+            eCtx.lineTo(c.width, y);
+            eCtx.stroke();
+          }
+          eCtx.strokeStyle = '#fca5a5';
+          eCtx.beginPath();
+          eCtx.moveTo(50, 0);
+          eCtx.lineTo(50, c.height);
+          eCtx.stroke();
+        } else if (paperBg === 'GRID') {
+          eCtx.strokeStyle = '#f1f5f9';
+          eCtx.lineWidth = 1;
+          for (let x = 0; x < c.width; x += 20) {
+            eCtx.beginPath(); eCtx.moveTo(x, 0); eCtx.lineTo(x, c.height); eCtx.stroke();
+          }
+          for (let y = 0; y < c.height; y += 20) {
+            eCtx.beginPath(); eCtx.moveTo(0, y); eCtx.lineTo(c.width, y); eCtx.stroke();
+          }
+        }
+        eCtx.drawImage(c, 0, 0);
+        const url = exportCanvas.toDataURL('image/png');
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `bayaan-sketch-${(classroom?.title || 'course').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.png`;
+        a.click();
+        notify('⬇️ Downloaded 2D sketch image (.png)!');
+      };
+
+      const getCoordinates = (e) => {
+        const c = canvasRef.current;
+        if (!c) return { x: 0, y: 0 };
+        const rect = c.getBoundingClientRect();
+        const scaleX = c.width / rect.width;
+        const scaleY = c.height / rect.height;
+        return {
+          x: (e.clientX - rect.left) * scaleX,
+          y: (e.clientY - rect.top) * scaleY,
+        };
+      };
+
+      const onPointerDown = (e) => {
+        const c = canvasRef.current;
+        if (!c) return;
+        saveSnapshot();
+        isDrawingRef.current = true;
+        const coords = getCoordinates(e);
+        startCoordRef.current = coords;
+        const ctx = c.getContext('2d');
+        ctx.beginPath();
+        ctx.moveTo(coords.x, coords.y);
+      };
+
+      const onPointerMove = (e) => {
+        if (!isDrawingRef.current) return;
+        const c = canvasRef.current;
+        if (!c) return;
+        const ctx = c.getContext('2d');
+        const coords = getCoordinates(e);
+
+        if (tool === 'PEN') {
+          ctx.globalAlpha = 1.0;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = brushSize;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.lineTo(coords.x, coords.y);
+          ctx.stroke();
+        } else if (tool === 'HIGHLIGHTER') {
+          ctx.globalAlpha = 0.35;
+          ctx.strokeStyle = color === '#ffffff' ? '#facc15' : color;
+          ctx.lineWidth = Math.max(16, brushSize * 3);
+          ctx.lineCap = 'square';
+          ctx.lineTo(coords.x, coords.y);
+          ctx.stroke();
+        } else if (tool === 'ERASER') {
+          ctx.clearRect(coords.x - brushSize * 2, coords.y - brushSize * 2, brushSize * 4, brushSize * 4);
+        }
+      };
+
+      const onPointerUp = (e) => {
+        if (!isDrawingRef.current) return;
+        isDrawingRef.current = false;
+        const c = canvasRef.current;
+        if (!c) return;
+        const ctx = c.getContext('2d');
+        const coords = getCoordinates(e);
+        const start = startCoordRef.current;
+
+        ctx.globalAlpha = 1.0;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = brushSize;
+        ctx.lineCap = 'round';
+
+        if (tool === 'RECT') {
+          ctx.strokeRect(start.x, start.y, coords.x - start.x, coords.y - start.y);
+        } else if (tool === 'CIRCLE') {
+          const rx = Math.abs(coords.x - start.x) / 2;
+          const ry = Math.abs(coords.y - start.y) / 2;
+          const cx = Math.min(start.x, coords.x) + rx;
+          const cy = Math.min(start.y, coords.y) + ry;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (tool === 'LINE') {
+          ctx.beginPath();
+          ctx.moveTo(start.x, start.y);
+          ctx.lineTo(coords.x, coords.y);
+          ctx.stroke();
+        }
+      };
+
+      const paperStyle = useMemo(() => {
+        if (paperBg === 'RULED') {
+          return {
+            backgroundColor: '#ffffff',
+            backgroundImage: 'repeating-linear-gradient(transparent, transparent 27px, #e2e8f0 28px), linear-gradient(90deg, transparent 48px, #fca5a5 49px, transparent 50px)',
+          };
+        }
+        if (paperBg === 'GRID') {
+          return {
+            backgroundColor: '#ffffff',
+            backgroundImage: 'repeating-linear-gradient(0deg, #f1f5f9, #f1f5f9 1px, transparent 1px, transparent 20px), repeating-linear-gradient(90deg, #f1f5f9, #f1f5f9 1px, transparent 1px, transparent 20px)',
+          };
+        }
+        return { backgroundColor: '#ffffff' };
+      }, [paperBg]);
+
+      return (
+        <div className="space-y-3">
+          {/* Sketchpad Control Bar */}
+          <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5 shadow-sm">
+            {/* Tools */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                ['PEN', '✏️ Pen'],
+                ['HIGHLIGHTER', '🖍️ High'],
+                ['RECT', '⬜ Rect'],
+                ['CIRCLE', '⚪ Circle'],
+                ['LINE', '📏 Line'],
+                ['ERASER', '🧹 Eraser'],
+              ].map(([tKey, label]) => (
+                <button
+                  key={tKey}
+                  type="button"
+                  onClick={() => setTool(tKey)}
+                  className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition ${
+                    tool === tKey
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {/* Colors */}
+            <div className="flex items-center gap-1">
+              {[
+                ['#0f172a', 'bg-slate-900'],
+                ['#059669', 'bg-emerald-600'],
+                ['#2563eb', 'bg-blue-600'],
+                ['#7c3aed', 'bg-purple-600'],
+                ['#d97706', 'bg-amber-600'],
+                ['#e11d48', 'bg-rose-600'],
+                ['#ffffff', 'bg-white border border-slate-400'],
+              ].map(([cVal, cls]) => (
+                <button
+                  key={cVal}
+                  type="button"
+                  onClick={() => setColor(cVal)}
+                  aria-label={`Pick color ${cVal}`}
+                  className={`w-6 h-6 rounded-full ${cls} transition ${
+                    color === cVal ? 'ring-2 ring-emerald-500 scale-110' : 'opacity-85 hover:opacity-100'
+                  }`}
+                />
+              ))}
+            </div>
+
+            {/* Brush Sizes */}
+            <div className="flex items-center gap-1">
+              {[
+                [2, 'Fine'],
+                [4, 'Med'],
+                [8, 'Bold'],
+                [16, 'Wide'],
+              ].map(([sz, lbl]) => (
+                <button
+                  key={sz}
+                  type="button"
+                  onClick={() => setBrushSize(sz)}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-bold ${
+                    brushSize === sz
+                      ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+
+            {/* Paper Background Style */}
+            <div className="flex items-center gap-1">
+              {[
+                ['RULED', '📓 Ruled'],
+                ['GRID', '📐 Grid'],
+                ['BLANK', '📄 Blank'],
+              ].map(([pKey, pLbl]) => (
+                <button
+                  key={pKey}
+                  type="button"
+                  onClick={() => setPaperBg(pKey)}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-extrabold ${
+                    paperBg === pKey
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {pLbl}
+                </button>
+              ))}
+            </div>
+
+            {/* Action buttons */}
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleUndo}
+                className="px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold"
+                title="Undo last stroke"
+              >
+                ↩️ Undo
+              </button>
+              <button
+                type="button"
+                onClick={handleClear}
+                className="px-2.5 py-1.5 rounded-xl border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-50 text-xs font-bold"
+              >
+                🗑️ Clear
+              </button>
+              <button
+                type="button"
+                onClick={handleDownload}
+                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm"
+              >
+                ⬇️ Export PNG
+              </button>
+            </div>
+          </div>
+
+          {/* Canvas Board Surface */}
+          <div className="rounded-2xl border border-slate-300 dark:border-slate-700 overflow-hidden shadow-inner p-1 bg-slate-200 dark:bg-slate-800">
+            <canvas
+              ref={canvasRef}
+              width={960}
+              height={560}
+              style={paperStyle}
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onPointerUp={onPointerUp}
+              onPointerLeave={onPointerUp}
+              className="w-full max-h-[580px] touch-none rounded-xl cursor-crosshair block"
+            />
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
     // TAB 2: BA CW/HW, RESOURCE LIBRARY, DAILY PROGRESS & CLASS LOG
     // =========================================================================
     function ClassworkProgressTab({
@@ -11773,7 +12769,7 @@
       classLogs = [], attendance = [], users = [], quizzes = [], proctorSessions = [],
       onUpdateClassroom, onUpdateItems, onUpdateSubmissions, onUpdateProgress, onUpdateClassLogs, onAwardBucks, notify,
     }) {
-      const isStaff = isStaffRole(user.role);
+      const isStaff = hasStaffControl(user);
       const [typeFilter, setTypeFilter] = useState('ALL');
       const [cwHwFilter, setCwHwFilter] = useState('ALL'); // 'ALL' | 'CW' | 'HW' | 'PENDING' | 'GRADED'
       const [cwHwSearch, setCwHwSearch] = useState('');
@@ -11795,6 +12791,7 @@
       const [quickGradeCell, setQuickGradeCell] = useState(null); // { student, col, score, feedback, status, showRubric, rubric }
       const [showGradeConfig, setShowGradeConfig] = useState(false);
       const [selectedStudentRow, setSelectedStudentRow] = useState(null);
+      const [speedGraderItem, setSpeedGraderItem] = useState(null);
 
       const gradebook = useMemo(
         () => computeCourseGradebook({ classroom, users, items, submissions, quizzes, proctorSessions }),
@@ -11966,6 +12963,26 @@
               >
                 📊 Gradebook ({gradebook.columns.length})
               </button>
+              <button
+                onClick={() => setSubTab(5)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition ${
+                  subTab === 5
+                    ? 'bg-indigo-100 text-indigo-900 border-indigo-300'
+                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                }`}
+              >
+                📦 Modules (Canvas)
+              </button>
+              <button
+                onClick={() => setSubTab(6)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition ${
+                  subTab === 6
+                    ? 'bg-fuchsia-100 text-fuchsia-900 border-fuchsia-300'
+                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                }`}
+              >
+                🎨 Canvas Sketchpad
+              </button>
             </div>
 
             {subTab === 0 && isStaff && (
@@ -12015,6 +13032,33 @@
                       className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm"
                     >
                       + Add Class Log
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+
+            {subTab === 5 && (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={() => setSubTab(6)}
+                  className="px-3 py-2 rounded-xl border border-fuchsia-300 text-fuchsia-800 dark:text-fuchsia-300 bg-fuchsia-50 dark:bg-fuchsia-950/40 text-xs font-bold hover:bg-fuchsia-100"
+                >
+                  🎨 Open Sketchpad
+                </button>
+                {isStaff && (
+                  <>
+                    <button
+                      onClick={() => setSpeedGraderItem(learningItems[0] || null)}
+                      className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm"
+                    >
+                      ⚡ SpeedGrader
+                    </button>
+                    <button
+                      onClick={() => { setAddDefaultType('ASSIGNMENT'); setShowAddModal(true); }}
+                      className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm"
+                    >
+                      + Add Item
                     </button>
                   </>
                 )}
@@ -12545,7 +13589,7 @@
                 </div>
               )}
             </div>
-          ) : (
+          ) : subTab === 4 ? (
             /* Unified Gradebook Sub-tab (Weighted Categories, Drop Lowest, Curve, Inline Grading & CSV) */
             <div className="space-y-4">
               <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-3">
@@ -13286,7 +14330,63 @@
                 })()
               )}
             </div>
-          )}
+          ) : subTab === 5 ? (
+            <CanvasModulesInterior
+              classroom={classroom}
+              user={user}
+              isStaff={isStaff}
+              items={items}
+              submissions={submissions}
+              quizzes={quizzes}
+              users={users}
+              onOpenItem={(it) => {
+                if (it.itemType === 'ASSIGNMENT') {
+                  if (isStaff) setGradingItem(it);
+                  else setSubmittingItem(it);
+                } else {
+                  setReadingItem(it);
+                }
+              }}
+              onToggleComplete={(it) => {
+                const existingIdx = submissions.findIndex(
+                  (s) =>
+                    s.classworkId === it.id &&
+                    (s.studentUid === user.uid || (user.email && (s.studentEmail || '').toLowerCase() === user.email.toLowerCase()))
+                );
+                const nextSub = {
+                  id: existingIdx >= 0 ? submissions[existingIdx].id : uidGen('sub'),
+                  classworkId: it.id,
+                  classworkTitle: it.title,
+                  studentUid: user.uid,
+                  studentName: user.name,
+                  studentEmail: user.email,
+                  responseText: 'Marked complete via Canvas Modules',
+                  attachmentUrl: it.resourceUrl || '',
+                  status: 'COMPLETED',
+                  gradeScore: it.maxPoints || 100,
+                  teacherFeedback: '',
+                  updatedAt: Date.now(),
+                };
+                const nextList = existingIdx >= 0
+                  ? submissions.map((s, idx) => (idx === existingIdx ? nextSub : s))
+                  : [nextSub, ...submissions];
+                onUpdateSubmissions(nextList);
+                notify(`Marked "${it.title}" as completed!`);
+              }}
+              onOpenSpeedGrader={(it) => setSpeedGraderItem(it || learningItems[0] || null)}
+              onOpenSketchpad={() => setSubTab(6)}
+              onOpenGradebook={() => setSubTab(4)}
+              onOpenClassLog={() => setSubTab(3)}
+              onAddCourseItem={() => { setAddDefaultType('ASSIGNMENT'); setShowAddModal(true); }}
+              notify={notify}
+            />
+          ) : subTab === 6 ? (
+            <CanvasSketchpadView
+              classroom={classroom}
+              user={user}
+              notify={notify}
+            />
+          ) : null}
 
           {/* Lesson Reader Modal */}
           {readingItem && (
@@ -13467,6 +14567,34 @@
               }}
             />
           )}
+
+          {/* Canvas SpeedGrader Modal */}
+          {speedGraderItem && (
+            <CanvasSpeedGraderModal
+              classroom={classroom}
+              item={speedGraderItem}
+              items={learningItems}
+              submissions={submissions}
+              users={users}
+              onSelectNextItem={(it) => setSpeedGraderItem(it)}
+              onSaveGrade={(updatedSub) => {
+                const existingIdx = submissions.findIndex((s) => s.id === updatedSub.id || (s.classworkId === updatedSub.classworkId && s.studentUid === updatedSub.studentUid));
+                const nextList = existingIdx >= 0
+                  ? submissions.map((s, idx) => (idx === existingIdx ? updatedSub : s))
+                  : [updatedSub, ...submissions];
+                onUpdateSubmissions(nextList);
+              }}
+              onAwardBonusBucks={(student, amount, reason) => {
+                if (onAwardBucks) {
+                  onAwardBucks(student, amount, reason);
+                } else {
+                  notify(`Awarded +${amount} Bayaan Bucks to ${student.name}!`);
+                }
+              }}
+              onClose={() => setSpeedGraderItem(null)}
+              notify={notify}
+            />
+          )}
         </div>
       );
     }
@@ -13478,7 +14606,7 @@
       classroom, user, quizzes, sessions,
       onUpdateClassroom, onUpdateQuizzes, onUpdateSessions, onStartQuiz, notify,
     }) {
-      const isStaff = isStaffRole(user.role);
+      const isStaff = hasStaffControl(user);
       const [showQuizModal, setShowQuizModal] = useState(false);
       const [warnTarget, setWarnTarget] = useState(null);
       const [warnText, setWarnText] = useState('Please keep your exam tab focused and screen share active.');
@@ -14127,7 +15255,7 @@
       onUpdateClassroom, onQuickAddMember, onRemoveEnrolledMember, onUpdateUserRole,
       onUpdateAttendance, onUpdateParentRequests, onAwardBucks, onOpenTrends, notify,
     }) {
-      const isStaff = isStaffRole(user.role);
+      const isStaff = hasStaffControl(user);
       const isApprovedParent = user.role === 'PARENT' && (classroom.approvedParentUids || []).includes(user.uid);
       const canForceCameras = isStaff || isApprovedParent;
       const [emailInput, setEmailInput] = useState('');
@@ -14675,7 +15803,7 @@
                           <option value="STUDENT">Student</option>
                         </select>
                       )}
-                      {tm.uid && (classroom.ownerId === user.uid || user.role === 'ADMIN') && (
+                      {tm.uid && (classroom.ownerId === user.uid || user.role === 'ADMIN' || isOwnerUser(user)) && (
                         <button
                           type="button"
                           onClick={() => {
@@ -14964,7 +16092,7 @@
     function ClassroomSeatingTab({
       classroom, user, users = [], attendance = [], onUpdateClassroom, onAwardBucks, onEnterLive, notify,
     }) {
-      const isStaff = isStaffRole(user.role);
+      const isStaff = hasStaffControl(user);
       const cfg = useMemo(
         () => ({ ...DEFAULT_SEATING_CONFIG, ...(classroom.seatingConfig || {}), seats: { ...(classroom.seatingConfig?.seats || {}) } }),
         [classroom.seatingConfig]
@@ -15637,7 +16765,7 @@
       classroom, user, classworkItems = [], submissions = [],
       onUpdateClassroom, onArchiveOrDelete, onImportSnapshot, notify,
     }) {
-      const isStaff = isStaffRole(user.role);
+      const isStaff = hasStaffControl(user);
       const [title, setTitle] = useState(classroom.title || '');
       const [description, setDescription] = useState(classroom.description || '');
       const [division, setDivision] = useState(classroom.division || 'MS');
@@ -16029,7 +17157,7 @@
       onUpdateClassroom, onUpdateMessages, onUpdatePolls, onAwardBucks, onRecordLiveAttendance, onSaveTranscriptToLog,
       onMinimize, onLeave, onEndForAll, notify,
     }) {
-      const isStaff = isStaffRole(user.role);
+      const isStaff = hasStaffControl(user);
       const isApprovedParent = user.role === 'PARENT' && (classroom.approvedParentUids || []).includes(user.uid);
       const canForceCameras = isStaff || isApprovedParent;
       const isKicked = !isStaff && (classroom.kickedLiveUids || []).includes(user.uid);
@@ -20976,7 +22104,7 @@
       onAwardSingle, onAwardWholeClass, onDonate, onRedeem,
       onApproveRedemption, onDeclineRedemption, onSpotlightInHub,
     }) {
-      const isStaff = isStaffRole(user.role);
+      const isStaff = hasStaffControl(user);
       const [selectedClassId, setSelectedClassId] = useState(activeClassroom?.id || classrooms[0]?.id || '');
       const targetClass = classrooms.find((c) => c.id === selectedClassId) || classrooms[0] || null;
       const [awardEmail, setAwardEmail] = useState('');
@@ -25000,6 +26128,856 @@
     }
 
     // =========================================================================
+    // SCREEN: BAYAAN ACADEMY STUDENT GAMES & ARCADE
+    // Lightweight, fast, compatible with 10-year-old Windows 8 & Chromebooks
+    // =========================================================================
+    function StudentGamesArcadeScreen({ user, liteMode, darkMode, bucksBalance, onOpenClassrooms, notify }) {
+      const [activeGame, setActiveGame] = useState('QUEST_CATCHER');
+      const [earnedSessionBucks, setEarnedSessionBucks] = useState(0);
+
+      const playBeep = (freq = 440, type = 'sine', duration = 0.12) => {
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          const ctx = new AudioCtx();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, ctx.currentTime);
+          gain.gain.setValueAtTime(0.08, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + duration);
+        } catch (_) {}
+      };
+
+      // -----------------------------------------------------------------------
+      // GAME 1: Bayaan Quest Catcher (2D Canvas Arcade)
+      // -----------------------------------------------------------------------
+      const QuestCatcherGame = () => {
+        const canvasRef = useRef(null);
+        const [isPlaying, setIsPlaying] = useState(false);
+        const [gameOver, setGameOver] = useState(false);
+        const [score, setScore] = useState(0);
+        const [lives, setLives] = useState(3);
+        const [difficulty, setDifficulty] = useState('MS'); // 'ES' | 'MS' | 'HS'
+        const [highScore, setHighScore] = useState(() => {
+          try { return Number(localStorage.getItem('ba_game_quest_high') || 0); } catch { return 0; }
+        });
+
+        const stateRef = useRef({
+          playerX: 230,
+          playerWidth: 70,
+          moveLeft: false,
+          moveRight: false,
+          items: [],
+          score: 0,
+          lives: 3,
+          lastSpawn: 0,
+          animId: null,
+        });
+
+        const speedMultiplier = difficulty === 'ES' ? 2.2 : difficulty === 'MS' ? 3.5 : 5.0;
+
+        const startGame = () => {
+          setScore(0);
+          setLives(3);
+          setGameOver(false);
+          setIsPlaying(true);
+          stateRef.current.playerX = 225;
+          stateRef.current.score = 0;
+          stateRef.current.lives = 3;
+          stateRef.current.items = [];
+          stateRef.current.lastSpawn = performance.now();
+          playBeep(520, 'triangle', 0.15);
+        };
+
+        useEffect(() => {
+          const handleKeyDown = (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') stateRef.current.moveLeft = true;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') stateRef.current.moveRight = true;
+          };
+          const handleKeyUp = (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') stateRef.current.moveLeft = false;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') stateRef.current.moveRight = false;
+          };
+          window.addEventListener('keydown', handleKeyDown);
+          window.addEventListener('keyup', handleKeyUp);
+          return () => {
+            window.removeEventListener('keydown', handleKeyDown);
+            window.removeEventListener('keyup', handleKeyUp);
+          };
+        }, []);
+
+        useEffect(() => {
+          if (!isPlaying || gameOver) return;
+          const canvas = canvasRef.current;
+          if (!canvas) return;
+          const ctx = canvas.getContext('2d');
+          let lastTime = performance.now();
+
+          const loop = (now) => {
+            const dt = Math.min((now - lastTime) / 1000, 0.1);
+            lastTime = now;
+
+            const st = stateRef.current;
+            const moveSpeed = 380;
+            if (st.moveLeft) st.playerX = Math.max(0, st.playerX - moveSpeed * dt);
+            if (st.moveRight) st.playerX = Math.min(canvas.width - st.playerWidth, st.playerX + moveSpeed * dt);
+
+            // Spawn items
+            if (now - st.lastSpawn > (difficulty === 'ES' ? 900 : difficulty === 'MS' ? 650 : 450)) {
+              st.lastSpawn = now;
+              const types = [
+                { symbol: '⭐', points: 10, isBad: false, label: 'Star', color: '#fbbf24' },
+                { symbol: '📜', points: 20, isBad: false, label: 'Scroll', color: '#38bdf8' },
+                { symbol: '💰', points: 50, isBad: false, label: 'Buck', color: '#34d399' },
+                { symbol: '👾', points: -15, isBad: true, label: 'Distraction', color: '#f43f5e' },
+              ];
+              // 25% chance of distraction
+              const pick = Math.random() < 0.25 ? types[3] : types[Math.floor(Math.random() * 3)];
+              st.items.push({
+                x: 20 + Math.random() * (canvas.width - 40),
+                y: -20,
+                speed: (120 + Math.random() * 80) * (speedMultiplier / 3),
+                ...pick,
+              });
+            }
+
+            // Update items
+            const basketY = canvas.height - 35;
+            const remaining = [];
+            for (const it of st.items) {
+              it.y += it.speed * dt;
+              // Check collision with basket
+              const caught = it.y >= basketY - 15 && it.y <= basketY + 25 && it.x >= st.playerX - 10 && it.x <= st.playerX + st.playerWidth + 10;
+              if (caught) {
+                if (it.isBad) {
+                  st.lives -= 1;
+                  setLives(st.lives);
+                  playBeep(220, 'sawtooth', 0.2);
+                  if (st.lives <= 0) {
+                    setGameOver(true);
+                    setIsPlaying(false);
+                    if (st.score > highScore) {
+                      setHighScore(st.score);
+                      try { localStorage.setItem('ba_game_quest_high', String(st.score)); } catch {}
+                    }
+                    return;
+                  }
+                } else {
+                  st.score += it.points;
+                  setScore(st.score);
+                  playBeep(it.points >= 50 ? 880 : 660, 'sine', 0.1);
+                  if (st.score % 100 === 0) {
+                    setEarnedSessionBucks((b) => b + 5);
+                  }
+                }
+              } else if (it.y < canvas.height + 30) {
+                remaining.push(it);
+              }
+            }
+            st.items = remaining;
+
+            // Render
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Background grid
+            ctx.fillStyle = darkMode ? '#0f172a' : '#f8fafc';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Ground line
+            ctx.strokeStyle = darkMode ? '#334155' : '#e2e8f0';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, canvas.height - 8);
+            ctx.lineTo(canvas.width, canvas.height - 8);
+            ctx.stroke();
+
+            // Draw player basket
+            ctx.fillStyle = '#059669';
+            ctx.beginPath();
+            ctx.roundRect ? ctx.roundRect(st.playerX, basketY, st.playerWidth, 20, 8) : ctx.fillRect(st.playerX, basketY, st.playerWidth, 20);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 11px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('BA BASKET', st.playerX + st.playerWidth / 2, basketY + 14);
+
+            // Draw items
+            for (const it of st.items) {
+              ctx.font = '24px sans-serif';
+              ctx.textAlign = 'center';
+              ctx.fillText(it.symbol, it.x, it.y);
+            }
+
+            st.animId = requestAnimationFrame(loop);
+          };
+
+          stateRef.current.animId = requestAnimationFrame(loop);
+          return () => {
+            if (stateRef.current.animId) cancelAnimationFrame(stateRef.current.animId);
+          };
+        }, [isPlaying, gameOver, difficulty, darkMode]);
+
+        return (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+              <div>
+                <h4 className="font-bold text-sm">⭐ Bayaan Quest Catcher</h4>
+                <p className="text-xs text-slate-500">Catch Stars, Wisdom Scrolls, and Bayaan Bucks while dodging Distraction Slimes!</p>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="text-xs font-bold text-slate-500">
+                  Level:
+                  {['ES', 'MS', 'HS'].map((lvl) => (
+                    <button
+                      key={lvl}
+                      onClick={() => setDifficulty(lvl)}
+                      disabled={isPlaying}
+                      className={`ml-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border ${difficulty === lvl ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700'}`}
+                    >
+                      {lvl}
+                    </button>
+                  ))}
+                </div>
+                <div className="px-3 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 text-amber-900 dark:text-amber-200 text-xs font-extrabold">
+                  🏆 High Score: {highScore}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col items-center justify-center p-4 bg-slate-100 dark:bg-slate-950 rounded-2xl border border-slate-200 dark:border-slate-800">
+              <div className="w-full max-w-[540px] flex items-center justify-between px-3 py-2 bg-white dark:bg-slate-900 rounded-t-xl border border-b-0 border-slate-300 dark:border-slate-800 text-xs font-bold">
+                <span className="text-emerald-700 dark:text-emerald-400">Score: {score}</span>
+                <span className="text-rose-600">Lives: {'❤️'.repeat(Math.max(0, lives))}</span>
+              </div>
+              <div className="relative w-full max-w-[540px]">
+                <canvas
+                  ref={canvasRef}
+                  width={540}
+                  height={340}
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 shadow-inner rounded-b-xl"
+                />
+                {!isPlaying && (
+                  <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-xs flex flex-col items-center justify-center p-6 text-white text-center rounded-b-xl">
+                    <h3 className="text-2xl font-black mb-2">{gameOver ? 'Game Over!' : 'Bayaan Quest Catcher'}</h3>
+                    <p className="text-xs text-slate-200 max-w-sm mb-4">
+                      {gameOver
+                        ? `You finished with ${score} points! ${score > highScore ? '🎉 NEW HIGH SCORE!' : ''}`
+                        : 'Use keyboard Left/Right arrows or on-screen touch buttons to steer the BA Basket.'}
+                    </p>
+                    <button
+                      onClick={startGame}
+                      className="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold shadow-lg transition transform active:scale-95"
+                    >
+                      {gameOver ? '🔄 Play Again' : '▶ Start Game'}
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* On-screen controls for Chromebook touchpads or mobile */}
+              <div className="flex gap-4 mt-3 w-full max-w-[540px]">
+                <button
+                  onMouseDown={() => { stateRef.current.moveLeft = true; }}
+                  onMouseUp={() => { stateRef.current.moveLeft = false; }}
+                  onTouchStart={(e) => { e.preventDefault(); stateRef.current.moveLeft = true; }}
+                  onTouchEnd={(e) => { e.preventDefault(); stateRef.current.moveLeft = false; }}
+                  className="flex-1 py-3 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl font-bold text-sm select-none active:bg-emerald-100"
+                >
+                  ◀ Move Left (A)
+                </button>
+                <button
+                  onMouseDown={() => { stateRef.current.moveRight = true; }}
+                  onMouseUp={() => { stateRef.current.moveRight = false; }}
+                  onTouchStart={(e) => { e.preventDefault(); stateRef.current.moveRight = true; }}
+                  onTouchEnd={(e) => { e.preventDefault(); stateRef.current.moveRight = false; }}
+                  className="flex-1 py-3 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl font-bold text-sm select-none active:bg-emerald-100"
+                >
+                  Move Right (D) ▶
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      };
+
+      // -----------------------------------------------------------------------
+      // GAME 2: Arabic & Academy Memory Match
+      // -----------------------------------------------------------------------
+      const MemoryMatchGame = () => {
+        const CARD_PAIRS = [
+          { key: 'alif', symbol: 'أ', label: 'Alif (Quran)' },
+          { key: 'baa', symbol: 'ب', label: 'Baa (Tajweed)' },
+          { key: 'jeem', symbol: 'ج', label: 'Jeem (Precision)' },
+          { key: 'dal', symbol: 'د', label: 'Daal (Dedication)' },
+          { key: 'py', symbol: '🐍', label: 'Python Code' },
+          { key: 'bot', symbol: '🤖', label: 'Discord Bot' },
+          { key: 'star', symbol: '⭐', label: 'Excellence' },
+          { key: 'masjid', symbol: '🕌', label: 'Bayaan Academy' },
+        ];
+
+        const [cards, setCards] = useState([]);
+        const [flipped, setFlipped] = useState([]);
+        const [matched, setMatched] = useState([]);
+        const [moves, setMoves] = useState(0);
+        const [seconds, setSeconds] = useState(0);
+        const [gameActive, setGameActive] = useState(false);
+
+        const initGame = () => {
+          const deck = [...CARD_PAIRS, ...CARD_PAIRS]
+            .map((item, idx) => ({ ...item, id: `${item.key}_${idx}` }))
+            .sort(() => Math.random() - 0.5);
+          setCards(deck);
+          setFlipped([]);
+          setMatched([]);
+          setMoves(0);
+          setSeconds(0);
+          setGameActive(true);
+          playBeep(440, 'sine', 0.1);
+        };
+
+        useEffect(() => {
+          initGame();
+        }, []);
+
+        useEffect(() => {
+          let timer = null;
+          if (gameActive && matched.length < CARD_PAIRS.length) {
+            timer = setInterval(() => setSeconds((s) => s + 1), 1000);
+          }
+          return () => clearInterval(timer);
+        }, [gameActive, matched.length]);
+
+        const handleCardClick = (card) => {
+          if (!gameActive || flipped.length === 2 || flipped.some((c) => c.id === card.id) || matched.includes(card.key)) {
+            return;
+          }
+          playBeep(580, 'sine', 0.08);
+          const nextFlipped = [...flipped, card];
+          setFlipped(nextFlipped);
+
+          if (nextFlipped.length === 2) {
+            setMoves((m) => m + 1);
+            const [c1, c2] = nextFlipped;
+            if (c1.key === c2.key) {
+              // Match!
+              playBeep(880, 'triangle', 0.2);
+              setMatched((prev) => {
+                const nextMatched = [...prev, c1.key];
+                if (nextMatched.length === CARD_PAIRS.length) {
+                  setEarnedSessionBucks((b) => b + 15);
+                  notify('🎉 Fantastic memory! You earned +15 Bayaan Bucks!');
+                }
+                return nextMatched;
+              });
+              setFlipped([]);
+            } else {
+              // Miss
+              setTimeout(() => {
+                setFlipped([]);
+              }, 900);
+            }
+          }
+        };
+
+        const isGameWon = matched.length === CARD_PAIRS.length && cards.length > 0;
+
+        return (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+              <div>
+                <h4 className="font-bold text-sm">🧠 Arabic &amp; Academy Memory Match</h4>
+                <p className="text-xs text-slate-500">Flip cards to match Arabic letters, Tajweed roots, and Academy symbols!</p>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-bold text-slate-500">Moves: <strong>{moves}</strong></span>
+                <span className="text-xs font-bold text-slate-500">Time: <strong>{seconds}s</strong></span>
+                <button
+                  onClick={initGame}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm"
+                >
+                  🔄 Reset / Shuffle
+                </button>
+              </div>
+            </div>
+
+            {isGameWon && (
+              <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 text-center space-y-2">
+                <h3 className="text-lg font-black text-emerald-900 dark:text-emerald-200">🏆 Masha'Allah! All Pairs Matched!</h3>
+                <p className="text-xs text-emerald-800 dark:text-emerald-300">
+                  Completed in {moves} moves ({seconds} seconds). Awarded +15 Bayaan Bucks to your vault!
+                </p>
+                <button
+                  onClick={initGame}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                >
+                  Play Another Round
+                </button>
+              </div>
+            )}
+
+            <div className="grid grid-cols-4 gap-3 max-w-[500px] mx-auto p-4 bg-slate-100 dark:bg-slate-950 rounded-2xl border border-slate-200 dark:border-slate-800">
+              {cards.map((card) => {
+                const isRevealed = flipped.some((c) => c.id === card.id) || matched.includes(card.key);
+                return (
+                  <button
+                    key={card.id}
+                    onClick={() => handleCardClick(card)}
+                    className={`aspect-square rounded-2xl font-bold flex flex-col items-center justify-center p-2 text-center transition transform active:scale-95 border ${
+                      isRevealed
+                        ? 'bg-white dark:bg-slate-800 border-emerald-400 text-emerald-800 dark:text-emerald-300 shadow-md'
+                        : 'bg-emerald-600 hover:bg-emerald-700 border-emerald-700 text-white shadow-sm cursor-pointer'
+                    }`}
+                  >
+                    {isRevealed ? (
+                      <>
+                        <span className="text-3xl mb-1">{card.symbol}</span>
+                        <span className="text-[10px] text-slate-500 line-clamp-1">{card.label}</span>
+                      </>
+                    ) : (
+                      <span className="text-2xl font-bold opacity-75">BA</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      };
+
+      // -----------------------------------------------------------------------
+      // GAME 3: Rapid Trivia Blitz (15s Timer)
+      // -----------------------------------------------------------------------
+      const TriviaBlitzGame = () => {
+        const TRIVIA_QUESTIONS = [
+          {
+            q: "What was the very first word revealed in the Holy Quran?",
+            options: ["Iqra (Read)", "Bismillah", "Alhamdulillah", "Qul"],
+            correct: 0,
+            explanation: "Surah Al-Alaq begins with 'Iqra bismi Rabbika allathee khalaq'.",
+          },
+          {
+            q: "In Tajweed, what is the nasal sound held for 2 harakah called?",
+            options: ["Qalqalah", "Ghunnah", "Idghaam", "Ikhfa"],
+            correct: 1,
+            explanation: "Ghunnah is the pleasant nasal resonance produced with Noon and Meem mushaddadah.",
+          },
+          {
+            q: "In Python, which keyword is used to define a function?",
+            options: ["func", "function", "def", "lambda"],
+            correct: 2,
+            explanation: "Functions in Python are defined with the 'def' keyword: def my_function():",
+          },
+          {
+            q: "Which popular Python library is used to build Discord bots?",
+            options: ["discord.py", "react-bot", "pygame", "pandas"],
+            correct: 0,
+            explanation: "discord.py provides an asynchronous client for communicating with Discord's API.",
+          },
+          {
+            q: "Who is the creator and engineer credited on Live BA Class?",
+            options: ["OpenAI", "Made By Al-Islam MD", "Canvas LMS", "Discord Inc."],
+            correct: 1,
+            explanation: "Live BA class is proudly engineered and 'Made By Al-Islam MD' for Bayaan Academy.",
+          },
+          {
+            q: "How many letters of Qalqalah are there in Tajweed?",
+            options: ["3", "5 (Qutb Jad)", "7", "10"],
+            correct: 1,
+            explanation: "The Qalqalah echoing letters are 5: Qaaf, Ttaa, Baa, Jeem, Daal (ق، ط، ب، ج، د).",
+          },
+          {
+            q: "What does HTML stand for in web development?",
+            options: ["HyperText Markup Language", "High Tech Modern Language", "Home Tool Markup Link", "Hyperlink Text Module"],
+            correct: 0,
+            explanation: "HTML stands for HyperText Markup Language, the backbone of web pages.",
+          },
+          {
+            q: "Which Surah is revered as the 'Heart of the Quran'?",
+            options: ["Surah Al-Fatihah", "Surah Ya-Sin", "Surah Al-Mulk", "Surah Al-Kahf"],
+            correct: 1,
+            explanation: "Surah Ya-Sin is known as the Heart of the Quran.",
+          },
+        ];
+
+        const [currIndex, setCurrIndex] = useState(0);
+        const [selectedOption, setSelectedOption] = useState(null);
+        const [isAnswered, setIsAnswered] = useState(false);
+        const [score, setScore] = useState(0);
+        const [streak, setStreak] = useState(0);
+        const [timeLeft, setTimeLeft] = useState(15);
+        const [quizComplete, setQuizComplete] = useState(false);
+
+        useEffect(() => {
+          if (quizComplete || isAnswered) return;
+          if (timeLeft <= 0) {
+            // Time out!
+            setIsAnswered(true);
+            setStreak(0);
+            playBeep(220, 'sawtooth', 0.2);
+            return;
+          }
+          const timer = setInterval(() => setTimeLeft((t) => t - 1), 1000);
+          return () => clearInterval(timer);
+        }, [timeLeft, isAnswered, quizComplete]);
+
+        const handleSelect = (idx) => {
+          if (isAnswered) return;
+          setSelectedOption(idx);
+          setIsAnswered(true);
+          const currentQ = TRIVIA_QUESTIONS[currIndex];
+          if (idx === currentQ.correct) {
+            const nextStreak = streak + 1;
+            setStreak(nextStreak);
+            const multiplier = nextStreak >= 3 ? 2 : 1;
+            const pts = (10 + timeLeft) * multiplier;
+            setScore((s) => s + pts);
+            playBeep(750, 'triangle', 0.15);
+            if (nextStreak % 3 === 0) {
+              setEarnedSessionBucks((b) => b + 5);
+            }
+          } else {
+            setStreak(0);
+            playBeep(250, 'sawtooth', 0.2);
+          }
+        };
+
+        const handleNext = () => {
+          if (currIndex + 1 < TRIVIA_QUESTIONS.length) {
+            setCurrIndex((i) => i + 1);
+            setSelectedOption(null);
+            setIsAnswered(false);
+            setTimeLeft(15);
+          } else {
+            setQuizComplete(true);
+            setEarnedSessionBucks((b) => b + 10);
+            notify('⚡ Trivia Blitz finished! Earned bonus Bayaan Bucks!');
+          }
+        };
+
+        const handleRestart = () => {
+          setCurrIndex(0);
+          setSelectedOption(null);
+          setIsAnswered(false);
+          setScore(0);
+          setStreak(0);
+          setTimeLeft(15);
+          setQuizComplete(false);
+        };
+
+        const currentQ = TRIVIA_QUESTIONS[currIndex];
+
+        return (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+              <div>
+                <h4 className="font-bold text-sm">⚡ Rapid Trivia Blitz (15s Timer)</h4>
+                <p className="text-xs text-slate-500">Test your Quran, Tajweed, Python, and Bayaan Academy knowledge under the clock!</p>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">Score: {score} pts</span>
+                {streak >= 2 && (
+                  <span className="px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 text-[11px] font-extrabold animate-pulse">
+                    🔥 {streak} Streak! ({streak >= 3 ? '2x pts' : '1x'})
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {quizComplete ? (
+              <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-3">
+                <h3 className="text-2xl font-black text-emerald-600">🎉 Blitz Round Finished!</h3>
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                  Final Score: <strong>{score} points</strong> across {TRIVIA_QUESTIONS.length} questions!
+                </p>
+                <div className="pt-2">
+                  <button onClick={handleRestart} className="px-5 py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-xs shadow-md">
+                    🔄 Play Again
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+                <div className="flex items-center justify-between text-xs font-bold text-slate-400">
+                  <span>Question {currIndex + 1} of {TRIVIA_QUESTIONS.length}</span>
+                  <span className={`px-2.5 py-1 rounded-full font-extrabold ${timeLeft <= 5 ? 'bg-rose-100 text-rose-800 animate-bounce' : 'bg-slate-100 text-slate-700'}`}>
+                    ⏱️ {timeLeft}s remaining
+                  </span>
+                </div>
+
+                {/* Progress bar for timer */}
+                <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full transition-all duration-1000 ${timeLeft <= 5 ? 'bg-rose-500' : 'bg-emerald-500'}`}
+                    style={{ width: `${(timeLeft / 15) * 100}%` }}
+                  />
+                </div>
+
+                <h3 className="text-base font-extrabold text-slate-800 dark:text-slate-100 leading-snug">
+                  {currentQ.q}
+                </h3>
+
+                <div className="grid sm:grid-cols-2 gap-2.5 pt-2">
+                  {currentQ.options.map((opt, idx) => {
+                    let btnCls = 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100';
+                    if (isAnswered) {
+                      if (idx === currentQ.correct) {
+                        btnCls = 'bg-emerald-100 border-emerald-400 text-emerald-900 font-bold';
+                      } else if (idx === selectedOption) {
+                        btnCls = 'bg-rose-100 border-rose-400 text-rose-900';
+                      } else {
+                        btnCls = 'opacity-50 border-slate-200';
+                      }
+                    }
+                    return (
+                      <button
+                        key={idx}
+                        onClick={() => handleSelect(idx)}
+                        disabled={isAnswered}
+                        className={`p-3.5 rounded-xl border text-left text-xs font-semibold transition ${btnCls}`}
+                      >
+                        <span className="inline-block w-5 font-bold text-slate-400">{String.fromCharCode(65 + idx)}.</span>
+                        {opt}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {isAnswered && (
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-xs text-slate-500 italic flex-1">
+                      💡 {currentQ.explanation}
+                    </p>
+                    <button
+                      onClick={handleNext}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm"
+                    >
+                      {currIndex + 1 < TRIVIA_QUESTIONS.length ? 'Next Question ▶' : 'See Results'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      };
+
+      // -----------------------------------------------------------------------
+      // GAME 4: Python & Academy Word Scramble
+      // -----------------------------------------------------------------------
+      const WordScrambleGame = () => {
+        const WORDS = [
+          { word: 'PYTHON', hint: 'The indentation-based programming language we teach at Bayaan.' },
+          { word: 'TAJWEED', hint: 'The science of beautiful and accurate Quranic recitation.' },
+          { word: 'BAYAAN', hint: 'Our blessed academy name meaning clarity, eloquence, and Quran.' },
+          { word: 'DISCORD', hint: 'The platform used for student developer bot communities.' },
+          { word: 'CANVAS', hint: 'The LMS interior style with modules and SpeedGrader.' },
+          { word: 'SECURITY', hint: 'Protecting student tokens, bot credentials, and classroom integrity.' },
+          { word: 'ALISLAM', hint: 'The engineer credited as Made By Al-Islam MD.' },
+          { word: 'HADITH', hint: 'Prophetic traditions and teachings studied alongside Quran.' },
+        ];
+
+        const [currWordIdx, setCurrWordIdx] = useState(0);
+        const [scrambled, setScrambled] = useState('');
+        const [guess, setGuess] = useState('');
+        const [showHint, setShowHint] = useState(false);
+        const [solvedCount, setSolvedCount] = useState(0);
+        const [feedback, setFeedback] = useState(null);
+
+        const currentWordObj = WORDS[currWordIdx];
+
+        const scramble = (str) => {
+          const arr = str.split('');
+          for (let i = arr.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [arr[i], arr[j]] = [arr[j], arr[i]];
+          }
+          const res = arr.join('');
+          return res === str ? scramble(str) : res;
+        };
+
+        useEffect(() => {
+          setScrambled(scramble(currentWordObj.word));
+          setGuess('');
+          setShowHint(false);
+          setFeedback(null);
+        }, [currWordIdx]);
+
+        const handleCheck = () => {
+          if (guess.trim().toUpperCase() === currentWordObj.word) {
+            setFeedback({ ok: true, msg: `Masha'Allah! Correct: ${currentWordObj.word}` });
+            playBeep(880, 'sine', 0.15);
+            setSolvedCount((c) => c + 1);
+            setEarnedSessionBucks((b) => b + 10);
+            setTimeout(() => {
+              setCurrWordIdx((i) => (i + 1) % WORDS.length);
+            }, 1000);
+          } else {
+            setFeedback({ ok: false, msg: 'Not quite! Try rearranging the letters.' });
+            playBeep(240, 'sawtooth', 0.2);
+          }
+        };
+
+        const handleLetterTileClick = (letter) => {
+          setGuess((g) => g + letter);
+        };
+
+        return (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+              <div>
+                <h4 className="font-bold text-sm">🧩 Python &amp; Academy Word Scramble</h4>
+                <p className="text-xs text-slate-500">Unscramble key Quranic, coding, and academy vocabulary!</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-emerald-700">Solved: {solvedCount}</span>
+                <button
+                  onClick={() => setCurrWordIdx((i) => (i + 1) % WORDS.length)}
+                  className="px-2.5 py-1 rounded-lg border text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  Skip Word ⏭
+                </button>
+              </div>
+            </div>
+
+            <div className="p-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 text-center space-y-4 max-w-[500px] mx-auto">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                Word {currWordIdx + 1} of {WORDS.length}
+              </div>
+
+              {/* Scrambled letter tiles */}
+              <div className="flex flex-wrap justify-center gap-2">
+                {scrambled.split('').map((char, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => handleLetterTileClick(char)}
+                    className="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 text-emerald-800 dark:text-emerald-200 text-xl font-black shadow-xs hover:bg-emerald-100 transition active:scale-95"
+                  >
+                    {char}
+                  </button>
+                ))}
+              </div>
+
+              {/* Guess input */}
+              <div className="flex gap-2 max-w-xs mx-auto">
+                <input
+                  type="text"
+                  value={guess}
+                  onChange={(e) => setGuess(e.target.value.toUpperCase())}
+                  onKeyDown={(e) => { if (e.key === 'Enter') handleCheck(); }}
+                  placeholder="TYPE ANSWER"
+                  className="w-full text-center tracking-widest uppercase font-bold text-lg px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800"
+                />
+                <button
+                  onClick={() => setGuess('')}
+                  className="px-3 rounded-xl border text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  Clear
+                </button>
+              </div>
+
+              <div className="flex justify-center gap-2">
+                <button
+                  onClick={() => setShowHint((h) => !h)}
+                  className="px-3 py-1.5 rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 text-xs font-bold"
+                >
+                  💡 {showHint ? 'Hide Hint' : 'Show Hint'}
+                </button>
+                <button
+                  onClick={handleCheck}
+                  className="px-5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm"
+                >
+                  Check Word ✓
+                </button>
+              </div>
+
+              {showHint && (
+                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 text-xs text-amber-900 dark:text-amber-200">
+                  <strong>Hint:</strong> {currentWordObj.hint}
+                </div>
+              )}
+
+              {feedback && (
+                <div className={`p-2.5 rounded-xl text-xs font-bold ${feedback.ok ? 'bg-emerald-100 text-emerald-900' : 'bg-rose-100 text-rose-900'}`}>
+                  {feedback.msg}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      };
+
+      return (
+        <div className="space-y-5">
+          {/* Header Banner */}
+          <div className="p-5 rounded-3xl bg-gradient-to-r from-emerald-600 via-teal-600 to-sky-700 text-white shadow-lg flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2 mb-1">
+                <span className="text-2xl">🎮</span>
+                <h2 className="text-xl font-black">Bayaan Academy Student Arcade &amp; Fun Center</h2>
+                <span className="px-2.5 py-0.5 rounded-full bg-white/20 text-white text-[10px] font-extrabold uppercase">
+                  Made By Al-Islam MD
+                </span>
+              </div>
+              <p className="text-xs text-emerald-100 max-w-xl">
+                Take a healthy learning break, play lightweight 2D mini-games, and earn bonus Bayaan Bucks! Fully compatible with 10-year-old Windows 8 and Chromebooks.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="px-3.5 py-2 rounded-2xl bg-white/15 backdrop-blur-sm border border-white/20 text-xs font-bold text-white flex items-center gap-2">
+                <span>💰 Vault:</span>
+                <span className="mono text-amber-300 font-black">{bucksBalance} Bucks</span>
+                {earnedSessionBucks > 0 && (
+                  <span className="text-emerald-200 text-[11px] font-extrabold">(+{earnedSessionBucks} this session!)</span>
+                )}
+              </div>
+              <button
+                onClick={onOpenClassrooms}
+                className="px-4 py-2 rounded-2xl bg-white text-emerald-900 font-extrabold text-xs shadow-md hover:bg-emerald-50 transition"
+              >
+                ← Back to Classes
+              </button>
+            </div>
+          </div>
+
+          {/* Game Switcher Tabs */}
+          <div className="flex flex-wrap gap-2 p-1.5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
+            {[
+              ['QUEST_CATCHER', '⭐ Quest Catcher (Canvas 2D)'],
+              ['MEMORY_MATCH', '🧠 Memory Match (Arabic & Code)'],
+              ['TRIVIA_BLITZ', '⚡ Rapid Trivia Blitz (15s Timer)'],
+              ['WORD_SCRAMBLE', '🧩 Word Scramble (Python & BA)'],
+            ].map(([id, label]) => (
+              <button
+                key={id}
+                onClick={() => setActiveGame(id)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition ${
+                  activeGame === id
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {/* Active Game Container */}
+          <div className="transition-all">
+            {activeGame === 'QUEST_CATCHER' && <QuestCatcherGame />}
+            {activeGame === 'MEMORY_MATCH' && <MemoryMatchGame />}
+            {activeGame === 'TRIVIA_BLITZ' && <TriviaBlitzGame />}
+            {activeGame === 'WORD_SCRAMBLE' && <WordScrambleGame />}
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
     // REUSABLE MODALS
     // =========================================================================
     function ModalShell({ title, onClose, children, size = 'md' }) {
@@ -25178,6 +27156,246 @@
                 className="px-4 py-2 rounded-xl bg-emerald-600 disabled:opacity-40 text-white text-xs font-bold"
               >
                 Create {validCount || ''} Course{validCount === 1 ? '' : 's'}
+              </button>
+            </div>
+          </div>
+        </ModalShell>
+      );
+    }
+
+    // =========================================================================
+    // MODAL: TEACHER GOOGLE ONBOARDING WIZARD
+    // Answers:
+    // 1. Which level: MS, HS, ES (or choose multiple)
+    // 2. Course names for all selected levels
+    // 3. Students invitation (+ optional co-teachers)
+    // =========================================================================
+    function TeacherGoogleOnboardingModal({ user, onClose, onComplete }) {
+      const [selectedLevels, setSelectedLevels] = useState(['MS']); // Array of 'ES' | 'MS' | 'HS'
+      const [coursesByLevel, setCoursesByLevel] = useState({
+        ES: [
+          { title: 'ES Quran Recitation & Tajweed 101', description: 'Elementary foundational Tajweed, Makharij, and short Surahs.', division: 'ES', sectionLabel: 'Section A' },
+          { title: 'ES Islamic Studies & Adab Foundations', description: 'Daily prayers, prophetic character, and Islamic manners.', division: 'ES', sectionLabel: 'Section A' },
+        ],
+        MS: [
+          { title: 'MS Quran Recitation & Memorization', description: 'Juz Amma recitation, fluent Tajweed rules, and daily progress.', division: 'MS', sectionLabel: 'Section A' },
+          { title: 'MS Python Coding & Discord Bots', description: 'Introduction to Python syntax, algorithms, and bot development.', division: 'MS', sectionLabel: 'Section A' },
+        ],
+        HS: [
+          { title: 'HS Advanced Quran & Tafseer', description: 'In-depth Quranic Arabic, Tajweed precision, and contextual Tafseer.', division: 'HS', sectionLabel: 'Section A' },
+          { title: 'HS Python Systems & Discord Security', description: 'Object-oriented programming, async bot frameworks, and web security.', division: 'HS', sectionLabel: 'Section A' },
+        ],
+      });
+      const [inviteEmailsRaw, setInviteEmailsRaw] = useState('');
+      const [coTeacherEmailsRaw, setCoTeacherEmailsRaw] = useState('');
+
+      const toggleLevel = (lvl) => {
+        setSelectedLevels((prev) => {
+          if (prev.includes(lvl)) {
+            if (prev.length === 1) return prev; // Keep at least one
+            return prev.filter((x) => x !== lvl);
+          } else {
+            return [...prev, lvl];
+          }
+        });
+      };
+
+      const updateCourse = (lvl, idx, field, val) => {
+        setCoursesByLevel((prev) => ({
+          ...prev,
+          [lvl]: prev[lvl].map((c, i) => (i === idx ? { ...c, [field]: val } : c)),
+        }));
+      };
+
+      const addCourse = (lvl) => {
+        setCoursesByLevel((prev) => ({
+          ...prev,
+          [lvl]: [
+            ...(prev[lvl] || []),
+            { title: `${lvl} New Course`, description: '', division: lvl, sectionLabel: 'Section A' },
+          ],
+        }));
+      };
+
+      const removeCourse = (lvl, idx) => {
+        setCoursesByLevel((prev) => ({
+          ...prev,
+          [lvl]: prev[lvl].filter((_, i) => i !== idx),
+        }));
+      };
+
+      const allActiveCourses = selectedLevels.flatMap((lvl) =>
+        (coursesByLevel[lvl] || [])
+          .filter((c) => (c.title || '').trim())
+          .map((c) => ({
+            title: c.title.trim(),
+            description: (c.description || '').trim() || `${c.division} course created during teacher onboarding`,
+            channelType: 'CLASS',
+            division: c.division || lvl,
+            gradeLevel: '',
+            sectionLabel: c.sectionLabel || '',
+            baCourseCode: generateBaCourseCode(c.division || lvl, c.title),
+          }))
+      );
+
+      const handleSubmit = () => {
+        if (allActiveCourses.length === 0) return;
+        onComplete({
+          courses: allActiveCourses,
+          inviteEmailsRaw,
+          coTeacherEmailsRaw,
+          selectedLevels,
+        });
+      };
+
+      return (
+        <ModalShell title="🎓 Teacher Google Onboarding — Setup Your Classes" onClose={onClose} size="lg">
+          <div className="space-y-5 text-slate-800 dark:text-slate-100">
+            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-950/40 dark:to-teal-950/40 border border-emerald-200 dark:border-emerald-800">
+              <h4 className="font-bold text-sm text-emerald-950 dark:text-emerald-200">
+                Welcome, {user.name}! Let's customize your classroom experience.
+              </h4>
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                Please answer these 3 quick setup questions to initialize your courses and student rosters.
+              </p>
+            </div>
+
+            {/* QUESTION 1 */}
+            <div className="space-y-2">
+              <label className="block text-xs font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                1. Which Level do you teach? (Choose one or multiple)
+              </label>
+              <div className="grid grid-cols-3 gap-2.5">
+                {[
+                  { id: 'ES', label: 'Elementary School (ES)', desc: 'Grades K–5' },
+                  { id: 'MS', label: 'Middle School (MS)', desc: 'Grades 6–8' },
+                  { id: 'HS', label: 'High School (HS)', desc: 'Grades 9–12' },
+                ].map(({ id, label, desc }) => {
+                  const active = selectedLevels.includes(id);
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => toggleLevel(id)}
+                      className={`p-3 rounded-2xl border text-left transition transform active:scale-95 ${
+                        active
+                          ? 'bg-emerald-600 text-white border-emerald-700 shadow-md ring-2 ring-emerald-300'
+                          : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="font-extrabold text-sm">{id}</span>
+                        <span className="text-base">{active ? '✓' : '＋'}</span>
+                      </div>
+                      <p className={`text-[11px] font-bold ${active ? 'text-emerald-100' : 'text-slate-600 dark:text-slate-300'}`}>{label}</p>
+                      <p className={`text-[10px] ${active ? 'text-emerald-200' : 'text-slate-400'}`}>{desc}</p>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-slate-500">
+                Selected: <strong>{selectedLevels.join(', ')}</strong> (you can teach across multiple divisions).
+              </p>
+            </div>
+
+            {/* QUESTION 2 */}
+            <div className="space-y-3">
+              <label className="block text-xs font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                2. Course Names For All Selected Levels
+              </label>
+              <div className="space-y-3">
+                {selectedLevels.map((lvl) => (
+                  <div key={lvl} className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className={`px-2.5 py-0.5 rounded-full text-xs font-extrabold border ${divisionBadgeClasses(lvl)}`}>
+                        {lvl} Courses
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => addCourse(lvl)}
+                        className="text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:underline"
+                      >
+                        + Add another {lvl} course
+                      </button>
+                    </div>
+                    <div className="space-y-2">
+                      {(coursesByLevel[lvl] || []).map((course, cIdx) => (
+                        <div key={cIdx} className="flex gap-2 items-center">
+                          <input
+                            type="text"
+                            value={course.title}
+                            onChange={(e) => updateCourse(lvl, cIdx, 'title', e.target.value)}
+                            placeholder={`${lvl} Course Title`}
+                            className="flex-1 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-900 text-xs font-semibold"
+                          />
+                          <input
+                            type="text"
+                            value={course.sectionLabel}
+                            onChange={(e) => updateCourse(lvl, cIdx, 'sectionLabel', e.target.value)}
+                            placeholder="Section (e.g. A)"
+                            className="w-24 px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-900 text-xs"
+                          />
+                          {(coursesByLevel[lvl] || []).length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => removeCourse(lvl, cIdx)}
+                              className="px-2 py-1 text-rose-600 text-xs font-bold hover:underline"
+                            >
+                              ✕
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* QUESTION 3 */}
+            <div className="space-y-2">
+              <label className="block text-xs font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                3. Students &amp; Co-Teacher Invitation
+              </label>
+              <div>
+                <label className="block text-xs font-bold mb-1">Student Emails (Comma or Newline Separated):</label>
+                <textarea
+                  rows={2}
+                  value={inviteEmailsRaw}
+                  onChange={(e) => setInviteEmailsRaw(e.target.value)}
+                  placeholder="student1@student.bayaanacademy.com, student2@student.bayaanacademy.com"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-900 text-xs"
+                />
+                <p className="text-[11px] text-slate-500 mt-0.5">Enrolled students see these courses automatically on their student dashboard.</p>
+              </div>
+              <div className="pt-1">
+                <label className="block text-xs font-bold mb-1">Co-Teacher / TA Emails (Optional):</label>
+                <input
+                  type="text"
+                  value={coTeacherEmailsRaw}
+                  onChange={(e) => setCoTeacherEmailsRaw(e.target.value)}
+                  placeholder="coteacher@bayaanacademy.com"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-900 text-xs"
+                />
+              </div>
+            </div>
+
+            {/* Action buttons */}
+            <div className="flex items-center justify-between pt-3 border-t border-slate-200 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-xl border text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                Skip For Now
+              </button>
+              <button
+                type="button"
+                disabled={allActiveCourses.length === 0}
+                onClick={handleSubmit}
+                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-extrabold text-xs shadow-md transition transform active:scale-95"
+              >
+                Create {allActiveCourses.length} Course{allActiveCourses.length === 1 ? '' : 's'} &amp; Launch Dashboard 🚀
               </button>
             </div>
           </div>

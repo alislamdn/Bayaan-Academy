@@ -187,7 +187,7 @@ class AcademyViewModel(
             if (profile == null || classroom == null) {
                 flowOf(UiState.Success(emptyList()))
             } else {
-                repository.observeSubmissions(classroom.id, profile.uid, profile.parsedRole.isStaff)
+                repository.observeSubmissions(classroom.id, profile.uid, profile.hasStaffControl)
                     .map<List<ClassworkSubmission>, UiState<List<ClassworkSubmission>>> { UiState.Success(it) }
                     .unwrapErrors("submissions")
             }
@@ -220,7 +220,7 @@ class AcademyViewModel(
             if (profile == null || classroom == null) {
                 flowOf(UiState.Success(emptyList()))
             } else {
-                repository.observeProctorSessions(classroom.id, profile.parsedRole.isStaff, profile.uid)
+                repository.observeProctorSessions(classroom.id, profile.hasStaffControl, profile.uid)
                     .map<List<ProctorSession>, UiState<List<ProctorSession>>> { UiState.Success(it) }
                     .unwrapErrors("proctor_sessions")
             }
@@ -232,7 +232,7 @@ class AcademyViewModel(
             if (profile == null) {
                 flowOf(UiState.Success(emptyList()))
             } else {
-                repository.observeParentLinkRequests(profile.uid, profile.parsedRole.isStaff)
+                repository.observeParentLinkRequests(profile.uid, profile.hasStaffControl)
                     .map<List<ParentLinkRequest>, UiState<List<ParentLinkRequest>>> { UiState.Success(it) }
                     .unwrapErrors("parent_link_requests")
             }
@@ -689,7 +689,7 @@ class AcademyViewModel(
         val profile = (profileState.value as? UiState.Success)?.data ?: return
         val classroom = selectedClassroom.value ?: return
         val quiz = _activeQuiz.value ?: return
-        if (profile.parsedRole.isStaff) return
+        if (profile.hasStaffControl) return
         val currentSession = (proctorSessionsState.value as? UiState.Success)
             ?.data?.firstOrNull { it.studentUid == profile.uid }
         if (currentSession?.testLocked == true) return
@@ -842,11 +842,11 @@ class AcademyViewModel(
         val profile = (profileState.value as? UiState.Success)?.data ?: return
         val allClasses = (classroomsState.value as? UiState.Success)?.data.orEmpty()
         val targetClass = allClasses.firstOrNull { it.id == classId } ?: return
-        if (targetClass.classLocked && !profile.parsedRole.isStaff) {
+        if (targetClass.classLocked && !profile.hasStaffControl) {
             _feedbackMessage.value = "This class is locked by the teacher."
             return
         }
-        if (profile.uid in targetClass.kickedLiveUids && !profile.parsedRole.isStaff) {
+        if (profile.uid in targetClass.kickedLiveUids && !profile.hasStaffControl) {
             _feedbackMessage.value = "You were removed from this live room by the teacher."
             return
         }
@@ -860,7 +860,7 @@ class AcademyViewModel(
         _activeLiveClassId.value = classId
         _isLiveMinimized.value = false
         _isInLiveRoom.value = true
-        if (profile.parsedRole.isStaff && !targetClass.liveSessionActive) {
+        if (profile.hasStaffControl && !targetClass.liveSessionActive) {
             viewModelScope.launch {
                 repository.setLiveSessionActive(targetClass, true, profile.name)
             }
@@ -1448,7 +1448,7 @@ class AcademyViewModel(
 
     fun joinBreakoutPod(podId: String) {
         val profile = (profileState.value as? UiState.Success)?.data ?: return
-        if (!_breakoutSelfSelectState.value && !profile.parsedRole.isStaff) {
+        if (!_breakoutSelfSelectState.value && !profile.hasStaffControl) {
             _feedbackMessage.value = "Breakout pod switching is locked by the teacher."
             return
         }
@@ -1478,7 +1478,7 @@ class AcademyViewModel(
         notes: String
     ) {
         val profile = (profileState.value as? UiState.Success)?.data ?: return
-        if (!profile.parsedRole.isStaff) {
+        if (!profile.hasStaffControl) {
             _feedbackMessage.value = "Only teachers or admins can start new meetings."
             return
         }

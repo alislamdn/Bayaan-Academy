@@ -178,7 +178,7 @@ fun SidebarDrawerContent(
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    RoleBadgeChip(role = profile.parsedRole)
+                    RoleBadgeChip(role = profile.parsedRole, isOwner = profile.isAcademyOwner())
                 }
                 Text(
                     text = profile.email,
@@ -227,13 +227,13 @@ fun SidebarDrawerContent(
                     Spacer(modifier = Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (profile.parsedRole.isStaff) "Award Student Bucks" else "Bayaan Bucks Center",
+                            text = if (profile.hasStaffControl) "Award Student Bucks" else "Bayaan Bucks Center",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = EmeraldDeep
                         )
                         Text(
-                            text = if (profile.parsedRole.isStaff) "Award & manage student rewards" else "Balance: $bayaanBucksBalance BB • Donate & Shop",
+                            text = if (profile.hasStaffControl) "Award & manage student rewards" else "Balance: $bayaanBucksBalance BB • Donate & Shop",
                             style = MaterialTheme.typography.labelSmall,
                             color = Slate600
                         )
@@ -244,8 +244,8 @@ fun SidebarDrawerContent(
             Spacer(modifier = Modifier.height(14.dp))
         }
 
-        // + Create Courses & Invite Students ONLY for Admins and Teachers
-        if (profile.parsedRole.isStaff) {
+        // + Create Courses & Invite Students for Staff and Academy Owners
+        if (profile.hasStaffControl) {
             Button(
                 onClick = { showCreateDialog = true },
                 shape = RoundedCornerShape(12.dp),
@@ -289,7 +289,7 @@ fun SidebarDrawerContent(
             Icon(Icons.Rounded.Videocam, contentDescription = null)
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = if (profile.parsedRole.isStaff) "Parent & Staff Meetings" else "Live Meetings",
+                text = if (profile.hasStaffControl) "Parent & Staff Meetings" else "Live Meetings",
                 maxLines = 1
             )
         }

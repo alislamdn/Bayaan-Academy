@@ -160,7 +160,11 @@ class FirebaseAcademyRepository(
         val uid = requireUserId()
         val emailLower = profile.email.trim().lowercase()
         val role = profile.parsedRole
-        val baseFlow: Flow<List<Classroom>> = when (role) {
+        val baseFlow: Flow<List<Classroom>> = if (profile.isAcademyOwner()) {
+            db.collection("classrooms")
+                .snapshots()
+                .map { it.toObjects(Classroom::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+        } else when (role) {
             UserRole.ADMIN, UserRole.TEACHER -> {
                 db.collection("classrooms")
                     .whereArrayContains("staffUids", uid)
@@ -1183,7 +1187,7 @@ class FirebaseAcademyRepository(
             val snap = docRef.get().await()
             val memberUids = (classroom.allMemberUids() + uid).distinct().take(200)
             val enrolledEmails = classroom.enrolledEmails.take(100)
-            val forced = !profile.parsedRole.isStaff && classroom.isCameraForcedForStudent(uid)
+            val forced = !profile.hasStaffControl && classroom.isCameraForcedForStudent(uid)
             val safeCompliance = if (cameraComplianceStatus in listOf("ACTIVE", "PERMISSION_REQUIRED", "OFF")) {
                 cameraComplianceStatus
             } else if (cameraEnabled) "ACTIVE" else "OFF"
@@ -1207,7 +1211,7 @@ class FirebaseAcademyRepository(
                     mapOf(
                         "uid" to uid,
                         "name" to profile.name.trim().take(80).ifBlank { "Member" },
-                        "role" to profile.parsedRole.name,
+                        "role" to if (profile.isAcademyOwner()) "OWNER" else profile.parsedRole.name,
                         "cameraEnabled" to cameraEnabled,
                         "micMuted" to micMuted,
                         "handRaised" to handRaised,

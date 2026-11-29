@@ -555,7 +555,7 @@ fun AcademyWorkspaceScreen(
                                 }
                             }
                             if (currentClass != null) {
-                                val isEntryLocked = currentClass.classLocked && !profile.parsedRole.isStaff
+                                val isEntryLocked = currentClass.classLocked && !profile.hasStaffControl
                                 Button(
                                     onClick = viewModel::enterLiveClassroom,
                                     shape = RoundedCornerShape(50),
@@ -586,7 +586,7 @@ fun AcademyWorkspaceScreen(
                                         text = when {
                                             isEntryLocked -> "Locked"
                                             currentClass.liveSessionActive -> "Live"
-                                            scheduleStatus.isFridayNoClass -> if (profile.parsedRole.isStaff) "Extra" else "No Class"
+                                            scheduleStatus.isFridayNoClass -> if (profile.hasStaffControl) "Extra" else "No Class"
                                             else -> "Video"
                                         },
                                         style = MaterialTheme.typography.labelLarge,
@@ -603,16 +603,16 @@ fun AcademyWorkspaceScreen(
                                         .testTag("workspace_options_menu_button")
                                 ) {
                                     Icon(
-                                        imageVector = if (currentClass?.classLocked == true && profile.parsedRole.isStaff) Icons.Rounded.Lock else Icons.Rounded.MoreVert,
+                                        imageVector = if (currentClass?.classLocked == true && profile.hasStaffControl) Icons.Rounded.Lock else Icons.Rounded.MoreVert,
                                         contentDescription = "Workspace Options",
-                                        tint = if (currentClass?.classLocked == true && profile.parsedRole.isStaff) AmberWarning else EmeraldDeep
+                                        tint = if (currentClass?.classLocked == true && profile.hasStaffControl) AmberWarning else EmeraldDeep
                                     )
                                 }
                                 DropdownMenu(
                                     expanded = showWorkspaceOptionsMenu,
                                     onDismissRequest = { showWorkspaceOptionsMenu = false }
                                 ) {
-                                    if (currentClass != null && profile.parsedRole.isStaff) {
+                                    if (currentClass != null && profile.hasStaffControl) {
                                         DropdownMenuItem(
                                             text = { Text("Classroom Controls") },
                                             leadingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
@@ -750,7 +750,7 @@ fun AcademyWorkspaceScreen(
                                         Icon(Icons.Rounded.MonetizationOn, contentDescription = "Bayaan Bucks Center", tint = AmberWarning, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = if (profile.parsedRole.isStaff) "Award Bucks" else "$currentBucksBalance BB",
+                                            text = if (profile.hasStaffControl) "Award Bucks" else "$currentBucksBalance BB",
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
                                             color = EmeraldDeep

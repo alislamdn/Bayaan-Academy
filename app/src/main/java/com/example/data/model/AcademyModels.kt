@@ -118,6 +118,11 @@ data class BucksRewardItem(
     }
 }
 
+val ACADEMY_OWNER_EMAILS = setOf(
+    "dawude627@gmail.com",
+    "dawud.ehtasham@student.bayaanacademy.com"
+)
+
 @Keep
 @IgnoreExtraProperties
 data class UserProfile(
@@ -133,7 +138,12 @@ data class UserProfile(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     val parsedRole: UserRole get() = UserRole.fromRaw(role)
+    val isOwner: Boolean get() = isAcademyOwner()
+    val hasStaffControl: Boolean get() = parsedRole.isStaff || isAcademyOwner()
 }
+
+fun UserProfile.isAcademyOwner(): Boolean =
+    email.trim().lowercase() in ACADEMY_OWNER_EMAILS
 
 @Keep
 @IgnoreExtraProperties
@@ -234,6 +244,8 @@ data class LiveParticipant(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     val parsedRole: UserRole get() = UserRole.fromRaw(role)
+    val isOwner: Boolean get() = role.equals("OWNER", ignoreCase = true)
+    val hasStaffControl: Boolean get() = parsedRole.isStaff || isOwner
 }
 
 @Keep

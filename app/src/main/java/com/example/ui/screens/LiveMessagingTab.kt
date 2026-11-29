@@ -123,8 +123,8 @@ fun LiveMessagingTab(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val isStaff = profile.parsedRole.isStaff
-    val isStudentMuted = profile.parsedRole == UserRole.STUDENT && classroom.isStudentChatMuted(profile.uid)
+    val isStaff = profile.hasStaffControl
+    val isStudentMuted = !profile.hasStaffControl && classroom.isStudentChatMuted(profile.uid)
     val isIndividuallyTimedOut = profile.uid in classroom.mutedChatStudentUids
     var draft by remember(classroom.id) { mutableStateOf("") }
     var searchQuery by remember(classroom.id) { mutableStateOf("") }
