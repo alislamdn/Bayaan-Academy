@@ -1425,7 +1425,12 @@ fun AcademyWorkspaceScreen(
         if (showTutorialDialog) {
             PortalTutorialDialog(
                 role = profile.parsedRole,
-                onDismiss = { showTutorialDialog = false }
+                onDismiss = { showTutorialDialog = false },
+                onOpenGradebook = {
+                    showTutorialDialog = false
+                    viewModel.selectTab(1)
+                    classworkSubTab = 4
+                }
             )
         }
 
@@ -1571,7 +1576,9 @@ private fun ClassroomTabsContent(
                 viewModel.awardBayaanBucks(classroom, toUid, toName, toEmail, amount, reason)
             },
             assessmentsState = assessmentsState,
-            proctorSessionsState = proctorSessionsState
+            proctorSessionsState = proctorSessionsState,
+            onUpsertStudentGrade = viewModel::upsertStudentGrade,
+            onBulkMarkMissing = viewModel::bulkMarkUnsubmittedMissing
         )
         2 -> ProctorAssessmentsTab(
             classroom = classroom,
@@ -2261,59 +2268,114 @@ private fun MeetingsDialog(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PortalTutorialDialog(
     role: UserRole,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onOpenGradebook: () -> Unit = {}
 ) {
-    val tips = when (role) {
-        UserRole.STUDENT -> listOf(
-            "1. Live Hub & Transcripts: Open Live Hub in the sidebar or top bar to see active classes, conferences, and saved Class Log transcripts. Inside Live Classrooms, tap CC for live speech captions and Teaching Tools for Q&A, Flashcards & Exit Tickets.",
-            "2. Discord & WhatsApp Live Chat: Switch channels (#general, #announcements, #homework-help, #voice-transcripts), quote-reply, star messages, speed up voice notes (1x/1.5x/2x), or dictate live speech.",
-            "3. Unified Course Gradebook: Open Classwork -> Gradebook to review your overall %, BA CW/HW scores, and Proctored Quiz results in one place.",
-            "4. Themes & Bayaan Bucks: Customize Emerald/Indigo/Gold/Teal palettes + Dark/High-Contrast modes in Manage Account & Themes, and protect your BA Bucks in the Bucks Center."
+    val defaultTrack = if (role == UserRole.TEACHER || role == UserRole.ADMIN) "GRADING" else role.name
+    var activeTrack by remember { mutableStateOf(defaultTrack) }
+    var stepIndex by remember { mutableIntStateOf(0) }
+
+    val trackSteps: List<Pair<String, String>> = when (activeTrack) {
+        "GRADING" -> listOf(
+            "1. Open Assignment in SpeedGrader" to "Go to Classwork -> BA CW/HW and tap SpeedGrader on any assignment card, or tap any student's assignment row inside the Gradebook tab.",
+            "2. Grade Each Student Individually" to "Use Prev/Next or the top student chips to step through EVERY enrolled student. Inspect written responses or attachments, pick Graded / Late / Missing (0) / Excused, tap % pills or the 4-Pt Rubric (Tajweed, Accuracy, Effort, Adab), and type or tap feedback.",
+            "3. Save & Advance + Award Bucks" to "Tap Save & Next → to store the score cleanly and jump immediately to the next student. Award +5 BB bonus bucks or click Mark Unsubmitted Missing (0) in 1 tap.",
+            "4. Analyze Gradebook & Share Reports" to "Inside Gradebook, monitor the A–F grade distribution, filter by Needs Grading / Has Missing / Honor Roll, tap any student header to Copy Parent Report, or tap Copy CSV to export."
         )
-        UserRole.PARENT -> listOf(
-            "1. Parent Guardian View & Gradebook: See your child's read-only Overall Grade, Missing Work, 30-day Attendance, Announcements, and per-assignment Gradebook breakdown.",
-            "2. Live Hub & Conferences: Tap Live Hub or Live Meetings to join Parent–Teacher conferences with 1 tap.",
-            "3. Themes & Account: Customize color theme palettes and High-Contrast or Dark mode from Manage Account & Themes.",
-            "4. Student-Only Bucks: Only students hold Bayaan Bucks wallets; parent accounts stay safely read-only."
+        UserRole.STUDENT.name -> listOf(
+            "1. Live Hub & Transcripts" to "Open Live Hub in the sidebar or top bar to see active classes, conferences, and saved Class Log transcripts.",
+            "2. Discord & WhatsApp Live Chat" to "Switch channels (#general, #announcements, #homework-help, #voice-transcripts), quote-reply, star messages, or speed up voice notes.",
+            "3. Unified Course Gradebook" to "Open Classwork -> Gradebook to review your overall %, completed/missing counts, BA CW/HW scores, teacher feedback, and Proctored Quiz results.",
+            "4. Themes & Bayaan Bucks" to "Customize Emerald/Indigo/Gold/Teal palettes in Manage Account & Themes, and track earned rewards in the Bucks Center."
         )
-        UserRole.CLASS_ASSISTANT -> listOf(
-            "1. Class Assistant Perk Active: Your teacher assigned you the Class Assistant role in the roster! Help answer peer questions in #homework-help and model great adab in live rooms.",
-            "2. Live Hub & Transcripts: Open Live Hub to see active classes and saved Class Log transcripts.",
-            "3. Unified Course Gradebook: Open Classwork -> Gradebook to review your overall %, BA CW/HW scores, and Proctored Quiz results.",
-            "4. Help Desk & Bayaan Bucks: Tap Help Desk anytime for live BA student support during class hours, and redeem rewards in the Bucks Center."
+        UserRole.PARENT.name -> listOf(
+            "1. Parent Guardian View & Gradebook" to "See your child's read-only Overall Grade, Missing Work, 30-day Attendance, Announcements, and per-assignment Gradebook breakdown.",
+            "2. Live Hub & Conferences" to "Tap Live Hub or Live Meetings to join Parent–Teacher conferences with 1 tap.",
+            "3. Themes & Account" to "Customize color theme palettes and High-Contrast or Dark mode from Manage Account & Themes."
         )
-        UserRole.TEACHER, UserRole.ADMIN -> listOf(
-            "1. Live Hub, Recorder & CC: Use Live Hub to launch or jump into active classes and conferences; inside any live room tap CC to record speech transcripts, send to #voice-transcripts, or save to Class Log.",
-            "2. Zoom & Class Next Gen Tools: Tap Teaching Tools for Q&A Queue, Fair Cold-Call, Interactive Flashcard Drill, and 1-Click Exit Tickets, plus Breakout Pods, Whiteboard Pen/Highlighter, and Assistant Audio Check.",
-            "3. Unified Course Gradebook: Open Classwork -> Gradebook for an end-to-end table of BA CW/HW + Proctored Quizzes with quick rubric grading and copyable summary.",
-            "4. Roster Role Switcher & Divisions: In Roster, promote students to Class Assistant or Co-Teacher across ES, MS, HS, and Tahfeez courses."
+        UserRole.CLASS_ASSISTANT.name -> listOf(
+            "1. Class Assistant Role" to "Help answer peer questions in #homework-help and model great adab in live rooms.",
+            "2. Unified Course Gradebook" to "Open Classwork -> Gradebook to track your own overall %, BA CW/HW scores, and Proctored Quiz results.",
+            "3. Help Desk & Bayaan Bucks" to "Tap Help Desk anytime for live BA student support during class hours."
+        )
+        else -> listOf(
+            "1. Live Hub, Recorder & CC" to "Use Live Hub to launch or jump into active classes and conferences; tap CC to record live transcripts or save to Class Log.",
+            "2. Next-Gen Live Teaching Tools" to "Use Q&A Queue, Fair Cold-Call, Interactive Flashcard Drill, 1-Click Exit Tickets, Breakout Pods, and Whiteboard Pen/Highlighter.",
+            "3. SpeedGrader & Gradebook" to "Switch to the How to Grade tab above for the step-by-step student grading walkthrough, or jump straight to Gradebook.",
+            "4. Roster Role Switcher & Divisions" to "In Roster, promote students to Class Assistant or Co-Teacher across ES, MS, HS, and Tahfeez courses."
         )
     }
+
+    val safeStep = trackSteps[stepIndex.coerceIn(0, trackSteps.lastIndex)]
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Live BA class — ${role.name.lowercase().replaceFirstChar { it.uppercase() }} Guide",
+                text = "Live BA class — Interactive Guide",
                 fontWeight = FontWeight.Bold
             )
         },
         text = {
             Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.verticalScroll(rememberScrollState())
             ) {
-                tips.forEach { tip ->
-                    Text(text = tip, style = MaterialTheme.typography.bodySmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        "GRADING" to "How to Grade",
+                        UserRole.STUDENT.name to "Student",
+                        UserRole.TEACHER.name to "Teacher",
+                        UserRole.PARENT.name to "Parent"
+                    ).forEach { (key, label) ->
+                        FilterChip(
+                            selected = activeTrack == key,
+                            onClick = {
+                                activeTrack = key
+                                stepIndex = 0
+                            },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+                Surface(
+                    color = EmeraldContainer.copy(alpha = 0.45f),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.25f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = "Step ${stepIndex + 1} of ${trackSteps.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = EmeraldDeep
+                        )
+                        Text(safeStep.first, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(safeStep.second, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Got It", fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (stepIndex > 0) {
+                    TextButton(onClick = { stepIndex -= 1 }) { Text("Prev") }
+                }
+                if (stepIndex < trackSteps.lastIndex) {
+                    Button(onClick = { stepIndex += 1 }) { Text("Next →") }
+                } else {
+                    OutlinedButton(onClick = onOpenGradebook) { Text("Open Gradebook") }
+                    Button(onClick = onDismiss) { Text("Done", fontWeight = FontWeight.Bold) }
+                }
             }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
         }
     )
 }

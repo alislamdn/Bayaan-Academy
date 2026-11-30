@@ -759,6 +759,85 @@ class FirebaseAcademyRepository(
         }
     }
 
+    override suspend fun upsertStudentAssignmentGrade(
+        classroom: Classroom,
+        item: ClassworkItem,
+        studentUid: String,
+        studentName: String,
+        studentEmail: String,
+        gradeScore: Long?,
+        gradeTag: String,
+        teacherFeedback: String
+    ): Result<Unit> {
+        val cleanEmail = studentEmail.trim().lowercase().take(150).ifBlank { "student@bayaan.edu" }
+        val resolvedUid = studentUid.trim().take(128).ifBlank { sanitizeId("email_$cleanEmail") }
+        val subId = sanitizeId("${item.id}_$resolvedUid")
+        val path = "classrooms/${classroom.id}/submissions/$subId"
+        val cleanTag = gradeTag.trim().uppercase()
+        val rawFeedback = teacherFeedback.trim()
+            .replace(Regex("^\\[(LATE|MISSING|EXCUSED|EXEMPT)]\\s*"), "")
+            .trim()
+        val taggedFeedback = when (cleanTag) {
+            "LATE", "MISSING", "EXCUSED" -> if (rawFeedback.isNotBlank()) "[$cleanTag] $rawFeedback" else "[$cleanTag]"
+            else -> rawFeedback
+        }.take(1000)
+        val isExcused = cleanTag == "EXCUSED" || cleanTag == "EXEMPT"
+        val resolvedScore = if (isExcused) null else (gradeScore ?: 0L).coerceIn(0L, 1000L)
+
+        return try {
+            requireUserId()
+            val col = db.collection("classrooms").document(classroom.id).collection("submissions")
+            val docRef = col.document(subId)
+            val snap = docRef.get().await()
+            val allowedMembers = (listOf(resolvedUid, classroom.ownerId) + classroom.staffUids + classroom.approvedParentUids)
+                .filter { it.isNotBlank() }
+                .distinct()
+                .take(200)
+            if (snap.exists()) {
+                val updates = mutableMapOf<String, Any>(
+                    "teacherFeedback" to taggedFeedback,
+                    "status" to SubmissionStatus.GRADED.name,
+                    "memberUids" to allowedMembers,
+                    "enrolledEmails" to listOf(cleanEmail),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (resolvedScore != null) {
+                    updates["gradeScore"] = resolvedScore
+                } else {
+                    updates["gradeScore"] = FieldValue.delete()
+                }
+                docRef.update(updates).await()
+            } else {
+                val payload = mutableMapOf<String, Any>(
+                    "classworkId" to item.id.take(128),
+                    "classworkTitle" to item.title.trim().take(120).ifBlank { "Classwork" },
+                    "studentUid" to resolvedUid,
+                    "studentName" to studentName.trim().take(80).ifBlank { "Student" },
+                    "studentEmail" to cleanEmail,
+                    "responseText" to if (cleanTag == "MISSING") "Unsubmitted assignment marked Missing by instructor." else "Graded directly by instructor.",
+                    "attachmentUrl" to "",
+                    "status" to SubmissionStatus.GRADED.name,
+                    "teacherFeedback" to taggedFeedback,
+                    "classOwnerId" to classroom.ownerId,
+                    "memberUids" to allowedMembers,
+                    "enrolledEmails" to listOf(cleanEmail),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (resolvedScore != null) {
+                    payload["gradeScore"] = resolvedScore
+                }
+                docRef.set(payload).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
     override fun observeDailyProgress(classId: String, uid: String, email: String): Flow<List<DailyProgressEntry>> =
         observeClassSubcollection(classId, "progress", uid, email) {
             it.toObject(DailyProgressEntry::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)

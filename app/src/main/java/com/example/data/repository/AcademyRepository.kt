@@ -121,6 +121,17 @@ interface AcademyRepository {
         teacherFeedback: String
     ): Result<Unit>
 
+    suspend fun upsertStudentAssignmentGrade(
+        classroom: Classroom,
+        item: ClassworkItem,
+        studentUid: String,
+        studentName: String,
+        studentEmail: String,
+        gradeScore: Long?,
+        gradeTag: String,
+        teacherFeedback: String
+    ): Result<Unit>
+
     fun observeDailyProgress(classId: String, uid: String, email: String): Flow<List<DailyProgressEntry>>
 
     suspend fun upsertDailyProgress(

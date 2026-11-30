@@ -542,10 +542,6 @@ service cloud.firestore {
         allow create: if isSignedIn() &&
                          isValidId(classId) &&
                          isValidId(submissionId) &&
-                         incoming().studentUid == request.auth.uid &&
-                         incoming().status in ['SUBMITTED', 'COMPLETED'] &&
-                         !('gradeScore' in incoming()) &&
-                         incoming().teacherFeedback == '' &&
                          incoming().keys().hasAll([
                            'classworkId', 'classworkTitle', 'studentUid', 'studentName', 'studentEmail',
                            'responseText', 'attachmentUrl', 'status', 'teacherFeedback',
@@ -553,13 +549,22 @@ service cloud.firestore {
                          ]) &&
                          incoming().keys().hasOnly([
                            'classworkId', 'classworkTitle', 'studentUid', 'studentName', 'studentEmail',
-                           'responseText', 'attachmentUrl', 'status', 'teacherFeedback',
+                           'responseText', 'attachmentUrl', 'status', 'gradeScore', 'teacherFeedback',
                            'classOwnerId', 'memberUids', 'enrolledEmails', 'createdAt', 'updatedAt'
                          ]) &&
                          isValidSubmission(incoming()) &&
                          hasValidTimestampsOnCreate(incoming()) &&
                          parentClassExists(classId) &&
-                         isClassMember(parentClassData(classId));
+                         (
+                           (
+                             incoming().studentUid == request.auth.uid &&
+                             incoming().status in ['SUBMITTED', 'COMPLETED'] &&
+                             !('gradeScore' in incoming()) &&
+                             incoming().teacherFeedback == '' &&
+                             isClassMember(parentClassData(classId))
+                           ) ||
+                           isClassStaff(parentClassData(classId))
+                         );
 
         allow update: if isSignedIn() &&
                          isValidId(classId) &&

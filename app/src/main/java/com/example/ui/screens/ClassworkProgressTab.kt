@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Assignment
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
@@ -40,6 +42,7 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -52,6 +55,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -90,13 +94,18 @@ import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
 import com.example.ui.components.CourseGradebookColumn
 import com.example.ui.components.CourseGradebookData
+import com.example.ui.components.CourseGradebookStudentRow
 import com.example.ui.components.DivisionBadgeChip
 import com.example.ui.components.buildCourseGradebook
+import com.example.ui.components.formatGradebookCsv
 import com.example.ui.components.formatGradebookSummary
+import com.example.ui.components.formatStudentGradeReport
 import com.example.ui.components.inferCwHwKind
 import com.example.ui.components.isClassLogEntry
 import com.example.ui.components.matchesStudentIdentity
 import com.example.ui.components.openSafeExternalUri
+import com.example.ui.components.parseSubmissionGradeTag
+import com.example.ui.components.stripGradeTagPrefix
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.EmeraldContainer
@@ -135,6 +144,20 @@ fun ClassworkProgressTab(
     onAwardBucks: (toUid: String, toName: String, toEmail: String, amount: Long, reason: String) -> Unit = { _, _, _, _, _ -> },
     assessmentsState: UiState<List<AssessmentQuiz>> = UiState.Success(emptyList()),
     proctorSessionsState: UiState<List<ProctorSession>> = UiState.Success(emptyList()),
+    onUpsertStudentGrade: (
+        item: ClassworkItem,
+        studentUid: String,
+        studentName: String,
+        studentEmail: String,
+        score: Long?,
+        gradeTag: String,
+        feedback: String
+    ) -> Unit = { _, _, _, _, _, _, _ -> },
+    onBulkMarkMissing: (
+        item: ClassworkItem,
+        enrolledRoster: List<Triple<String, String, String>>,
+        existingSubmissions: List<ClassworkSubmission>
+    ) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val isStaff = profile.hasStaffControl
@@ -161,6 +184,10 @@ fun ClassworkProgressTab(
     var readingLessonItem by remember { mutableStateOf<ClassworkItem?>(null) }
     var submittingAssignmentItem by remember { mutableStateOf<ClassworkItem?>(null) }
     var gradingClassworkItem by remember { mutableStateOf<ClassworkItem?>(null) }
+    var gradingFocusStudentUid by remember { mutableStateOf<String?>(null) }
+    var gradingFocusStudentEmail by remember { mutableStateOf<String?>(null) }
+    var showHowToGradeTutorial by remember { mutableStateOf(false) }
+    var selectedGradebookStudentRow by remember { mutableStateOf<CourseGradebookStudentRow?>(null) }
     var editingProgressTarget by remember { mutableStateOf<DailyProgressEntry?>(null) }
     val uriHandler = LocalUriHandler.current
     val clipboardManager = LocalClipboardManager.current
@@ -275,6 +302,23 @@ fun ClassworkProgressTab(
                         Icon(Icons.Rounded.Sync, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("BA CW/HW", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = { showHowToGradeTutorial = true },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("classwork_how_to_grade_button")
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.HelpOutline,
+                            contentDescription = "How to grade tutorial",
+                            tint = EmeraldPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Guide", maxLines = 1)
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
@@ -858,13 +902,28 @@ fun ClassworkProgressTab(
                 isStaff = isStaff,
                 identityUid = identityUid,
                 identityEmail = identityEmail,
-                onOpenGradeColumn = { col ->
-                    col.rawClasswork?.let { gradingClassworkItem = it }
+                onOpenGradeColumn = { col, stUid, stEmail ->
+                    col.rawClasswork?.let { cw ->
+                        gradingFocusStudentUid = stUid
+                        gradingFocusStudentEmail = stEmail
+                        gradingClassworkItem = cw
+                    }
+                },
+                onOpenStudentReport = { row ->
+                    selectedGradebookStudentRow = row
+                },
+                onOpenHowToGrade = {
+                    showHowToGradeTutorial = true
                 },
                 onCopySummary = {
                     val summary = formatGradebookSummary(classroom.title, gradebook)
                     clipboardManager.setText(AnnotatedString(summary))
                     onFeedback("Copied ${classroom.title} Gradebook summary!")
+                },
+                onCopyCsv = {
+                    val csv = formatGradebookCsv(classroom.title, gradebook)
+                    clipboardManager.setText(AnnotatedString(csv))
+                    onFeedback("Copied ${classroom.title} Gradebook CSV spreadsheet!")
                 },
                 modifier = Modifier.weight(1f).fillMaxWidth()
             )
@@ -953,22 +1012,75 @@ fun ClassworkProgressTab(
     }
 
     gradingClassworkItem?.let { item ->
-        val itemSubs = submissions.filter { it.classworkId == item.id }
-        TeacherSubmissionsGradingDialog(
+        StudentSpeedGraderDialog(
+            classroom = classroom,
             item = item,
-            submissions = itemSubs,
-            onDismiss = { gradingClassworkItem = null },
-            onSaveGrade = { subId, score, feedback ->
-                onGradeSubmission(subId, score, feedback)
+            submissions = submissions,
+            initialStudentUid = gradingFocusStudentUid,
+            initialStudentEmail = gradingFocusStudentEmail,
+            onDismiss = {
+                gradingClassworkItem = null
+                gradingFocusStudentUid = null
+                gradingFocusStudentEmail = null
             },
-            onAwardBonusBucks = { sub ->
+            onSaveStudentGrade = { stUid, stName, stEmail, score, gradeTag, feedback ->
+                onUpsertStudentGrade(item, stUid, stName, stEmail, score, gradeTag, feedback)
+            },
+            onBulkMarkMissing = { enrolledRoster ->
+                onBulkMarkMissing(item, enrolledRoster, submissions)
+            },
+            onAwardBonusBucks = { stUid, stName, stEmail ->
                 onAwardBucks(
-                    sub.studentUid,
-                    sub.studentName,
-                    sub.studentEmail,
+                    stUid,
+                    stName,
+                    stEmail,
                     5L,
                     "BA CW/HW Bonus: ${item.title}"
                 )
+            },
+            onOpenAttachmentUrl = { url ->
+                openSafeExternalUri(uriHandler, url, onFeedback)
+            },
+            onOpenHowToGrade = { showHowToGradeTutorial = true }
+        )
+    }
+
+    if (showHowToGradeTutorial) {
+        HowToGradeTutorialDialog(
+            onDismiss = { showHowToGradeTutorial = false },
+            onOpenGradebook = { updateSubTab(4) }
+        )
+    }
+
+    selectedGradebookStudentRow?.let { studentRow ->
+        val cwItems = (classworkState as? UiState.Success)?.data.orEmpty()
+        val assessmentsList = (assessmentsState as? UiState.Success)?.data.orEmpty()
+        val proctorList = (proctorSessionsState as? UiState.Success)?.data.orEmpty()
+        val liveGradebook = remember(classroom, cwItems, submissions, assessmentsList, proctorList) {
+            buildCourseGradebook(classroom, cwItems, submissions, assessmentsList, proctorList)
+        }
+        val freshRow = liveGradebook.rows.firstOrNull {
+            matchesStudentIdentity(it.uid, it.email, studentRow.uid, studentRow.email)
+        } ?: studentRow
+
+        StudentGradeDetailReportDialog(
+            classroomTitle = classroom.title,
+            row = freshRow,
+            columns = liveGradebook.columns,
+            isStaff = isStaff,
+            onDismiss = { selectedGradebookStudentRow = null },
+            onCopyParentReport = {
+                val report = formatStudentGradeReport(classroom.title, freshRow, liveGradebook.columns)
+                clipboardManager.setText(AnnotatedString(report))
+                onFeedback("Copied ${freshRow.name}'s Parent Grade Report!")
+            },
+            onGradeColumnForStudent = { col ->
+                col.rawClasswork?.let { cw ->
+                    selectedGradebookStudentRow = null
+                    gradingFocusStudentUid = freshRow.uid
+                    gradingFocusStudentEmail = freshRow.email
+                    gradingClassworkItem = cw
+                }
             }
         )
     }
@@ -1239,7 +1351,7 @@ private fun ClassworkCard(
                         ) {
                             Icon(Icons.Rounded.Grade, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Submissions ($totalSubmissions • $gradedSubmissions Graded)")
+                            Text("SpeedGrader ($totalSubmissions • $gradedSubmissions Graded)")
                         }
                     } else {
                         Button(
@@ -1426,132 +1538,6 @@ private fun SubmitAssignmentDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
-        }
-    )
-}
-
-@Composable
-private fun TeacherSubmissionsGradingDialog(
-    item: ClassworkItem,
-    submissions: List<ClassworkSubmission>,
-    onDismiss: () -> Unit,
-    onSaveGrade: (submissionId: String, score: Long, feedback: String) -> Unit,
-    onAwardBonusBucks: (ClassworkSubmission) -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Grade: ${item.title}") },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.verticalScroll(rememberScrollState())
-            ) {
-                if (submissions.isEmpty()) {
-                    Text(
-                        text = "No student submissions yet for this assignment.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Slate600
-                    )
-                } else {
-                    submissions.forEach { sub ->
-                        var scoreText by remember(sub.id, sub.gradeScore) {
-                            mutableStateOf(sub.gradeScore?.toString() ?: item.maxPoints.toString())
-                        }
-                        var feedbackText by remember(sub.id, sub.teacherFeedback) {
-                            mutableStateOf(sub.teacherFeedback)
-                        }
-                        Card(
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(sub.studentName, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                                    Surface(color = EmeraldContainer, shape = RoundedCornerShape(50)) {
-                                        Text(
-                                            text = sub.parsedStatus.label,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = EmeraldDeep,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                                Text(sub.responseText, style = MaterialTheme.typography.bodySmall)
-                                if (sub.attachmentUrl.isNotBlank()) {
-                                    Text("Attachment: ${sub.attachmentUrl}", style = MaterialTheme.typography.labelSmall, color = SkyInfo)
-                                }
-                                OutlinedTextField(
-                                    value = scoreText,
-                                    onValueChange = { scoreText = it.filter { ch -> ch.isDigit() } },
-                                    label = { Text("Score (out of ${item.maxPoints})") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth().testTag("grade_score_input_${sub.id}")
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                    listOf(
-                                        "Mastery" to 95,
-                                        "Proficient" to 85,
-                                        "Developing" to 75,
-                                        "Review" to 60
-                                    ).forEach { (label, pct) ->
-                                        OutlinedButton(
-                                            onClick = {
-                                                val pts = ((item.maxPoints * pct) / 100L).coerceIn(0L, item.maxPoints)
-                                                scoreText = pts.toString()
-                                                if (feedbackText.isBlank()) {
-                                                    feedbackText = "$label ($pct%)"
-                                                }
-                                            },
-                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                                            modifier = Modifier.weight(1f).height(34.dp)
-                                        ) {
-                                            Text("$pct%", style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                                        }
-                                    }
-                                }
-                                OutlinedTextField(
-                                    value = feedbackText,
-                                    onValueChange = { feedbackText = it },
-                                    label = { Text("Teacher Feedback") },
-                                    maxLines = 2,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Button(
-                                        onClick = {
-                                            val pts = (scoreText.toLongOrNull() ?: 0L).coerceIn(0L, item.maxPoints)
-                                            onSaveGrade(sub.id, pts, feedbackText)
-                                        },
-                                        modifier = Modifier.weight(1f).height(48.dp).testTag("save_grade_button_${sub.id}")
-                                    ) {
-                                        Text("Save Grade")
-                                    }
-                                    OutlinedButton(
-                                        onClick = { onAwardBonusBucks(sub) },
-                                        modifier = Modifier.height(48.dp).testTag("grade_award_bucks_${sub.id}")
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.MonetizationOn,
-                                            contentDescription = "Award 5 Bayaan Bucks",
-                                            tint = AmberWarning,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("+5 BB", fontWeight = FontWeight.Bold, color = AmberWarning)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = onDismiss) { Text("Done") }
         }
     )
 }
@@ -2199,18 +2185,55 @@ private fun CourseGradebookSection(
     isStaff: Boolean,
     identityUid: String,
     identityEmail: String,
-    onOpenGradeColumn: (CourseGradebookColumn) -> Unit,
+    onOpenGradeColumn: (col: CourseGradebookColumn, studentUid: String?, studentEmail: String?) -> Unit,
+    onOpenStudentReport: (CourseGradebookStudentRow) -> Unit,
+    onOpenHowToGrade: () -> Unit,
     onCopySummary: () -> Unit,
+    onCopyCsv: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val visibleRows = if (isStaff) {
-        gradebook.rows
-    } else {
-        gradebook.rows.filter { row ->
-            matchesStudentIdentity(row.uid, row.email, identityUid, identityEmail)
+    var searchQuery by remember { mutableStateOf("") }
+    var rowFilter by remember { mutableStateOf("ALL") } // ALL, PENDING, MISSING, HONOR, SUPPORT
+
+    val baseRows = remember(gradebook.rows, isStaff, identityUid, identityEmail) {
+        if (isStaff) {
+            gradebook.rows
+        } else {
+            gradebook.rows.filter { row ->
+                matchesStudentIdentity(row.uid, row.email, identityUid, identityEmail)
+            }
         }
     }
-    val totalMissing = visibleRows.sumOf { it.missingCount }
+
+    val visibleRows = remember(baseRows, isStaff, searchQuery, rowFilter) {
+        baseRows.filter { row ->
+            if (!isStaff) return@filter true
+            val matchesQuery = searchQuery.isBlank() ||
+                row.name.contains(searchQuery, ignoreCase = true) ||
+                row.email.contains(searchQuery, ignoreCase = true)
+            val matchesFilter = when (rowFilter) {
+                "PENDING" -> row.pendingReviewCount > 0
+                "MISSING" -> row.missingCount > 0
+                "HONOR" -> (row.overallPct ?: -1) >= 90
+                "SUPPORT" -> (row.overallPct != null && row.overallPct < 70) || row.missingCount >= 2
+                else -> true
+            }
+            matchesQuery && matchesFilter
+        }
+    }
+    val totalMissing = baseRows.sumOf { it.missingCount }
+    val pendingColAndStudent = remember(gradebook) {
+        for (col in gradebook.columns) {
+            if (col.rawClasswork == null) continue
+            for (row in gradebook.rows) {
+                val cell = row.cells[col.id]
+                if (cell?.status == "SUBMITTED") {
+                    return@remember Triple(col, row.uid, row.email)
+                }
+            }
+        }
+        null
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -2241,15 +2264,39 @@ private fun CourseGradebookSection(
                                 color = Slate600
                             )
                         }
+                    }
+
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            onClick = onOpenHowToGrade,
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                            modifier = Modifier.height(40.dp).testTag("gradebook_how_to_grade_button")
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = "How to Grade Tutorial", tint = EmeraldPrimary, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("How to Grade", style = MaterialTheme.typography.labelMedium)
+                        }
                         if (isStaff) {
                             OutlinedButton(
                                 onClick = onCopySummary,
                                 shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
                                 modifier = Modifier.height(40.dp).testTag("copy_gradebook_summary_button")
                             ) {
                                 Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy Gradebook Summary", modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Copy", style = MaterialTheme.typography.labelMedium)
+                                Text("Copy Summary", style = MaterialTheme.typography.labelMedium)
+                            }
+                            OutlinedButton(
+                                onClick = onCopyCsv,
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
+                                modifier = Modifier.height(40.dp).testTag("copy_gradebook_csv_button")
+                            ) {
+                                Icon(Icons.Rounded.TableChart, contentDescription = "Copy Gradebook CSV", tint = EmeraldPrimary, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Copy CSV", style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }
@@ -2258,7 +2305,7 @@ private fun CourseGradebookSection(
                         Surface(color = PureWhite, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
                             Column(modifier = Modifier.padding(10.dp)) {
                                 Text(if (isStaff) "Class Avg" else "Overall", style = MaterialTheme.typography.labelSmall, color = Slate600)
-                                val displayPct = if (isStaff) gradebook.classAveragePct else visibleRows.firstOrNull()?.overallPct
+                                val displayPct = if (isStaff) gradebook.classAveragePct else baseRows.firstOrNull()?.overallPct
                                 Text(
                                     text = displayPct?.let { "$it%" } ?: "Pending",
                                     style = MaterialTheme.typography.titleMedium,
@@ -2269,12 +2316,13 @@ private fun CourseGradebookSection(
                         }
                         Surface(color = PureWhite, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
                             Column(modifier = Modifier.padding(10.dp)) {
-                                Text("Students", style = MaterialTheme.typography.labelSmall, color = Slate600)
+                                Text(if (isStaff) "Pending" else "Done", style = MaterialTheme.typography.labelSmall, color = Slate600)
+                                val statVal = if (isStaff) gradebook.pendingReviewCount else (baseRows.firstOrNull()?.completedCount ?: 0)
                                 Text(
-                                    text = "${visibleRows.size}",
+                                    text = "$statVal",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = EmeraldDeep
+                                    color = if (isStaff && statVal > 0) AmberWarning else EmeraldDeep
                                 )
                             }
                         }
@@ -2290,6 +2338,68 @@ private fun CourseGradebookSection(
                             }
                         }
                     }
+
+                    if (isStaff && gradebook.gradeDistribution.values.any { it > 0 }) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOf("A", "B", "C", "D", "F").forEach { ltr ->
+                                val count = gradebook.gradeDistribution[ltr] ?: 0
+                                Surface(
+                                    color = PureWhite,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.padding(vertical = 6.dp)
+                                    ) {
+                                        Text(ltr, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = EmeraldDeep)
+                                        Text("$count", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (isStaff && pendingColAndStudent != null) {
+            item {
+                val (pendingCol, pendingUid, pendingEmail) = pendingColAndStudent
+                Surface(
+                    color = AmberContainer.copy(alpha = 0.7f),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, AmberWarning.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(12.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${gradebook.pendingReviewCount} submission(s) awaiting grading",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = AmberWarning
+                            )
+                            Text(
+                                text = "Next up: ${pendingCol.title}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Slate600,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Button(
+                            onClick = { onOpenGradeColumn(pendingCol, pendingUid, pendingEmail) },
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                            modifier = Modifier.height(42.dp).testTag("gradebook_grade_next_button")
+                        ) {
+                            Text("Grade Next →", maxLines = 1)
+                        }
+                    }
                 }
             }
         }
@@ -2298,7 +2408,7 @@ private fun CourseGradebookSection(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "Quick Grade by Assignment",
+                        text = "Open SpeedGrader by Assignment",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = Slate600
@@ -2310,7 +2420,7 @@ private fun CourseGradebookSection(
                         ) { col ->
                             val avg = gradebook.columnAverages[col.id]
                             OutlinedButton(
-                                onClick = { onOpenGradeColumn(col) },
+                                onClick = { onOpenGradeColumn(col, null, null) },
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.height(44.dp).testTag("gradebook_grade_col_${col.id}")
                             ) {
@@ -2327,6 +2437,38 @@ private fun CourseGradebookSection(
             }
         }
 
+        if (isStaff && baseRows.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        label = { Text("Search students by name or email") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("gradebook_student_search")
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val filters = listOf(
+                            "ALL" to "All (${baseRows.size})",
+                            "PENDING" to "Needs Grading (${baseRows.count { it.pendingReviewCount > 0 }})",
+                            "MISSING" to "Has Missing (${baseRows.count { it.missingCount > 0 }})",
+                            "HONOR" to "Honor Roll 90%+ (${gradebook.honorRollCount})",
+                            "SUPPORT" to "Needs Support (${gradebook.needsSupportCount})"
+                        )
+                        items(filters, key = { it.first }) { (key, label) ->
+                            FilterChip(
+                                selected = rowFilter == key,
+                                onClick = { rowFilter = key },
+                                label = { Text(label) },
+                                modifier = Modifier.testTag("gradebook_filter_$key")
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         if (visibleRows.isEmpty()) {
             item {
                 Surface(
@@ -2335,7 +2477,9 @@ private fun CourseGradebookSection(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = if (isStaff) {
+                        text = if (isStaff && baseRows.isNotEmpty()) {
+                            "No students match the current filter or search."
+                        } else if (isStaff) {
                             "Enroll students in Roster or post assignments to populate this course gradebook."
                         } else {
                             "No graded assignments or quizzes recorded yet for this account."
@@ -2352,14 +2496,20 @@ private fun CourseGradebookSection(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().testTag("gradebook_student_card_${row.uid}")
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(14.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenStudentReport(row) }
+                                .testTag("gradebook_student_header_${row.uid}")
+                        ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(row.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 if (row.email.isNotBlank()) {
-                                    Text(row.email, style = MaterialTheme.typography.bodySmall, color = Slate600)
+                                    Text("${row.email} • Tap for full report", style = MaterialTheme.typography.bodySmall, color = Slate600)
                                 }
                             }
                             Surface(
@@ -2379,7 +2529,7 @@ private fun CourseGradebookSection(
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Surface(color = SkyContainer, shape = RoundedCornerShape(8.dp)) {
                                 Text(
-                                    text = "Completed: ${row.completedCount}",
+                                    text = "Done: ${row.completedCount}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = SkyInfo,
@@ -2398,13 +2548,24 @@ private fun CourseGradebookSection(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
-                            if (row.possiblePoints > 0L) {
+                            if (row.pendingReviewCount > 0) {
                                 Surface(color = AmberContainer, shape = RoundedCornerShape(8.dp)) {
+                                    Text(
+                                        text = "Pending: ${row.pendingReviewCount}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = AmberWarning,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                            if (row.possiblePoints > 0L) {
+                                Surface(color = EmeraldContainer.copy(alpha = 0.6f), shape = RoundedCornerShape(8.dp)) {
                                     Text(
                                         text = "${row.earnedPoints}/${row.possiblePoints} pts",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = AmberWarning,
+                                        color = EmeraldDeep,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
@@ -2416,59 +2577,75 @@ private fun CourseGradebookSection(
                             gradebook.columns.forEach { col ->
                                 val cell = row.cells[col.id]
                                 if (cell != null) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.fillMaxWidth()
+                                    val canTapToGrade = isStaff && col.rawClasswork != null
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (canTapToGrade) 0.28f else 0.12f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .then(
+                                                if (canTapToGrade) {
+                                                    Modifier.clickable { onOpenGradeColumn(col, row.uid, row.email) }
+                                                } else Modifier
+                                            )
                                     ) {
-                                        Surface(
-                                            color = if (col.kind == "QUIZ") IndigoContainer else SkyContainer,
-                                            shape = RoundedCornerShape(6.dp)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
                                         ) {
-                                            Text(
-                                                text = col.cwHwKind,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (col.kind == "QUIZ") IndigoAccent else SkyInfo,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = col.title,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            if (cell.feedback.isNotBlank() && col.kind == "CW") {
+                                            Surface(
+                                                color = if (col.kind == "QUIZ") IndigoContainer else SkyContainer,
+                                                shape = RoundedCornerShape(6.dp)
+                                            ) {
                                                 Text(
-                                                    text = cell.feedback,
+                                                    text = col.cwHwKind,
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = Slate600,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (col.kind == "QUIZ") IndigoAccent else SkyInfo,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = col.title,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    fontWeight = FontWeight.SemiBold,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
+                                                if (cell.cleanFeedback.isNotBlank() && col.kind == "CW") {
+                                                    Text(
+                                                        text = cell.cleanFeedback,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = Slate600,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
                                             }
-                                        }
-                                        val statusLabel = when {
-                                            cell.score != null -> "${cell.score}/${cell.maxPoints} (${cell.pct ?: 0}%)"
-                                            cell.status == "SUBMITTED" -> "Turned In"
-                                            cell.status == "COMPLETED" -> "Done"
-                                            cell.status == "MISSING" -> "Missing"
-                                            else -> "—"
-                                        }
-                                        Text(
-                                            text = statusLabel,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = when {
-                                                cell.score != null -> EmeraldDeep
-                                                cell.status == "MISSING" -> RoseDanger
-                                                cell.status == "SUBMITTED" -> AmberWarning
-                                                else -> Slate600
+                                            val statusLabel = when {
+                                                cell.status == "EXCUSED" -> "Excused"
+                                                cell.score != null -> "${cell.score}/${cell.maxPoints} (${cell.pct ?: 0}%)${if (cell.status == "LATE") " • Late" else ""}"
+                                                cell.status == "SUBMITTED" -> "Turned In"
+                                                cell.status == "COMPLETED" -> "Done"
+                                                cell.status == "MISSING" -> "Missing"
+                                                else -> "—"
                                             }
-                                        )
+                                            Text(
+                                                text = statusLabel,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = when {
+                                                    cell.status == "EXCUSED" -> IndigoAccent
+                                                    cell.status == "LATE" -> AmberWarning
+                                                    cell.score != null -> EmeraldDeep
+                                                    cell.status == "MISSING" -> RoseDanger
+                                                    cell.status == "SUBMITTED" -> SkyInfo
+                                                    else -> Slate600
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                             }

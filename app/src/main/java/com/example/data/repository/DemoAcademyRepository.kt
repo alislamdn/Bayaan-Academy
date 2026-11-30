@@ -1307,6 +1307,72 @@ class DemoAcademyRepository : AcademyRepository {
         return Result.success(Unit)
     }
 
+    override suspend fun upsertStudentAssignmentGrade(
+        classroom: Classroom,
+        item: ClassworkItem,
+        studentUid: String,
+        studentName: String,
+        studentEmail: String,
+        gradeScore: Long?,
+        gradeTag: String,
+        teacherFeedback: String
+    ): Result<Unit> {
+        val cleanEmail = studentEmail.trim().lowercase().ifBlank { "student@bayaan.edu" }
+        val resolvedUid = studentUid.trim().ifBlank { "email_$cleanEmail" }
+        val cleanTag = gradeTag.trim().uppercase()
+        val rawFeedback = teacherFeedback.trim()
+            .replace(Regex("^\\[(LATE|MISSING|EXCUSED|EXEMPT)]\\s*"), "")
+            .trim()
+        val taggedFeedback = when (cleanTag) {
+            "LATE", "MISSING", "EXCUSED" -> if (rawFeedback.isNotBlank()) "[$cleanTag] $rawFeedback" else "[$cleanTag]"
+            else -> rawFeedback
+        }.take(1000)
+        val effectiveScore = when (cleanTag) {
+            "EXCUSED", "EXEMPT" -> null
+            "MISSING" -> (gradeScore ?: 0L).coerceIn(0L, 1000L)
+            else -> gradeScore?.coerceIn(0L, 1000L)
+        }
+        DemoAcademyStore.submissionsByClass.update { map ->
+            val list = map[classroom.id].orEmpty().toMutableList()
+            val idx = list.indexOfFirst { sub ->
+                sub.classworkId == item.id &&
+                    ((resolvedUid.isNotBlank() && sub.studentUid == resolvedUid) ||
+                        (cleanEmail.isNotBlank() && sub.studentEmail.trim().lowercase() == cleanEmail))
+            }
+            if (idx >= 0) {
+                val existing = list[idx]
+                list[idx] = existing.copy(
+                    gradeScore = effectiveScore,
+                    teacherFeedback = taggedFeedback,
+                    status = SubmissionStatus.GRADED.name,
+                    updatedAt = Timestamp.now()
+                )
+            } else {
+                list.add(
+                    0,
+                    ClassworkSubmission(
+                        id = "${item.id}_$resolvedUid",
+                        classworkId = item.id,
+                        classworkTitle = item.title,
+                        studentUid = resolvedUid,
+                        studentName = studentName.trim().ifBlank { cleanEmail.substringBefore("@") },
+                        studentEmail = cleanEmail,
+                        responseText = if (cleanTag == "MISSING") "Unsubmitted assignment marked Missing by instructor." else "Graded directly by instructor.",
+                        attachmentUrl = "",
+                        status = SubmissionStatus.GRADED.name,
+                        gradeScore = effectiveScore,
+                        teacherFeedback = taggedFeedback,
+                        classOwnerId = classroom.ownerId,
+                        createdAt = Timestamp.now(),
+                        updatedAt = Timestamp.now()
+                    )
+                )
+            }
+            map + (classroom.id to list)
+        }
+        return Result.success(Unit)
+    }
+
     override fun observeDailyProgress(classId: String, uid: String, email: String): Flow<List<DailyProgressEntry>> =
         DemoAcademyStore.progressByClass.map { it[classId].orEmpty() }
 

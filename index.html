@@ -3442,6 +3442,8 @@
             ? Math.max(0, Math.min(115, Math.round(basePct + curvePoints)))
             : null;
 
+          const pendingReviewCount = Object.values(cells).filter((c) => c.status === 'SUBMITTED').length;
+
           return {
             ...st,
             cells,
@@ -3455,6 +3457,7 @@
             missingCount,
             excusedCount,
             lateCount,
+            pendingReviewCount,
           };
         })
         .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
@@ -3467,7 +3470,26 @@
       const rowPcts = rows.map((r) => r.overallPct).filter((v) => v !== null && v !== undefined);
       const classAvgPct = rowPcts.length > 0 ? Math.round(rowPcts.reduce((a, b) => a + b, 0) / rowPcts.length) : null;
 
-      return { columns, rows, columnAverages, classAvgPct, gradingConfig };
+      const gradeDistribution = { A: 0, B: 0, C: 0, D: 0, F: 0 };
+      rows.forEach((r) => {
+        const baseLtr = (r.letter || '').charAt(0).toUpperCase();
+        if (gradeDistribution[baseLtr] !== undefined) gradeDistribution[baseLtr] += 1;
+      });
+      const pendingReviewCount = rows.reduce((sum, r) => sum + (r.pendingReviewCount || 0), 0);
+      const honorRollCount = rows.filter((r) => r.overallPct !== null && r.overallPct >= 90).length;
+      const needsSupportCount = rows.filter((r) => (r.overallPct !== null && r.overallPct < 70) || r.missingCount >= 2).length;
+
+      return {
+        columns,
+        rows,
+        columnAverages,
+        classAvgPct,
+        gradingConfig,
+        gradeDistribution,
+        pendingReviewCount,
+        honorRollCount,
+        needsSupportCount,
+      };
     };
 
     const buildGradebookCsv = ({ classroomTitle = 'Course', gradebook }) => {
@@ -5242,6 +5264,7 @@
       const [showJoinBaModal, setShowJoinBaModal] = useState(false);
       const [showClassControlsModal, setShowClassControlsModal] = useState(false);
       const [showTutorialModal, setShowTutorialModal] = useState(false);
+      const [tutorialInitialRole, setTutorialInitialRole] = useState(null);
       const [showHelpDeskModal, setShowHelpDeskModal] = useState(false);
       const [showManageAccountModal, setShowManageAccountModal] = useState(false);
       const [showTeacherOnboardingModal, setShowTeacherOnboardingModal] = useState(false);
@@ -9724,6 +9747,10 @@
                     onAwardBucks={(toUid, toName, toEmail, amt, reason) =>
                       handleAwardBayaanBucks(activeClassroom, toUid, toName, toEmail, amt, reason)
                     }
+                    onOpenGradingTutorial={() => {
+                      setTutorialInitialRole('GRADING');
+                      setShowTutorialModal(true);
+                    }}
                     notify={notify}
                   />
                 )}
@@ -9960,11 +9987,15 @@
 
           {showTutorialModal && (
             <TutorialModal
-              initialRole={currentUser?.role || 'STUDENT'}
+              initialRole={tutorialInitialRole || currentUser?.role || 'STUDENT'}
               isLoggedIn={true}
-              onClose={() => setShowTutorialModal(false)}
+              onClose={() => {
+                setShowTutorialModal(false);
+                setTutorialInitialRole(null);
+              }}
               onNavigateAction={(action) => {
                 setShowTutorialModal(false);
+                setTutorialInitialRole(null);
                 if (action === 'LIVE_SECTION') setViewMode('LIVE_SECTION');
                 else if (action === 'CAMPUS_CALENDAR') setViewMode('CAMPUS_CALENDAR');
                 else if (action === 'STUDY_PLANNER') setViewMode('STUDY_PLANNER');
@@ -9976,6 +10007,11 @@
                 else if (action === 'BUCKS' && (currentUser?.role === 'STUDENT' || isStaff)) setViewMode('BUCKS_CENTER');
                 else if (action === 'HUB') setViewMode('BAYAAN_HUB');
                 else if (action === 'COURSES') setViewMode('ALL_COURSES');
+                else if (action === 'GRADEBOOK') {
+                  setViewMode('CLASSROOM');
+                  setActiveTab(1);
+                  setClassworkSubTab(4);
+                }
                 else if (action === 'TRENDS' && isStaff) setViewMode('ATTENDANCE_TRENDS');
                 else if (action === 'MEETINGS' && (isStaff || currentUser?.role === 'PARENT')) setViewMode('MEETINGS');
                 else if (action === 'ACCOUNT') setShowManageAccountModal(true);
@@ -12656,6 +12692,7 @@
       onSaveGrade,
       onAwardBucks = null,
       onAwardBonusBucks = null,
+      onOpenHowToGrade = null,
       notify = () => {},
     }) {
       const enrolledEmails = classroom?.enrolledEmails || [];
@@ -12707,6 +12744,8 @@
         ) || null;
       }, [submissions, item, activeStudent]);
 
+      const maxPts = Number(item?.maxPoints || 100);
+      const [statusDraft, setStatusDraft] = useState('GRADED');
       const [scoreDraft, setScoreDraft] = useState('');
       const [feedbackDraft, setFeedbackDraft] = useState('');
       const [rubricScores, setRubricScores] = useState({
@@ -12717,21 +12756,49 @@
       });
 
       useEffect(() => {
+        const rawSt = String(currentSub?.status || '').toUpperCase();
+        if (['GRADED', 'LATE', 'MISSING', 'EXCUSED', 'EXEMPT'].includes(rawSt)) {
+          setStatusDraft(rawSt);
+        } else {
+          setStatusDraft('GRADED');
+        }
         if (currentSub && currentSub.gradeScore != null) {
           setScoreDraft(String(currentSub.gradeScore));
           setFeedbackDraft(currentSub.teacherFeedback || '');
         } else {
           setScoreDraft(currentSub?.status === 'SUBMITTED' ? String(item?.maxPoints || 100) : '');
-          setFeedbackDraft('');
+          setFeedbackDraft(currentSub?.teacherFeedback || '');
         }
       }, [currentSub, item]);
 
-      const maxPts = Number(item?.maxPoints || 100);
+      const assignmentStats = useMemo(() => {
+        let graded = 0;
+        let pending = 0;
+        const pctVals = [];
+        studentUsers.forEach((st) => {
+          const stSub = (submissions || []).find(
+            (s) => s.classworkId === item?.id && (s.studentUid === st.uid || (s.studentEmail || '').toLowerCase() === st.email)
+          );
+          if (stSub?.status === 'SUBMITTED') pending += 1;
+          if (stSub && stSub.gradeScore != null && !['EXCUSED', 'EXEMPT'].includes(stSub.status)) {
+            graded += 1;
+            pctVals.push(Math.round((Number(stSub.gradeScore) / Math.max(1, maxPts)) * 100));
+          }
+        });
+        const avgPct = pctVals.length > 0 ? Math.round(pctVals.reduce((a, b) => a + b, 0) / pctVals.length) : null;
+        return { graded, pending, avgPct };
+      }, [studentUsers, submissions, item?.id, maxPts]);
 
       const handleSave = (advance = false) => {
         if (!activeStudent || !item) return;
         const subId = currentSub?.id || uidGen('sub');
-        const numScore = Math.max(0, Math.min(maxPts * 2, Number(scoreDraft) || 0));
+        const cleanStatus = statusDraft || 'GRADED';
+        const isExempt = cleanStatus === 'EXCUSED' || cleanStatus === 'EXEMPT';
+        const numScore = isExempt
+          ? null
+          : cleanStatus === 'MISSING'
+          ? Math.max(0, Math.min(maxPts * 2, scoreDraft === '' ? 0 : Number(scoreDraft) || 0))
+          : Math.max(0, Math.min(maxPts * 2, Number(scoreDraft) || 0));
         const updatedSub = {
           ...(currentSub || {}),
           id: subId,
@@ -12740,19 +12807,37 @@
           studentUid: currentSub?.studentUid || activeStudent.uid,
           studentName: currentSub?.studentName || activeStudent.name,
           studentEmail: currentSub?.studentEmail || activeStudent.email,
-          responseText: currentSub?.responseText || '',
+          responseText: currentSub?.responseText || (cleanStatus === 'MISSING' ? 'Marked Missing in SpeedGrader.' : ''),
           attachmentUrl: currentSub?.attachmentUrl || '',
-          status: 'GRADED',
+          status: cleanStatus,
           gradeScore: numScore,
           teacherFeedback: feedbackDraft,
           updatedAt: Date.now(),
         };
         onSaveGrade(updatedSub);
-        notify(`Saved grade (${numScore}/${maxPts}) for ${activeStudent.name}.`);
+        notify(`Saved ${isExempt ? cleanStatus : `${numScore}/${maxPts} (${cleanStatus})`} for ${activeStudent.name}.`);
         if (advance && studentIdx < studentUsers.length - 1) {
           setStudentIdx((i) => i + 1);
         }
       };
+
+      useEffect(() => {
+        const onKeyDown = (e) => {
+          const tag = (e.target?.tagName || '').toUpperCase();
+          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+            e.preventDefault();
+            handleSave(true);
+          } else if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) {
+            if (e.key === 'ArrowLeft') {
+              setStudentIdx((i) => Math.max(0, i - 1));
+            } else if (e.key === 'ArrowRight') {
+              setStudentIdx((i) => Math.min(studentUsers.length - 1, i + 1));
+            }
+          }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+      });
 
       const awardFiveBucks = () => {
         if (!activeStudent) return;
@@ -12775,7 +12860,12 @@
                 <span className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-extrabold text-xs">
                   Student {studentUsers.length > 0 ? studentIdx + 1 : 0} of {studentUsers.length}
                 </span>
-                <span className="text-xs text-slate-300">
+                <span className="px-2 py-0.5 rounded-lg bg-slate-800 border border-slate-700 text-[11px] font-bold text-emerald-300">
+                  Graded {assignmentStats.graded}/{studentUsers.length}
+                  {assignmentStats.pending > 0 ? ` • ${assignmentStats.pending} Pending` : ''}
+                  {assignmentStats.avgPct !== null ? ` • Avg ${assignmentStats.avgPct}%` : ''}
+                </span>
+                <span className="text-xs text-slate-300 hidden sm:inline">
                   {classroom?.title} ({classroom?.baCourseCode || 'Canvas LMS'})
                 </span>
                 {items.length > 1 && onSelectNextItem && (
@@ -12794,7 +12884,16 @@
                   </select>
                 )}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {onOpenHowToGrade && (
+                  <button
+                    type="button"
+                    onClick={onOpenHowToGrade}
+                    className="px-2.5 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-600 text-white text-xs font-bold"
+                  >
+                    📖 How to Grade
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={studentIdx <= 0}
@@ -12811,7 +12910,15 @@
                 >
                   {studentUsers.map((st, i) => {
                     const stSub = (submissions || []).find((s) => s.classworkId === item?.id && (s.studentUid === st.uid || s.studentEmail === st.email));
-                    const badge = stSub?.status === 'GRADED' ? `✓ ${stSub.gradeScore}p` : stSub?.status === 'SUBMITTED' ? '⏳ Submitted' : '○ Not yet';
+                    const badge = stSub?.status === 'EXCUSED' || stSub?.status === 'EXEMPT'
+                      ? stSub.status
+                      : stSub?.status === 'MISSING'
+                      ? 'MISSING (0)'
+                      : stSub?.status === 'GRADED' || stSub?.status === 'LATE'
+                      ? `✓ ${stSub.gradeScore ?? 0}p`
+                      : stSub?.status === 'SUBMITTED'
+                      ? '⏳ Submitted'
+                      : '○ Not yet';
                     return (
                       <option key={st.email} value={i}>
                         {st.name} ({badge})
@@ -12847,22 +12954,32 @@
                       <span className={`px-2.5 py-1 rounded-full text-xs font-extrabold ${
                         currentSub?.status === 'GRADED'
                           ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
+                          : currentSub?.status === 'LATE'
+                          ? 'bg-amber-100 text-amber-900'
+                          : currentSub?.status === 'EXCUSED' || currentSub?.status === 'EXEMPT'
+                          ? 'bg-indigo-100 text-indigo-800'
+                          : currentSub?.status === 'MISSING'
+                          ? 'bg-rose-100 text-rose-800'
                           : currentSub?.status === 'SUBMITTED'
                           ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300'
                           : 'bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-300'
                       }`}>
-                        {currentSub?.status === 'GRADED'
-                          ? `✓ Graded (${currentSub.gradeScore}/${maxPts})`
+                        {currentSub?.status === 'EXCUSED' || currentSub?.status === 'EXEMPT'
+                          ? currentSub.status
+                          : currentSub?.status === 'GRADED' || currentSub?.status === 'LATE'
+                          ? `✓ ${currentSub.status} (${currentSub.gradeScore}/${maxPts})`
+                          : currentSub?.status === 'MISSING'
+                          ? '✕ MISSING (0)'
                           : currentSub?.status === 'SUBMITTED'
                           ? '⏳ Submitted (Needs Grade)'
-                          : '○ Missing / Not Submitted'}
+                          : '○ Not Submitted Yet'}
                       </span>
                     </div>
 
                     <div>
                       <p className="text-[11px] font-bold uppercase text-slate-400 mb-1">Student Work / Response</p>
                       <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-100 whitespace-pre-wrap leading-relaxed min-h-[140px]">
-                        {currentSub?.responseText || 'No text submitted yet by student.'}
+                        {currentSub?.responseText || 'No text submitted yet by student — you can grade directly, mark Late, Missing (0), or Excused on the right.'}
                       </div>
                     </div>
 
@@ -12880,8 +12997,8 @@
                       </div>
                     )}
 
-                    <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
-                      <span>Submitted: {currentSub?.updatedAt ? fmtTime(currentSub.updatedAt) : '—'}</span>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 pt-1">
+                      <span>Submitted: {currentSub?.updatedAt ? fmtTime(currentSub.updatedAt) : '—'} • Shortcuts: ←/→ student, Ctrl+Enter Save &amp; Next</span>
                       {(onAwardBonusBucks || onAwardBucks) && activeStudent && (
                         <button
                           type="button"
@@ -12902,22 +13019,54 @@
                       <span>🎯 Assessment &amp; Rubric</span>
                     </h5>
 
+                    {/* Status Selector Pills */}
+                    <div className="flex flex-wrap gap-1.5">
+                      {['GRADED', 'LATE', 'MISSING', 'EXCUSED', 'EXEMPT'].map((stOpt) => (
+                        <button
+                          key={stOpt}
+                          type="button"
+                          onClick={() => {
+                            setStatusDraft(stOpt);
+                            if (stOpt === 'MISSING') {
+                              setScoreDraft('0');
+                              if (!feedbackDraft) setFeedbackDraft('Missing assignment — please submit for credit.');
+                            } else if (stOpt === 'EXCUSED' || stOpt === 'EXEMPT') {
+                              setScoreDraft('');
+                            } else if (!scoreDraft) {
+                              setScoreDraft(String(maxPts));
+                            }
+                          }}
+                          className={`px-2 py-1 rounded-lg text-[10px] font-extrabold border transition ${
+                            statusDraft === stOpt
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          {stOpt}
+                        </button>
+                      ))}
+                    </div>
+
                     {/* Score Input */}
                     <div>
                       <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-                        Grade Score (out of {maxPts} pts)
+                        {statusDraft === 'EXCUSED' || statusDraft === 'EXEMPT' ? 'Excused / Exempt from GPA' : `Grade Score (out of ${maxPts} pts)`}
                       </label>
                       <div className="flex items-center gap-2">
                         <input
                           type="number"
+                          disabled={statusDraft === 'EXCUSED' || statusDraft === 'EXEMPT'}
                           value={scoreDraft}
                           onChange={(e) => setScoreDraft(e.target.value)}
                           placeholder="Score"
-                          className="flex-1 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-base font-extrabold focus:ring-2 focus:ring-emerald-500"
+                          className="flex-1 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-base font-extrabold focus:ring-2 focus:ring-emerald-500 disabled:opacity-50"
                         />
                         <button
                           type="button"
-                          onClick={() => setScoreDraft(String(maxPts))}
+                          onClick={() => {
+                            if (statusDraft === 'EXCUSED' || statusDraft === 'EXEMPT') setStatusDraft('GRADED');
+                            setScoreDraft(String(maxPts));
+                          }}
                           className="px-3 py-2 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-bold"
                         >
                           100%
@@ -12946,6 +13095,7 @@
                                   setRubricScores(next);
                                   const avg = (next.accuracy + next.effort + next.completeness + next.adab) / 4;
                                   const computedScore = Math.round((avg / 4) * maxPts);
+                                  if (statusDraft === 'EXCUSED' || statusDraft === 'EXEMPT') setStatusDraft('GRADED');
                                   setScoreDraft(String(computedScore));
                                 }}
                                 className={`w-6 h-6 rounded-lg text-xs font-extrabold transition ${
@@ -12962,9 +13112,9 @@
                       ))}
                     </div>
 
-                    {/* Teacher Feedback */}
-                    <div className="pt-1">
-                      <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
+                    {/* Teacher Feedback + Quick Praise Chips */}
+                    <div className="pt-1 space-y-1.5">
+                      <label className="block text-[11px] font-bold uppercase text-slate-500">
                         Teacher Feedback / Praise
                       </label>
                       <textarea
@@ -12974,9 +13124,21 @@
                         placeholder="Excellent tajweed articulation and diligent effort. Keep it up!"
                         className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs focus:ring-2 focus:ring-emerald-500"
                       />
+                      <div className="flex flex-wrap gap-1">
+                        {['MashaAllah, great work!', 'Review Tajweed rules', 'Late accepted', 'Please add details'].map((chip) => (
+                          <button
+                            key={chip}
+                            type="button"
+                            onClick={() => setFeedbackDraft(chip)}
+                            className="px-2 py-0.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold hover:border-emerald-500"
+                          >
+                            + {chip}
+                          </button>
+                        ))}
+                      </div>
                     </div>
 
-                    <div className="flex flex-col gap-2 pt-2">
+                    <div className="flex flex-col gap-2 pt-1">
                       <button
                         type="button"
                         onClick={() => handleSave(true)}
@@ -13695,7 +13857,7 @@
     function ClassworkProgressTab({
       classroom, user, subTab, setSubTab, items, submissions, progressEntries,
       classLogs = [], attendance = [], users = [], quizzes = [], proctorSessions = [],
-      onUpdateClassroom, onUpdateItems, onUpdateSubmissions, onUpdateProgress, onUpdateClassLogs, onAwardBucks, notify,
+      onUpdateClassroom, onUpdateItems, onUpdateSubmissions, onUpdateProgress, onUpdateClassLogs, onAwardBucks, onOpenGradingTutorial = null, notify,
     }) {
       const isStaff = hasStaffControl(user);
       const [typeFilter, setTypeFilter] = useState('ALL');
@@ -13718,6 +13880,8 @@
       const [editingProgress, setEditingProgress] = useState(null);
       const [quickGradeCell, setQuickGradeCell] = useState(null); // { student, col, score, feedback, status, showRubric, rubric }
       const [showGradeConfig, setShowGradeConfig] = useState(false);
+      const [gradebookSearch, setGradebookSearch] = useState('');
+      const [gradebookFilter, setGradebookFilter] = useState('ALL');
       const [selectedStudentRow, setSelectedStudentRow] = useState(null);
       const [speedGraderItem, setSpeedGraderItem] = useState(null);
 
@@ -13914,7 +14078,16 @@
             </div>
 
             {subTab === 0 && isStaff && (
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                {onOpenGradingTutorial && (
+                  <button
+                    type="button"
+                    onClick={onOpenGradingTutorial}
+                    className="px-3 py-2 rounded-xl border border-teal-300 text-teal-800 dark:text-teal-200 bg-teal-50 dark:bg-teal-950/40 text-xs font-bold hover:bg-teal-100"
+                  >
+                    📖 How to Grade
+                  </button>
+                )}
                 <button
                   onClick={() => setShowBaCwHwModal(true)}
                   className="px-3.5 py-2 rounded-xl border border-emerald-300 text-emerald-700 dark:text-emerald-300 bg-white dark:bg-slate-900 text-xs font-bold hover:bg-emerald-50"
@@ -14201,10 +14374,16 @@
                         {isStaff && (
                           <>
                             <button
-                              onClick={() => setGradingItem(item)}
+                              onClick={() => setSpeedGraderItem(item)}
                               className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
                             >
-                              📝 Submissions ({itemSubs.length} • {gradedCount} graded)
+                              ⚡ SpeedGrader ({itemSubs.length} • {gradedCount} graded)
+                            </button>
+                            <button
+                              onClick={() => setGradingItem(item)}
+                              className="px-3 py-2 rounded-xl border border-emerald-300 text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/30 text-xs font-bold hover:bg-emerald-100"
+                            >
+                              📝 Batch List
                             </button>
                             <button
                               type="button"
@@ -14544,6 +14723,29 @@
                 </div>
                 {isStaff && (
                   <div className="flex flex-wrap gap-2">
+                    {onOpenGradingTutorial && (
+                      <button
+                        type="button"
+                        onClick={onOpenGradingTutorial}
+                        className="px-3 py-2 rounded-xl border border-teal-300 text-teal-800 dark:text-teal-200 bg-teal-50 dark:bg-teal-950/40 text-xs font-bold hover:bg-teal-100"
+                      >
+                        📖 How to Grade
+                      </button>
+                    )}
+                    {learningItems.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const pendingAssign = learningItems.find((it) =>
+                            submissions.some((s) => s.classworkId === it.id && s.status === 'SUBMITTED')
+                          );
+                          setSpeedGraderItem(pendingAssign || learningItems[0]);
+                        }}
+                        className="px-3 py-2 rounded-xl bg-slate-900 dark:bg-emerald-800 text-white text-xs font-bold hover:opacity-90"
+                      >
+                        ⚡ Open SpeedGrader
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setShowGradeConfig((v) => !v)}
@@ -14590,6 +14792,74 @@
                   </div>
                 )}
               </div>
+
+              {isStaff && (gradebook.rows.length > 0) && (
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 shadow-sm space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-extrabold">
+                      <span className="text-slate-500 mr-1">Distribution:</span>
+                      {['A', 'B', 'C', 'D', 'F'].map((ltr) => (
+                        <span key={ltr} className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                          {ltr}: {gradebook.gradeDistribution?.[ltr] || 0}
+                        </span>
+                      ))}
+                      <span className="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800">
+                        ⭐ Honor Roll 90%+: {gradebook.honorRollCount || 0}
+                      </span>
+                      {(gradebook.needsSupportCount || 0) > 0 && (
+                        <span className="px-2 py-0.5 rounded-lg bg-rose-100 text-rose-800">
+                          ⚠️ Needs Support: {gradebook.needsSupportCount}
+                        </span>
+                      )}
+                    </div>
+                    {(gradebook.pendingReviewCount || 0) > 0 && learningItems.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const pendingAssign = learningItems.find((it) =>
+                            submissions.some((s) => s.classworkId === it.id && s.status === 'SUBMITTED')
+                          );
+                          setSpeedGraderItem(pendingAssign || learningItems[0]);
+                        }}
+                        className="px-3 py-1 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-extrabold"
+                      >
+                        ⏳ {gradebook.pendingReviewCount} Pending Submission(s) — Grade Next →
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="search"
+                      value={gradebookSearch}
+                      onChange={(e) => setGradebookSearch(e.target.value)}
+                      placeholder="Filter students by name or email..."
+                      className="flex-1 min-w-[180px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                    />
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        { id: 'ALL', label: `All (${gradebook.rows.length})` },
+                        { id: 'PENDING', label: `Needs Grading (${gradebook.rows.filter((r) => (r.pendingReviewCount || 0) > 0).length})` },
+                        { id: 'MISSING', label: `Has Missing (${gradebook.rows.filter((r) => r.missingCount > 0).length})` },
+                        { id: 'HONOR', label: `Honor Roll (${gradebook.honorRollCount || 0})` },
+                        { id: 'SUPPORT', label: `Needs Support (${gradebook.needsSupportCount || 0})` },
+                      ].map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => setGradebookFilter(f.id)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                            gradebookFilter === f.id
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {isStaff && showGradeConfig && (() => {
                 const cfg = gradebook.gradingConfig || DEFAULT_GRADING_CONFIG;
@@ -14974,7 +15244,18 @@
                           </tr>
                         </thead>
                         <tbody>
-                          {gradebook.rows.map((row) => (
+                          {gradebook.rows
+                            .filter((row) => {
+                              const q = gradebookSearch.trim().toLowerCase();
+                              const matchQ = !q || (row.name || '').toLowerCase().includes(q) || (row.email || '').toLowerCase().includes(q);
+                              if (!matchQ) return false;
+                              if (gradebookFilter === 'PENDING') return (row.pendingReviewCount || 0) > 0;
+                              if (gradebookFilter === 'MISSING') return row.missingCount > 0;
+                              if (gradebookFilter === 'HONOR') return row.overallPct !== null && row.overallPct >= 90;
+                              if (gradebookFilter === 'SUPPORT') return (row.overallPct !== null && row.overallPct < 70) || row.missingCount >= 2;
+                              return true;
+                            })
+                            .map((row) => (
                             <tr key={row.email || row.uid} className="border-b border-slate-100 dark:border-slate-800/70 hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
                               <td className="p-3 sticky left-0 bg-white dark:bg-slate-900 z-10">
                                 <button
@@ -15126,7 +15407,24 @@
                             );
                           })}
                         </div>
-                        <div className="flex justify-end gap-2 pt-2">
+                        <div className="flex flex-wrap justify-end gap-2 pt-2">
+                          {onAwardBucks && selectedStudentRow.overallPct !== null && selectedStudentRow.overallPct >= 90 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onAwardBucks(
+                                  selectedStudentRow.uid,
+                                  selectedStudentRow.name,
+                                  selectedStudentRow.email,
+                                  10,
+                                  `Honor Roll Excellence: ${classroom.title}`
+                                );
+                              }}
+                              className="px-3.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 font-bold"
+                            >
+                              🪙 +10 BB Honor Roll Bonus
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => typeof window !== 'undefined' && typeof window.print === 'function' && window.print()}
@@ -15519,6 +15817,7 @@
                   notify(`Awarded +${amount} Bayaan Bucks to ${student.name}!`);
                 }
               }}
+              onOpenHowToGrade={onOpenGradingTutorial}
               onClose={() => setSpeedGraderItem(null)}
               notify={notify}
             />
@@ -31271,11 +31570,53 @@
     // INTERACTIVE PORTAL TUTORIAL MODAL
     // =========================================================================
     function TutorialModal({ initialRole = 'STUDENT', isLoggedIn = false, onClose, onNavigateAction }) {
-      const normalizedInit = ['STUDENT', 'PARENT', 'TEACHER', 'ADMIN'].includes(initialRole) ? initialRole : 'STUDENT';
+      const normalizedInit = ['STUDENT', 'PARENT', 'TEACHER', 'ADMIN', 'GRADING'].includes(initialRole) ? initialRole : 'STUDENT';
       const [guideRole, setGuideRole] = useState(normalizedInit);
       const [stepIdx, setStepIdx] = useState(0);
 
       const TUTORIAL_TRACKS = {
+        GRADING: [
+          {
+            title: '1. Launch SpeedGrader on Any Assignment',
+            summary: 'Open BA CW/HW & Grades and click "⚡ SpeedGrader" on any assignment card — or click "⚡ Open SpeedGrader" inside the Gradebook tab.',
+            bullets: [
+              'Every enrolled student is listed automatically in SpeedGrader (even students who have not clicked Submit yet).',
+              'Use the assignment dropdown in the top bar or Pending banner to jump straight to turned-in work.',
+            ],
+            action: 'GRADEBOOK',
+            actionLabel: '📊 Open Course Gradebook',
+          },
+          {
+            title: '2. Grade Student-by-Student (Status, Rubric & Score)',
+            summary: 'Navigate students with Prev/Next (or keyboard ← / → arrows). Choose GRADED, LATE, MISSING, EXCUSED, or EXEMPT and score cleanly.',
+            bullets: [
+              'Tap 100% quick-fill or score the 4-Point Rubric (Tajweed & Accuracy, Effort, Completeness, Adab) to auto-compute points.',
+              'EXCUSED & EXEMPT safely exclude an assignment from the student’s GPA calculation.',
+            ],
+            action: 'GRADEBOOK',
+            actionLabel: '⚡ Go to Gradebook',
+          },
+          {
+            title: '3. Leave Praise, Save & Next + Award BA Bucks',
+            summary: 'Type custom praise or tap a feedback chip, then click "✓ Save & Next Student →" (or press Ctrl/Cmd + Enter) to breeze through your roster.',
+            bullets: [
+              'Click "🪙 Award +5 B Bonus" inside SpeedGrader or "+10 BB Honor Roll" inside Student Reports to reward effort.',
+              'Click any cell directly inside the Gradebook Matrix for 1-click inline Quick-Grading.',
+            ],
+            action: 'GRADEBOOK',
+            actionLabel: '📊 Try Quick-Grade Matrix',
+          },
+          {
+            title: '4. Weights, Curve, Filters & Parent Reports',
+            summary: 'Open "⚖️ Grading Rules & Curve" in Gradebook for Category Weights, Drop Lowest Score, +5% Curve, and bulk "Mark Unsubmitted Missing = 0".',
+            bullets: [
+              'Monitor the A–F Grade Distribution, filter Needs Grading / Has Missing / Honor Roll / Support, and Export CSV.',
+              'Click any student name in the table to Print Report or Copy Parent Report in one click.',
+            ],
+            action: 'GRADEBOOK',
+            actionLabel: '📋 Open Full Gradebook',
+          },
+        ],
         STUDENT: [
           {
             title: '1. Laptop Web Portal, Campus Calendar & Account',
@@ -31431,8 +31772,9 @@
         <ModalShell title="📖 Live BA class — Interactive Portal Tutorial" onClose={onClose}>
           <div className="space-y-4">
             {/* Role Selector */}
-            <div className="grid grid-cols-4 gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+            <div className="grid grid-cols-5 gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
               {[
+                { id: 'GRADING', label: '⚡ Grading' },
                 { id: 'STUDENT', label: '📖 Student' },
                 { id: 'PARENT', label: '👪 Parent' },
                 { id: 'TEACHER', label: '🎓 Teacher' },
@@ -31442,7 +31784,7 @@
                   key={r.id}
                   type="button"
                   onClick={() => { setGuideRole(r.id); setStepIdx(0); }}
-                  className={`py-1.5 px-2 rounded-lg text-xs font-bold transition ${
+                  className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition ${
                     guideRole === r.id
                       ? 'bg-emerald-600 text-white shadow-sm'
                       : 'text-slate-600 dark:text-slate-300 hover:bg-white/60'

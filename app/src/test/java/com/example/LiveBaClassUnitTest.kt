@@ -41,12 +41,16 @@ import com.example.ui.components.computeAttendanceTrends
 import com.example.ui.components.computeStudentDashboardMetrics
 import com.example.ui.components.computeStudentEarnedLeaderboard
 import com.example.ui.components.computeTargetGoalProgress
+import com.example.ui.components.formatGradebookCsv
 import com.example.ui.components.formatGradebookSummary
+import com.example.ui.components.formatStudentGradeReport
 import com.example.ui.components.inferCwHwKind
 import com.example.ui.components.isAuthenticatedStudentSession
 import com.example.ui.components.isClassLogEntry
 import com.example.ui.components.matchesStudentIdentity
 import com.example.ui.components.normalizeExternalUri
+import com.example.ui.components.parseSubmissionGradeTag
+import com.example.ui.components.stripGradeTagPrefix
 import com.example.ui.screens.BayaanCampusCatalog
 import com.example.ui.screens.CampusCategory
 import kotlinx.coroutines.flow.first
@@ -890,6 +894,165 @@ class LiveBaClassUnitTest {
         assertTrue(diag.contains("Live BA class"))
         assertTrue(diag.contains("compactUi"))
         assertTrue(diag.contains("focusPomodoro"))
+    }
+
+    @Test
+    fun gradebookParsesTagsComputesDistributionAndExportsReports() {
+        val classroom = Classroom(
+            id = "gradebook_test_cls",
+            title = "Tajweed Mastery",
+            enrolledEmails = listOf("amina@bayaan.edu", "zayd@bayaan.edu", "fatima@bayaan.edu"),
+            studentUids = listOf("u_amina", "u_zayd", "u_fatima")
+        )
+        val hw1 = ClassworkItem(
+            id = "cw_1",
+            title = "Makharij Drill",
+            itemType = ClassworkType.ASSIGNMENT.name,
+            maxPoints = 100L
+        )
+        val hw2 = ClassworkItem(
+            id = "cw_2",
+            title = "Madd Practice",
+            itemType = ClassworkType.ASSIGNMENT.name,
+            maxPoints = 50L
+        )
+        val subs = listOf(
+            ClassworkSubmission(
+                id = "s_amina_1",
+                classworkId = "cw_1",
+                studentUid = "u_amina",
+                studentName = "Amina",
+                studentEmail = "amina@bayaan.edu",
+                status = SubmissionStatus.GRADED.name,
+                gradeScore = 95L,
+                teacherFeedback = "Excellent clarity!"
+            ),
+            ClassworkSubmission(
+                id = "s_amina_2",
+                classworkId = "cw_2",
+                studentUid = "u_amina",
+                studentName = "Amina",
+                studentEmail = "amina@bayaan.edu",
+                status = SubmissionStatus.GRADED.name,
+                gradeScore = null,
+                teacherFeedback = "[EXCUSED] Travel exemption"
+            ),
+            ClassworkSubmission(
+                id = "s_zayd_1",
+                classworkId = "cw_1",
+                studentUid = "u_zayd",
+                studentName = "Zayd",
+                studentEmail = "zayd@bayaan.edu",
+                status = SubmissionStatus.GRADED.name,
+                gradeScore = 76L,
+                teacherFeedback = "[LATE] Submitted after review"
+            ),
+            ClassworkSubmission(
+                id = "s_zayd_2",
+                classworkId = "cw_2",
+                studentUid = "u_zayd",
+                studentName = "Zayd",
+                studentEmail = "zayd@bayaan.edu",
+                status = SubmissionStatus.SUBMITTED.name,
+                gradeScore = null,
+                teacherFeedback = ""
+            ),
+            ClassworkSubmission(
+                id = "s_fatima_1",
+                classworkId = "cw_1",
+                studentUid = "u_fatima",
+                studentName = "Fatima",
+                studentEmail = "fatima@bayaan.edu",
+                status = SubmissionStatus.GRADED.name,
+                gradeScore = 0L,
+                teacherFeedback = "[MISSING] Please turn in soon"
+            )
+        )
+
+        assertEquals("EXCUSED", parseSubmissionGradeTag(subs[1]))
+        assertEquals("Travel exemption", stripGradeTagPrefix(subs[1].teacherFeedback))
+        assertEquals("LATE", parseSubmissionGradeTag(subs[2]))
+        assertEquals("MISSING", parseSubmissionGradeTag(subs[4]))
+
+        val gb = buildCourseGradebook(
+            classroom = classroom,
+            classworkItems = listOf(hw1, hw2),
+            submissions = subs,
+            assessments = emptyList(),
+            proctorSessions = emptyList()
+        )
+        assertEquals(3, gb.rows.size)
+        assertEquals(1, gb.pendingReviewCount)
+        assertEquals(1, gb.honorRollCount)
+        assertEquals(1, gb.needsSupportCount)
+        assertEquals(1, gb.gradeDistribution["A"])
+        assertEquals(1, gb.gradeDistribution["C"])
+        assertEquals(1, gb.gradeDistribution["F"])
+
+        val aminaRow = gb.rows.first { it.uid == "u_amina" }
+        assertEquals(95, aminaRow.overallPct)
+        assertEquals(1, aminaRow.excusedCount)
+        assertEquals("EXCUSED", aminaRow.cells["cw_2"]?.status)
+
+        val zaydRow = gb.rows.first { it.uid == "u_zayd" }
+        assertEquals(1, zaydRow.lateCount)
+        assertEquals(1, zaydRow.pendingReviewCount)
+        assertEquals("LATE", zaydRow.cells["cw_1"]?.status)
+
+        val report = formatStudentGradeReport("Tajweed Mastery", aminaRow, gb.columns)
+        assertTrue(report.contains("Bayaan Academy — Student Grade Report"))
+        assertTrue(report.contains("EXCUSED"))
+        assertTrue(report.contains("Travel exemption"))
+
+        val csv = formatGradebookCsv("Tajweed Mastery", gb)
+        assertTrue(csv.contains("Student Name"))
+        assertTrue(csv.contains("Amina"))
+        assertTrue(csv.contains("76/100 [LATE]"))
+    }
+
+    @Test
+    fun demoRepositoryUpsertStudentAssignmentGradeCreatesAndUpdatesRecords() {
+        runBlocking {
+            val classroom = DemoAcademyStore.classrooms.value.first { it.id == "quran_tajweed" }
+            val classwork = DemoAcademyStore.classworkByClass.value[classroom.id].orEmpty()
+                .first { it.parsedType == ClassworkType.ASSIGNMENT }
+
+            val createMissing = repository.upsertStudentAssignmentGrade(
+                classroom = classroom,
+                item = classwork,
+                studentUid = "new_unsubmitted_uid",
+                studentName = "Bilal Test",
+                studentEmail = "bilal.test@bayaan.edu",
+                gradeScore = 0L,
+                gradeTag = "MISSING",
+                teacherFeedback = "No recitation turned in"
+            )
+            assertTrue(createMissing.isSuccess)
+
+            var subs = DemoAcademyStore.submissionsByClass.value[classroom.id].orEmpty()
+            var bilalSub = subs.first { it.classworkId == classwork.id && it.studentUid == "new_unsubmitted_uid" }
+            assertEquals(SubmissionStatus.GRADED.name, bilalSub.status)
+            assertEquals(0L, bilalSub.gradeScore)
+            assertEquals("MISSING", parseSubmissionGradeTag(bilalSub))
+
+            val updateExcused = repository.upsertStudentAssignmentGrade(
+                classroom = classroom,
+                item = classwork,
+                studentUid = "new_unsubmitted_uid",
+                studentName = "Bilal Test",
+                studentEmail = "bilal.test@bayaan.edu",
+                gradeScore = 50L,
+                gradeTag = "EXCUSED",
+                teacherFeedback = "[MISSING] Excused due to illness"
+            )
+            assertTrue(updateExcused.isSuccess)
+
+            subs = DemoAcademyStore.submissionsByClass.value[classroom.id].orEmpty()
+            bilalSub = subs.first { it.classworkId == classwork.id && it.studentUid == "new_unsubmitted_uid" }
+            assertNull(bilalSub.gradeScore)
+            assertEquals("EXCUSED", parseSubmissionGradeTag(bilalSub))
+            assertEquals("Excused due to illness", stripGradeTagPrefix(bilalSub.teacherFeedback))
+        }
     }
 }
 

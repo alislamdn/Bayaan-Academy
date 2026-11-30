@@ -560,6 +560,76 @@ class AcademyViewModel(
         }
     }
 
+    fun upsertStudentGrade(
+        item: ClassworkItem,
+        studentUid: String,
+        studentName: String,
+        studentEmail: String,
+        score: Long?,
+        gradeTag: String,
+        feedback: String
+    ) {
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            repository.upsertStudentAssignmentGrade(
+                classroom = classroom,
+                item = item,
+                studentUid = studentUid,
+                studentName = studentName,
+                studentEmail = studentEmail,
+                gradeScore = score,
+                gradeTag = gradeTag,
+                teacherFeedback = feedback
+            ).onSuccess {
+                val label = when (gradeTag.uppercase()) {
+                    "EXCUSED" -> "Marked Excused for $studentName."
+                    "MISSING" -> "Marked Missing (0 pts) for $studentName."
+                    "LATE" -> "Saved Late grade (${score ?: 0} pts) for $studentName."
+                    else -> "Saved grade (${score ?: 0} pts) for $studentName."
+                }
+                _feedbackMessage.value = label
+            }.onFailure {
+                _feedbackMessage.value = it.localizedMessage ?: "Failed to save student grade."
+            }
+        }
+    }
+
+    fun bulkMarkUnsubmittedMissing(
+        item: ClassworkItem,
+        enrolledRoster: List<Triple<String, String, String>>,
+        existingSubmissions: List<com.example.data.model.ClassworkSubmission>
+    ) {
+        val classroom = selectedClassroom.value ?: return
+        viewModelScope.launch {
+            var count = 0
+            enrolledRoster.forEach { (uid, name, email) ->
+                val alreadyHasSub = existingSubmissions.any { sub ->
+                    sub.classworkId == item.id &&
+                        ((uid.isNotBlank() && sub.studentUid == uid) ||
+                            (email.isNotBlank() && sub.studentEmail.equals(email, ignoreCase = true)))
+                }
+                if (!alreadyHasSub) {
+                    val res = repository.upsertStudentAssignmentGrade(
+                        classroom = classroom,
+                        item = item,
+                        studentUid = uid,
+                        studentName = name,
+                        studentEmail = email,
+                        gradeScore = 0L,
+                        gradeTag = "MISSING",
+                        teacherFeedback = "Missing assignment — please submit for credit."
+                    )
+                    if (res.isSuccess) count += 1
+                }
+            }
+            _feedbackMessage.value = if (count > 0) {
+                "Marked $count unsubmitted student(s) as Missing (0 pts)."
+            } else {
+                "All enrolled students already have a submission or grade for ${item.title}."
+            }
+        }
+    }
+
     fun updateBaCourseLink(baCourseCode: String, division: CourseDivision) {
         val classroom = selectedClassroom.value ?: return
         viewModelScope.launch {
