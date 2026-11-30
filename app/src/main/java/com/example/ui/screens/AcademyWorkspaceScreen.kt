@@ -108,6 +108,7 @@ import com.example.data.model.LivePoll
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
+import com.example.data.beta.BAYAAN_CODING_AND_STUDY_TIPS
 import com.example.data.beta.BetaLabPreferences
 import com.example.data.schedule.AcademyScheduleHelper
 import com.example.data.schedule.AcademyScheduleStatus
@@ -965,64 +966,109 @@ fun AcademyWorkspaceScreen(
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                    if (betaFlags.devTelemetryEnabled || betaFlags.focusPomodoroEnabled) {
+                    if (betaFlags.devTelemetryEnabled || betaFlags.focusPomodoroEnabled || betaFlags.zenFocusModeEnabled || betaFlags.dailyStudyTipEnabled) {
+                        var tipIndex by remember { mutableIntStateOf(0) }
                         Surface(
                             color = EmeraldContainer.copy(alpha = 0.35f),
                             modifier = Modifier.fillMaxWidth().testTag("beta_hud_strip")
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 4.dp)
-                            ) {
-                                if (betaFlags.devTelemetryEnabled) {
-                                    val liveCount = classrooms.count { it.liveSessionActive }
-                                    Text(
-                                        text = "HUD • Classes $liveCount/${classrooms.size} • ${if (viewModel.isDemoMode) "Demo" else "Cloud"}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = EmeraldDeep,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                } else {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
-                                if (betaFlags.focusPomodoroEnabled) {
-                                    val mins = (pomodoroSecLeft / 60).toString().padStart(2, '0')
-                                    val secs = (pomodoroSecLeft % 60).toString().padStart(2, '0')
-                                    Icon(Icons.Rounded.Timer, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(16.dp))
-                                    Text(
-                                        text = "$mins:$secs",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = EmeraldDeep
-                                    )
-                                    IconButton(
-                                        onClick = { pomodoroRunning = !pomodoroRunning },
-                                        modifier = Modifier.size(48.dp).testTag("beta_pomodoro_toggle")
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                if (betaFlags.devTelemetryEnabled || betaFlags.focusPomodoroEnabled || betaFlags.zenFocusModeEnabled) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 4.dp)
                                     ) {
-                                        Icon(
-                                            imageVector = if (pomodoroRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                            contentDescription = if (pomodoroRunning) "Pause focus timer" else "Start focus timer",
-                                            tint = EmeraldPrimary
-                                        )
+                                        if (betaFlags.devTelemetryEnabled) {
+                                            val liveCount = classrooms.count { it.liveSessionActive }
+                                            Text(
+                                                text = "HUD • Classes $liveCount/${classrooms.size} • ${if (viewModel.isDemoMode) "Demo" else "Cloud"}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = EmeraldDeep,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        } else if (betaFlags.zenFocusModeEnabled) {
+                                            Text(
+                                                text = "Zen Focus Active • Calm study pacing enabled",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = EmeraldDeep,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        } else {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
+                                        if (betaFlags.focusPomodoroEnabled) {
+                                            val mins = (pomodoroSecLeft / 60).toString().padStart(2, '0')
+                                            val secs = (pomodoroSecLeft % 60).toString().padStart(2, '0')
+                                            Icon(Icons.Rounded.Timer, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(16.dp))
+                                            Text(
+                                                text = "$mins:$secs",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = EmeraldDeep
+                                            )
+                                            IconButton(
+                                                onClick = { pomodoroRunning = !pomodoroRunning },
+                                                modifier = Modifier.size(48.dp).testTag("beta_pomodoro_toggle")
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (pomodoroRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                                    contentDescription = if (pomodoroRunning) "Pause focus timer" else "Start focus timer",
+                                                    tint = EmeraldPrimary
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    pomodoroRunning = false
+                                                    pomodoroSecLeft = 25 * 60
+                                                },
+                                                modifier = Modifier.size(48.dp).testTag("beta_pomodoro_reset")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.RestartAlt,
+                                                    contentDescription = "Reset focus timer",
+                                                    tint = Slate600
+                                                )
+                                            }
+                                        }
                                     }
-                                    IconButton(
-                                        onClick = {
-                                            pomodoroRunning = false
-                                            pomodoroSecLeft = 25 * 60
-                                        },
-                                        modifier = Modifier.size(48.dp).testTag("beta_pomodoro_reset")
+                                }
+                                if (betaFlags.dailyStudyTipEnabled && BAYAAN_CODING_AND_STUDY_TIPS.isNotEmpty()) {
+                                    val tip = BAYAAN_CODING_AND_STUDY_TIPS[tipIndex % BAYAAN_CODING_AND_STUDY_TIPS.size]
+                                    Surface(
+                                        onClick = { tipIndex += 1 },
+                                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                                        modifier = Modifier.fillMaxWidth().testTag("daily_study_tip_banner")
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.RestartAlt,
-                                            contentDescription = "Reset focus timer",
-                                            tint = Slate600
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(14.dp))
+                                            Text(
+                                                text = tip,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = EmeraldDeep,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Text(
+                                                text = "Next →",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = EmeraldPrimary
+                                            )
+                                        }
                                     }
                                 }
                             }

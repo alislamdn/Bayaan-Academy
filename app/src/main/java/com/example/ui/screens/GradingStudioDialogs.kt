@@ -25,13 +25,18 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Assessment
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Grade
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MonetizationOn
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Style
+import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -43,6 +48,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -53,6 +59,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -71,6 +78,7 @@ import com.example.data.model.SubmissionStatus
 import com.example.ui.components.CourseGradebookColumn
 import com.example.ui.components.CourseGradebookStudentRow
 import com.example.ui.components.buildEnrolledStudentSeeds
+import com.example.ui.components.computeWhatIfProjection
 import com.example.ui.components.matchesStudentIdentity
 import com.example.ui.components.parseSubmissionGradeTag
 import com.example.ui.components.stripGradeTagPrefix
@@ -110,8 +118,24 @@ fun StudentSpeedGraderDialog(
     onOpenAttachmentUrl: (String) -> Unit,
     onOpenHowToGrade: () -> Unit
 ) {
-    val studentRoster = remember(classroom, submissions) {
+    val allStudentRoster = remember(classroom, submissions) {
         buildEnrolledStudentSeeds(classroom = classroom, submissions = submissions)
+    }
+
+    var queueFilter by remember(item.id) { mutableStateOf("ALL") } // ALL, NEEDS_GRADE, MISSING, GRADED
+    val studentRoster = remember(allStudentRoster, submissions, item.id, queueFilter) {
+        allStudentRoster.filter { (stUid, _, stEmail) ->
+            val stSub = submissions.firstOrNull { sub ->
+                sub.classworkId == item.id && matchesStudentIdentity(sub.studentUid, sub.studentEmail, stUid, stEmail)
+            }
+            val tag = stSub?.let { parseSubmissionGradeTag(it) }
+            when (queueFilter) {
+                "NEEDS_GRADE" -> stSub == null || stSub.parsedStatus == SubmissionStatus.SUBMITTED
+                "MISSING" -> tag == "MISSING" || stSub == null
+                "GRADED" -> stSub != null && stSub.parsedStatus == SubmissionStatus.GRADED && tag != "MISSING"
+                else -> true
+            }
+        }
     }
 
     val startIdx = remember(studentRoster, initialStudentUid, initialStudentEmail) {
@@ -167,8 +191,18 @@ fun StudentSpeedGraderDialog(
     var feedbackText by remember(activeStudent, activeSub) {
         mutableStateOf(activeSub?.let { stripGradeTagPrefix(it.teacherFeedback) }.orEmpty())
     }
+    var rubricTrack by remember(item.id) {
+        val t = item.title.lowercase()
+        mutableStateOf(
+            when {
+                t.contains("python") || t.contains("bot") || t.contains("code") || t.contains("security") -> "PYTHON"
+                t.contains("tajweed") || t.contains("quran") || t.contains("surah") || t.contains("hifdh") -> "TAJWEED"
+                else -> "GENERAL"
+            }
+        )
+    }
     var rubricScores by remember(activeStudent) {
-        mutableStateOf(listOf(4, 4, 4, 4)) // Tajweed/Clarity, Accuracy, Effort, Adab (out of 4 each)
+        mutableStateOf(listOf(4, 4, 4, 4)) // 4 criteria (out of 4 each)
     }
 
     val gradedCount = remember(studentRoster, submissions, item.id) {
@@ -254,7 +288,7 @@ fun StudentSpeedGraderDialog(
                     }
                 }
 
-                if (studentRoster.isEmpty()) {
+                if (allStudentRoster.isEmpty()) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                         shape = RoundedCornerShape(14.dp),
@@ -268,6 +302,41 @@ fun StudentSpeedGraderDialog(
                         )
                     }
                 } else {
+                    // Queue Filter Chips + Next Ungraded Jump
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val filters = listOf(
+                            "ALL" to "All (${allStudentRoster.size})",
+                            "NEEDS_GRADE" to "Needs Grade ($pendingCount)",
+                            "MISSING" to "Missing",
+                            "GRADED" to "Graded ($gradedCount)"
+                        )
+                        itemsIndexed(filters) { _, (fKey, fLabel) ->
+                            FilterChip(
+                                selected = queueFilter == fKey,
+                                onClick = {
+                                    queueFilter = fKey
+                                    studentIdx = 0
+                                },
+                                label = { Text(fLabel, style = MaterialTheme.typography.labelSmall) },
+                                modifier = Modifier.testTag("speed_grader_filter_$fKey")
+                            )
+                        }
+                    }
+
+                    if (studentRoster.isEmpty()) {
+                        Surface(
+                            color = EmeraldContainer.copy(alpha = 0.35f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "All clear! No students match the selected queue filter.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = EmeraldDeep,
+                                modifier = Modifier.padding(14.dp)
+                            )
+                        }
+                    } else {
                     // Student Navigator Strip (Prev / Next + Quick Chips)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -317,6 +386,31 @@ fun StudentSpeedGraderDialog(
                             Text("Next")
                             Spacer(modifier = Modifier.width(4.dp))
                             Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Next student", modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    val nextUngradedIdx = remember(studentRoster, submissions, item.id, studentIdx) {
+                        val after = (studentIdx + 1 until studentRoster.size).firstOrNull { i ->
+                            val (uid, _, em) = studentRoster[i]
+                            val s = submissions.firstOrNull { sub ->
+                                sub.classworkId == item.id && matchesStudentIdentity(sub.studentUid, sub.studentEmail, uid, em)
+                            }
+                            s == null || s.parsedStatus == SubmissionStatus.SUBMITTED
+                        }
+                        after ?: studentRoster.indices.firstOrNull { i ->
+                            val (uid, _, em) = studentRoster[i]
+                            val s = submissions.firstOrNull { sub ->
+                                sub.classworkId == item.id && matchesStudentIdentity(sub.studentUid, sub.studentEmail, uid, em)
+                            }
+                            s == null || s.parsedStatus == SubmissionStatus.SUBMITTED
+                        }
+                    }
+                    if (nextUngradedIdx != null && nextUngradedIdx != studentIdx) {
+                        OutlinedButton(
+                            onClick = { studentIdx = nextUngradedIdx },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier.fillMaxWidth().height(40.dp).testTag("speed_grader_jump_ungraded")
+                        ) {
+                            Text("Jump to Next Ungraded (${studentRoster[nextUngradedIdx].second}) →", style = MaterialTheme.typography.labelMedium)
                         }
                     }
 
@@ -471,7 +565,7 @@ fun StudentSpeedGraderDialog(
                         }
                     }
 
-                    // 4-Criterion Evaluator Rubric
+                    // 4-Criterion Evaluator Rubric (Switchable Track: Tajweed / Python / General)
                     Surface(
                         color = EmeraldContainer.copy(alpha = 0.28f),
                         shape = RoundedCornerShape(14.dp),
@@ -485,7 +579,21 @@ fun StudentSpeedGraderDialog(
                                 fontWeight = FontWeight.Bold,
                                 color = EmeraldDeep
                             )
-                            val criteria = listOf("Tajweed & Clarity", "Accuracy", "Effort", "Adab")
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                listOf("TAJWEED" to "Tajweed", "PYTHON" to "Python & Sec", "GENERAL" to "General").forEach { (rKey, rLbl) ->
+                                    FilterChip(
+                                        selected = rubricTrack == rKey,
+                                        onClick = { rubricTrack = rKey },
+                                        label = { Text(rLbl, style = MaterialTheme.typography.labelSmall) },
+                                        modifier = Modifier.testTag("speed_grader_rubric_$rKey")
+                                    )
+                                }
+                            }
+                            val criteria = when (rubricTrack) {
+                                "PYTHON" -> listOf("Clean Python Syntax", ".env & Secret Safety", "Least-Privilege Intents", "Input & Error Guard")
+                                "GENERAL" -> listOf("Completeness", "Accuracy", "Presentation", "Adab & Timeliness")
+                                else -> listOf("Tajweed & Clarity", "Accuracy", "Effort", "Adab")
+                            }
                             criteria.forEachIndexed { idx, crit ->
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                                     Text(crit, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
@@ -532,12 +640,20 @@ fun StudentSpeedGraderDialog(
                         modifier = Modifier.fillMaxWidth().testTag("speed_grader_feedback_input")
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val chips = listOf(
-                            "MashaAllah, great work!",
-                            "Review Tajweed rules",
-                            "Late submission accepted",
-                            "Please add more detail"
-                        )
+                        val chips = when (rubricTrack) {
+                            "PYTHON" -> listOf(
+                                "Clean .env & least privilege!",
+                                "Move token to .env with os.getenv()",
+                                "Avoid eval() — validate input!",
+                                "Great Python command structure!"
+                            )
+                            else -> listOf(
+                                "MashaAllah, great work!",
+                                "Review Tajweed rules",
+                                "Late submission accepted",
+                                "Please add more detail"
+                            )
+                        }
                         itemsIndexed(chips) { _, chip ->
                             OutlinedButton(
                                 onClick = { feedbackText = chip },
@@ -602,6 +718,7 @@ fun StudentSpeedGraderDialog(
                         ) {
                             Text("Done", fontWeight = FontWeight.Bold)
                         }
+                    }
                     }
                 }
             }
@@ -738,7 +855,8 @@ fun StudentGradeDetailReportDialog(
     isStaff: Boolean,
     onDismiss: () -> Unit,
     onCopyParentReport: () -> Unit,
-    onGradeColumnForStudent: (CourseGradebookColumn) -> Unit
+    onGradeColumnForStudent: (CourseGradebookColumn) -> Unit,
+    onOpenWhatIfCalculator: (() -> Unit)? = null
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -779,6 +897,17 @@ fun StudentGradeDetailReportDialog(
                             )
                         }
                         Icon(Icons.Rounded.Assessment, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(28.dp))
+                    }
+                }
+
+                if (onOpenWhatIfCalculator != null && columns.isNotEmpty()) {
+                    OutlinedButton(
+                        onClick = onOpenWhatIfCalculator,
+                        modifier = Modifier.fillMaxWidth().height(44.dp).testTag("report_open_what_if_button")
+                    ) {
+                        Icon(Icons.Rounded.TrendingUp, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Run What-If Grade Simulator", fontWeight = FontWeight.SemiBold)
                     }
                 }
 
@@ -870,3 +999,365 @@ fun StudentGradeDetailReportDialog(
         }
     )
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun WhatIfGradeCalculatorDialog(
+    classroomTitle: String,
+    row: CourseGradebookStudentRow,
+    columns: List<CourseGradebookColumn>,
+    onDismiss: () -> Unit
+) {
+    val hypotheticalScores = remember(row.uid) { mutableStateMapOf<String, Long?>() }
+    var targetPct by remember { mutableIntStateOf(90) }
+    val projection = remember(row, columns, hypotheticalScores.toMap(), targetPct) {
+        computeWhatIfProjection(
+            row = row,
+            columns = columns,
+            hypotheticalScores = hypotheticalScores.toMap(),
+            targetPct = targetPct
+        )
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp,
+            modifier = Modifier
+                .fillMaxWidth(0.95f)
+                .padding(vertical = 12.dp)
+                .testTag("what_if_calculator_dialog")
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .padding(16.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.TrendingUp, contentDescription = null, tint = EmeraldPrimary)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("What-If Grade Simulator", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("${row.name} • $classroomTitle", style = MaterialTheme.typography.labelSmall, color = Slate600)
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close What-If Simulator")
+                    }
+                }
+
+                // Projection Summary Card
+                Surface(
+                    color = EmeraldContainer.copy(alpha = 0.5f),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.3f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Projected Course Grade", style = MaterialTheme.typography.labelSmall, color = EmeraldDeep)
+                                val projText = projection.projectedPct?.let { "$it% (${projection.projectedLetter})" } ?: "Pending"
+                                Text(projText, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = EmeraldDeep)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("Current: ${projection.currentPct?.let { "$it%" } ?: "—"}", style = MaterialTheme.typography.labelSmall, color = Slate600)
+                                projection.deltaPct?.let { delta ->
+                                    val prefix = if (delta > 0) "+" else ""
+                                    Text(
+                                        text = "Delta: $prefix$delta%",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (delta >= 0) EmeraldPrimary else RoseDanger
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = "Simulated Points: ${projection.earnedPoints}/${projection.possiblePoints} • Remaining Ungraded: ${projection.remainingPossiblePoints} pts",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Slate600
+                        )
+                    }
+                }
+
+                // Target Goal Advisor
+                Text("Target Goal Advisor", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Slate600)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf(90 to "90% (A)", 85 to "85% (B+)", 80 to "80% (B)", 70 to "70% (C)").forEach { (pct, label) ->
+                        FilterChip(
+                            selected = targetPct == pct,
+                            onClick = { targetPct = pct },
+                            label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Surface(
+                    color = SkyContainer.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val advice = when {
+                        projection.remainingPossiblePoints == 0L ->
+                            if ((projection.projectedPct ?: 0) >= targetPct) "All items scored — target $targetPct% achieved!"
+                            else "All items are currently scored. Try adjusting scores below to test retakes."
+                        (projection.neededRemainingAvgPct ?: 0) <= 0 ->
+                            "Great pace! You are already above $targetPct% even with minimal points remaining."
+                        (projection.neededRemainingAvgPct ?: 0) > 100 ->
+                            "Needs ${projection.neededRemainingAvgPct}% avg on remaining ${projection.remainingPossiblePoints} pts (above 100% — try fixing a missing item too)."
+                        else ->
+                            "You need ~${projection.neededRemainingAvgPct}% average across remaining ${projection.remainingPossiblePoints} pts to finish at $targetPct%."
+                    }
+                    Text(advice, style = MaterialTheme.typography.bodySmall, color = SkyInfo, modifier = Modifier.padding(10.dp))
+                }
+
+                // Bulk Presets
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = {
+                            columns.forEach { col ->
+                                val cell = row.cells[col.id]
+                                if (cell?.status != "EXCUSED" && cell?.score == null) {
+                                    hypotheticalScores[col.id] = ((col.maxPoints * 90L) / 100L)
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f).height(44.dp).testTag("what_if_fill_90_button")
+                    ) {
+                        Text("Fill Remaining 90%", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = { hypotheticalScores.clear() },
+                        modifier = Modifier.height(44.dp).testTag("what_if_reset_button")
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Reset What-If simulation", modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Reset", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+
+                // Per-Assignment What-If Controls
+                columns.forEach { col ->
+                    val cell = row.cells[col.id]
+                    val isExcused = cell?.status == "EXCUSED"
+                    val effectiveScore = if (hypotheticalScores.containsKey(col.id)) hypotheticalScores[col.id] else cell?.score
+                    Card(
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (hypotheticalScores.containsKey(col.id)) EmeraldPrimary else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("[${col.cwHwKind}] ${col.title}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                Text(
+                                    text = when {
+                                        isExcused -> "Excused"
+                                        effectiveScore != null -> "$effectiveScore/${col.maxPoints}"
+                                        else -> "Ungraded"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (hypotheticalScores.containsKey(col.id)) EmeraldPrimary else EmeraldDeep
+                                )
+                            }
+                            if (!isExcused) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                                    listOf(100, 90, 80, 70).forEach { pct ->
+                                        val pts = ((col.maxPoints * pct) / 100L).coerceIn(0L, col.maxPoints)
+                                        OutlinedButton(
+                                            onClick = { hypotheticalScores[col.id] = pts },
+                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                                            modifier = Modifier.weight(1f).height(34.dp)
+                                        ) {
+                                            Text("$pct%", style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                    if (hypotheticalScores.containsKey(col.id)) {
+                                        TextButton(
+                                            onClick = { hypotheticalScores.remove(col.id) },
+                                            contentPadding = PaddingValues(horizontal = 6.dp),
+                                            modifier = Modifier.height(34.dp)
+                                        ) {
+                                            Text("Undo", style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+data class StudyFlashcard(
+    val id: String,
+    val deck: String,
+    val prompt: String,
+    val answer: String
+)
+
+@Composable
+fun StudyFlashcardsDialog(
+    classroomTitle: String,
+    classworkItems: List<ClassworkItem>,
+    onDismiss: () -> Unit
+) {
+    val cards = remember(classroomTitle, classworkItems) {
+        buildList {
+            classworkItems.filter { it.title.isNotBlank() }.forEach { item ->
+                val ans = item.lessonContent.ifBlank {
+                    item.description.ifBlank { "Complete this ${item.parsedType.label.lowercase()} for up to ${item.maxPoints} pts." }
+                }
+                add(StudyFlashcard(id = "cw_${item.id}", deck = "Course", prompt = item.title, answer = ans))
+            }
+            add(StudyFlashcard("t_1", "Tajweed", "What is Ghunnah & how long is it held?", "A nasalized sound held for 2 counts on Noon (نّ) and Meem (مّ) Mushaddadah."))
+            add(StudyFlashcard("t_2", "Tajweed", "What is Qalqalah and which letters carry it?", "Echo/bouncing resonance on ق ط ب ج د (Qutub Jad) when carrying Sukoon."))
+            add(StudyFlashcard("t_3", "Tajweed", "How long is Madd Muttasil held?", "4 to 5 counts when a Madd letter is followed by Hamzah in the same word."))
+            add(StudyFlashcard("p_1", "Python & Security", "Why should Discord tokens live in .env instead of Python files?", "So secrets never leak into Git commits or screenshots. Load them via load_dotenv() and os.getenv(\"DISCORD_TOKEN\")."))
+            add(StudyFlashcard("p_2", "Python & Security", "Why avoid discord.Intents.all() in a student bot?", "Least Privilege: start with discord.Intents.default() and enable only intents your commands actually need."))
+            add(StudyFlashcard("p_3", "Python & Security", "Why is eval(user_input) dangerous in a Discord bot?", "Attackers can execute arbitrary Python/OS code. Use a safe parser or explicit command handlers + escape_mentions()."))
+        }
+    }
+
+    var deckFilter by remember { mutableStateOf("ALL") }
+    var shuffledSeed by remember { mutableIntStateOf(0) }
+    val activeCards = remember(cards, deckFilter, shuffledSeed) {
+        val filtered = if (deckFilter == "ALL") cards else cards.filter { it.deck.equals(deckFilter, ignoreCase = true) }
+        if (shuffledSeed == 0) filtered else filtered.shuffled(java.util.Random(shuffledSeed.toLong()))
+    }
+    var cardIdx by remember(deckFilter, shuffledSeed) { mutableIntStateOf(0) }
+    var isFlipped by remember(cardIdx, deckFilter, shuffledSeed) { mutableStateOf(false) }
+    val masteredIds = remember { mutableStateMapOf<String, Boolean>() }
+
+    val currentCard = activeCards.getOrNull(cardIdx)
+    val masteredCount = activeCards.count { masteredIds[it.id] == true }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Rounded.Style, contentDescription = null, tint = EmeraldPrimary)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Self-Study Flashcard Deck", fontWeight = FontWeight.Bold)
+                    Text("$classroomTitle • $masteredCount/${activeCards.size} mastered", style = MaterialTheme.typography.labelSmall, color = Slate600)
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+                LinearProgressIndicator(
+                    progress = { if (activeCards.isEmpty()) 0f else masteredCount.toFloat() / activeCards.size.toFloat() },
+                    color = EmeraldPrimary,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val deckCats = listOf("ALL" to "All", "Course" to "Course", "Tajweed" to "Tajweed", "Python & Security" to "Python & Sec")
+                    itemsIndexed(deckCats) { _, (k, lbl) ->
+                        FilterChip(
+                            selected = deckFilter == k,
+                            onClick = { deckFilter = k },
+                            label = { Text(lbl, style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+                if (currentCard == null) {
+                    Text("No cards in this deck yet.", style = MaterialTheme.typography.bodySmall, color = Slate600)
+                } else {
+                    Card(
+                        onClick = { isFlipped = !isFlipped },
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isFlipped) EmeraldContainer.copy(alpha = 0.55f) else SkyContainer.copy(alpha = 0.45f)
+                        ),
+                        border = BorderStroke(1.dp, if (isFlipped) EmeraldPrimary else SkyInfo),
+                        modifier = Modifier.fillMaxWidth().testTag("study_flashcard_surface")
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(16.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Surface(color = PureWhite, shape = RoundedCornerShape(50)) {
+                                    Text(
+                                        text = "${currentCard.deck} • Card ${cardIdx + 1}/${activeCards.size}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = EmeraldDeep,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.weight(1f))
+                                if (masteredIds[currentCard.id] == true) {
+                                    Icon(Icons.Rounded.CheckCircle, contentDescription = "Mastered", tint = EmeraldPrimary, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                            Text(
+                                text = if (isFlipped) "ANSWER / EXPLANATION" else "PROMPT (TAP TO FLIP)",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Slate600
+                            )
+                            Text(
+                                text = if (isFlipped) currentCard.answer else currentCard.prompt,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = {
+                                masteredIds[currentCard.id] = false
+                                isFlipped = false
+                                if (cardIdx < activeCards.lastIndex) cardIdx += 1 else cardIdx = 0
+                            },
+                            modifier = Modifier.weight(1f).height(44.dp).testTag("flashcard_learning_button")
+                        ) {
+                            Text("Still Learning", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
+                        Button(
+                            onClick = {
+                                masteredIds[currentCard.id] = true
+                                isFlipped = false
+                                if (cardIdx < activeCards.lastIndex) cardIdx += 1 else cardIdx = 0
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                            modifier = Modifier.weight(1f).height(44.dp).testTag("flashcard_mastered_button")
+                        ) {
+                            Text("Mastered ✓", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        TextButton(
+                            onClick = { if (cardIdx > 0) cardIdx -= 1 },
+                            enabled = cardIdx > 0
+                        ) { Text("← Prev") }
+                        TextButton(
+                            onClick = { shuffledSeed += 1 }
+                        ) {
+                            Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Shuffle")
+                        }
+                        TextButton(
+                            onClick = { if (cardIdx < activeCards.lastIndex) cardIdx += 1 },
+                            enabled = cardIdx < activeCards.lastIndex
+                        ) { Text("Next →") }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) { Text("Done") }
+        }
+    )
+}
+

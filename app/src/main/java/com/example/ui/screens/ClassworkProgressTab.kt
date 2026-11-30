@@ -41,8 +41,10 @@ import androidx.compose.material.icons.rounded.HistoryEdu
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -187,6 +189,8 @@ fun ClassworkProgressTab(
     var gradingFocusStudentUid by remember { mutableStateOf<String?>(null) }
     var gradingFocusStudentEmail by remember { mutableStateOf<String?>(null) }
     var showHowToGradeTutorial by remember { mutableStateOf(false) }
+    var showStudyFlashcards by remember { mutableStateOf(false) }
+    var whatIfTargetRow by remember { mutableStateOf<CourseGradebookStudentRow?>(null) }
     var selectedGradebookStudentRow by remember { mutableStateOf<CourseGradebookStudentRow?>(null) }
     var editingProgressTarget by remember { mutableStateOf<DailyProgressEntry?>(null) }
     val uriHandler = LocalUriHandler.current
@@ -321,8 +325,22 @@ fun ClassworkProgressTab(
                         Text("Guide", maxLines = 1)
                     }
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
             }
+            OutlinedButton(
+                onClick = { showStudyFlashcards = true },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .height(44.dp)
+                    .testTag("open_study_flashcards_button")
+            ) {
+                Icon(Icons.Rounded.Style, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Self-Study Flashcard Deck (Course • Tajweed • Python)", maxLines = 1)
+            }
+            Spacer(modifier = Modifier.height(6.dp))
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 when (classworkState) {
@@ -915,6 +933,9 @@ fun ClassworkProgressTab(
                 onOpenHowToGrade = {
                     showHowToGradeTutorial = true
                 },
+                onOpenWhatIfSimulator = { targetRow ->
+                    whatIfTargetRow = targetRow
+                },
                 onCopySummary = {
                     val summary = formatGradebookSummary(classroom.title, gradebook)
                     clipboardManager.setText(AnnotatedString(summary))
@@ -1081,7 +1102,38 @@ fun ClassworkProgressTab(
                     gradingFocusStudentEmail = freshRow.email
                     gradingClassworkItem = cw
                 }
+            },
+            onOpenWhatIfCalculator = {
+                selectedGradebookStudentRow = null
+                whatIfTargetRow = freshRow
             }
+        )
+    }
+
+    if (showStudyFlashcards) {
+        val cwItems = (classworkState as? UiState.Success)?.data.orEmpty().filter { !isClassLogEntry(it) }
+        StudyFlashcardsDialog(
+            classroomTitle = classroom.title,
+            classworkItems = cwItems,
+            onDismiss = { showStudyFlashcards = false }
+        )
+    }
+
+    whatIfTargetRow?.let { rowTarget ->
+        val cwItems = (classworkState as? UiState.Success)?.data.orEmpty()
+        val assessmentsList = (assessmentsState as? UiState.Success)?.data.orEmpty()
+        val proctorList = (proctorSessionsState as? UiState.Success)?.data.orEmpty()
+        val liveGradebook = remember(classroom, cwItems, submissions, assessmentsList, proctorList) {
+            buildCourseGradebook(classroom, cwItems, submissions, assessmentsList, proctorList)
+        }
+        val freshRow = liveGradebook.rows.firstOrNull {
+            matchesStudentIdentity(it.uid, it.email, rowTarget.uid, rowTarget.email)
+        } ?: rowTarget
+        WhatIfGradeCalculatorDialog(
+            classroomTitle = classroom.title,
+            row = freshRow,
+            columns = liveGradebook.columns,
+            onDismiss = { whatIfTargetRow = null }
         )
     }
 
@@ -2188,6 +2240,7 @@ private fun CourseGradebookSection(
     onOpenGradeColumn: (col: CourseGradebookColumn, studentUid: String?, studentEmail: String?) -> Unit,
     onOpenStudentReport: (CourseGradebookStudentRow) -> Unit,
     onOpenHowToGrade: () -> Unit,
+    onOpenWhatIfSimulator: (CourseGradebookStudentRow) -> Unit,
     onCopySummary: () -> Unit,
     onCopyCsv: () -> Unit,
     modifier: Modifier = Modifier
@@ -2297,6 +2350,19 @@ private fun CourseGradebookSection(
                                 Icon(Icons.Rounded.TableChart, contentDescription = "Copy Gradebook CSV", tint = EmeraldPrimary, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("Copy CSV", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                        val whatIfSeedRow = baseRows.firstOrNull()
+                        if (whatIfSeedRow != null && gradebook.columns.isNotEmpty()) {
+                            OutlinedButton(
+                                onClick = { onOpenWhatIfSimulator(whatIfSeedRow) },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
+                                modifier = Modifier.height(40.dp).testTag("gradebook_what_if_button")
+                            ) {
+                                Icon(Icons.Rounded.TrendingUp, contentDescription = "Open What-If Grade Simulator", tint = EmeraldPrimary, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("What-If", style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }

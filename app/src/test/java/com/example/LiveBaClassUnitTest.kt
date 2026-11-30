@@ -3,10 +3,13 @@ package com.example
 import com.example.data.bacwhw.BaCwHwClient
 import com.example.data.beta.BetaFeatureFlags
 import com.example.data.beta.PYTHON_BOT_STARTERS
+import com.example.data.beta.PYTHON_SECURITY_QUESTS
 import com.example.data.beta.analyzePythonDiscordBotSnippet
 import com.example.data.beta.buildDiagnosticBundle
+import com.example.data.beta.computeDiscordPermissionsInteger
 import com.example.data.beta.computePythonSecurityScore
 import com.example.data.beta.simulateDiscordBotCommand
+import com.example.data.beta.verifyPythonSecurityQuest
 import com.example.data.model.AssessmentQuiz
 import com.example.data.model.AttendanceRecord
 import com.example.data.model.AttendanceStatus
@@ -41,6 +44,7 @@ import com.example.ui.components.computeAttendanceTrends
 import com.example.ui.components.computeStudentDashboardMetrics
 import com.example.ui.components.computeStudentEarnedLeaderboard
 import com.example.ui.components.computeTargetGoalProgress
+import com.example.ui.components.computeWhatIfProjection
 import com.example.ui.components.formatGradebookCsv
 import com.example.ui.components.formatGradebookSummary
 import com.example.ui.components.formatStudentGradeReport
@@ -1053,6 +1057,112 @@ class LiveBaClassUnitTest {
             assertEquals("EXCUSED", parseSubmissionGradeTag(bilalSub))
             assertEquals("Excused due to illness", stripGradeTagPrefix(bilalSub.teacherFeedback))
         }
+    }
+
+    @Test
+    fun whatIfGradeProjectionComputesHypotheticalScoreDeltaAndGoalAdvisor() {
+        val classroom = Classroom(
+            id = "whatif_cls",
+            title = "Tajweed & Coding",
+            enrolledEmails = listOf("amina@bayaan.edu"),
+            studentUids = listOf("u_amina")
+        )
+        val cw1 = ClassworkItem(
+            id = "cw_1",
+            title = "Makharij Check",
+            itemType = ClassworkType.ASSIGNMENT.name,
+            maxPoints = 100L
+        )
+        val cw2 = ClassworkItem(
+            id = "cw_2",
+            title = "Discord Bot Quiz",
+            itemType = ClassworkType.ASSIGNMENT.name,
+            maxPoints = 100L
+        )
+        val subs = listOf(
+            ClassworkSubmission(
+                id = "s_1",
+                classworkId = "cw_1",
+                studentUid = "u_amina",
+                studentName = "Amina",
+                studentEmail = "amina@bayaan.edu",
+                status = SubmissionStatus.GRADED.name,
+                gradeScore = 80L
+            )
+        )
+        val gb = buildCourseGradebook(
+            classroom = classroom,
+            classworkItems = listOf(cw1, cw2),
+            submissions = subs,
+            assessments = emptyList(),
+            proctorSessions = emptyList()
+        )
+        val row = gb.rows.first()
+        assertEquals(80, row.overallPct)
+
+        // Without hypothetical score on cw_2, target 90% requires 100% on remaining 100 pts
+        val baselineProj = computeWhatIfProjection(
+            row = row,
+            columns = gb.columns,
+            hypotheticalScores = emptyMap(),
+            targetPct = 90
+        )
+        assertEquals(80, baselineProj.projectedPct)
+        assertEquals(100L, baselineProj.remainingPossiblePoints)
+        assertEquals(100, baselineProj.neededRemainingAvgPct)
+
+        // Simulating 100/100 on cw_2 lifts overall grade from 80% to 90% (+10%)
+        val simulatedProj = computeWhatIfProjection(
+            row = row,
+            columns = gb.columns,
+            hypotheticalScores = mapOf("cw_2" to 100L),
+            targetPct = 90
+        )
+        assertEquals(90, simulatedProj.projectedPct)
+        assertEquals("A-", simulatedProj.projectedLetter)
+        assertEquals(10, simulatedProj.deltaPct)
+        assertEquals(0L, simulatedProj.remainingPossiblePoints)
+        assertNull(simulatedProj.neededRemainingAvgPct)
+    }
+
+    @Test
+    fun pythonSecurityQuestsPermissionsAndExpandedBotCommandsWork() {
+        val defaultFlags = BetaFeatureFlags()
+        assertTrue(defaultFlags.dailyStudyTipEnabled)
+        assertFalse(defaultFlags.zenFocusModeEnabled)
+
+        val questEnv = PYTHON_SECURITY_QUESTS.first { it.id == "quest_env" }
+        val brokenCheck = verifyPythonSecurityQuest(questEnv.id, questEnv.starterCode)
+        assertFalse(brokenCheck.passed)
+        assertTrue(brokenCheck.failedChecks.any { it.contains("TOKEN", ignoreCase = true) })
+
+        val fixedEnvCode = """
+            import os
+            from dotenv import load_dotenv
+            import discord
+            from discord.ext import commands
+
+            load_dotenv()
+            TOKEN = os.getenv("DISCORD_TOKEN")
+            bot = commands.Bot(command_prefix="!", intents=discord.Intents.default())
+            if TOKEN:
+                bot.run(TOKEN)
+        """.trimIndent()
+        val fixedCheck = verifyPythonSecurityQuest(questEnv.id, fixedEnvCode)
+        assertTrue(fixedCheck.passed)
+        assertTrue(fixedCheck.failedChecks.isEmpty())
+
+        val (safeMask, safeRisk) = computeDiscordPermissionsInteger(setOf("send_messages", "read_history"))
+        assertEquals(2048L or 65536L, safeMask)
+        assertFalse(safeRisk)
+
+        val (adminMask, adminRisk) = computeDiscordPermissionsInteger(setOf("send_messages", "administrator"))
+        assertEquals(2048L or 8L, adminMask)
+        assertTrue(adminRisk)
+
+        assertTrue(simulateDiscordBotCommand("!check_env", fixedEnvCode).contains("PASSED"))
+        assertTrue(simulateDiscordBotCommand("!intents", fixedEnvCode).contains("Least-privilege"))
+        assertTrue(simulateDiscordBotCommand("!gitignore", fixedEnvCode).contains(".gitignore"))
     }
 }
 

@@ -407,3 +407,70 @@ fun formatGradebookCsv(classroomTitle: String, gradebook: CourseGradebookData): 
     }
     return lines.joinToString("\n")
 }
+
+data class WhatIfProjectionResult(
+    val currentPct: Int?,
+    val projectedPct: Int?,
+    val projectedLetter: String,
+    val earnedPoints: Long,
+    val possiblePoints: Long,
+    val deltaPct: Int?,
+    val remainingPossiblePoints: Long,
+    val neededRemainingAvgPct: Int?
+)
+
+fun computeWhatIfProjection(
+    row: CourseGradebookStudentRow,
+    columns: List<CourseGradebookColumn>,
+    hypotheticalScores: Map<String, Long?>,
+    targetPct: Int? = null
+): WhatIfProjectionResult {
+    var earned = 0L
+    var possible = 0L
+    var remainingPossible = 0L
+
+    columns.forEach { col ->
+        val cell = row.cells[col.id]
+        val isExcused = cell?.status == "EXCUSED"
+        val hasHypothetical = hypotheticalScores.containsKey(col.id)
+        val hypScore = hypotheticalScores[col.id]
+        when {
+            hasHypothetical && hypScore != null -> {
+                earned += hypScore.coerceIn(0L, col.maxPoints * 2L)
+                possible += col.maxPoints
+            }
+            !isExcused && cell?.score != null -> {
+                earned += cell.score.coerceIn(0L, col.maxPoints * 2L)
+                possible += col.maxPoints
+            }
+            !isExcused -> {
+                remainingPossible += col.maxPoints
+            }
+        }
+    }
+
+    val projectedPct = if (possible > 0L) {
+        ((earned * 100L) / possible).toInt().coerceIn(0, 100)
+    } else null
+    val currentPct = row.overallPct
+    val deltaPct = if (projectedPct != null && currentPct != null) projectedPct - currentPct else null
+
+    val neededAvg = if (targetPct != null && remainingPossible > 0L) {
+        val totalPossibleWithRemaining = possible + remainingPossible
+        val requiredTotalEarned = kotlin.math.ceil((targetPct.toDouble() / 100.0) * totalPossibleWithRemaining.toDouble()).toLong()
+        val neededPoints = (requiredTotalEarned - earned).coerceAtLeast(0L)
+        ((neededPoints * 100.0) / remainingPossible.toDouble()).let { kotlin.math.ceil(it).toInt() }
+    } else null
+
+    return WhatIfProjectionResult(
+        currentPct = currentPct,
+        projectedPct = projectedPct,
+        projectedLetter = gradeLetterFromPct(projectedPct),
+        earnedPoints = earned,
+        possiblePoints = possible,
+        deltaPct = deltaPct,
+        remainingPossiblePoints = remainingPossible,
+        neededRemainingAvgPct = neededAvg
+    )
+}
+

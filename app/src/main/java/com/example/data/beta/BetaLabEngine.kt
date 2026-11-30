@@ -14,7 +14,9 @@ data class BetaFeatureFlags(
     val devTelemetryEnabled: Boolean = false,
     val pythonSecurityLabEnabled: Boolean = true,
     val shortcutTipsEnabled: Boolean = false,
-    val compactUiEnabled: Boolean = true
+    val compactUiEnabled: Boolean = true,
+    val zenFocusModeEnabled: Boolean = false,
+    val dailyStudyTipEnabled: Boolean = true
 )
 
 data class DevTrackProfile(
@@ -43,6 +45,8 @@ object BetaLabPreferences {
     private const val KEY_PYTHON_LAB = "beta_python_lab"
     private const val KEY_SHORTCUTS = "beta_shortcut_tips"
     private const val KEY_COMPACT_UI = "beta_compact_ui"
+    private const val KEY_ZEN_FOCUS = "beta_zen_focus"
+    private const val KEY_DAILY_TIP = "beta_daily_tip"
 
     private const val KEY_DEV_TRACK = "dev_track"
     private const val KEY_DEV_EXP = "dev_experience"
@@ -59,7 +63,9 @@ object BetaLabPreferences {
             devTelemetryEnabled = prefs.getBoolean(KEY_TELEMETRY, false),
             pythonSecurityLabEnabled = prefs.getBoolean(KEY_PYTHON_LAB, true),
             shortcutTipsEnabled = prefs.getBoolean(KEY_SHORTCUTS, false),
-            compactUiEnabled = prefs.getBoolean(KEY_COMPACT_UI, true)
+            compactUiEnabled = prefs.getBoolean(KEY_COMPACT_UI, true),
+            zenFocusModeEnabled = prefs.getBoolean(KEY_ZEN_FOCUS, false),
+            dailyStudyTipEnabled = prefs.getBoolean(KEY_DAILY_TIP, true)
         )
     }
 
@@ -71,6 +77,8 @@ object BetaLabPreferences {
             KEY_PYTHON_LAB -> current.copy(pythonSecurityLabEnabled = !current.pythonSecurityLabEnabled)
             KEY_SHORTCUTS -> current.copy(shortcutTipsEnabled = !current.shortcutTipsEnabled)
             KEY_COMPACT_UI -> current.copy(compactUiEnabled = !current.compactUiEnabled)
+            KEY_ZEN_FOCUS -> current.copy(zenFocusModeEnabled = !current.zenFocusModeEnabled)
+            KEY_DAILY_TIP -> current.copy(dailyStudyTipEnabled = !current.dailyStudyTipEnabled)
             else -> current
         }
         saveFlags(context, updated)
@@ -88,6 +96,8 @@ object BetaLabPreferences {
             .putBoolean(KEY_PYTHON_LAB, flags.pythonSecurityLabEnabled)
             .putBoolean(KEY_SHORTCUTS, flags.shortcutTipsEnabled)
             .putBoolean(KEY_COMPACT_UI, flags.compactUiEnabled)
+            .putBoolean(KEY_ZEN_FOCUS, flags.zenFocusModeEnabled)
+            .putBoolean(KEY_DAILY_TIP, flags.dailyStudyTipEnabled)
             .apply()
         _flags.value = flags
     }
@@ -117,6 +127,8 @@ object BetaLabPreferences {
     const val FLAG_PYTHON_LAB = KEY_PYTHON_LAB
     const val FLAG_SHORTCUTS = KEY_SHORTCUTS
     const val FLAG_COMPACT_UI = KEY_COMPACT_UI
+    const val FLAG_ZEN_FOCUS = KEY_ZEN_FOCUS
+    const val FLAG_DAILY_TIP = KEY_DAILY_TIP
 }
 
 val PYTHON_BOT_STARTERS = listOf(
@@ -312,7 +324,24 @@ fun simulateDiscordBotCommand(
                 "[Security Shield]: Found ${issues.size} issue(s) (${issues.joinToString("; ") { it.title }})."
             }
         }
-        cmd == "!help" -> "Sandbox Commands: !ping, !schedule, !tajweed, !whoami, !security, !calc 2+2"
+        cmd == "!check_env" -> {
+            val safeEnv = code.contains("os.getenv") || code.contains("os.environ")
+            val hasHardcoded = HARDCODED_TOKEN_REGEX.containsMatchIn(code)
+            if (safeEnv && !hasHardcoded) {
+                "[Env Guard]: Secret check PASSED! Token stays safely in .env via os.getenv()."
+            } else {
+                "[Env Guard]: Warning! Use load_dotenv() + os.getenv(\"DISCORD_TOKEN\") and never hardcode tokens."
+            }
+        }
+        cmd == "!intents" -> {
+            if (INTENTS_ALL_REGEX.containsMatchIn(code)) {
+                "[Intents Check]: Over-privileged Intents.all() detected. Switch to Intents.default() + message_content = True."
+            } else {
+                "[Intents Check]: Least-privilege intents look clean!"
+            }
+        }
+        cmd == "!gitignore" -> "[Git Safety]: Always add `.env`, `__pycache__/`, and `*.db` to `.gitignore` before pushing!"
+        cmd == "!help" -> "Sandbox Commands: !ping, !schedule, !tajweed, !whoami, !security, !check_env, !intents, !gitignore, !calc 2+2"
         cmd.startsWith("!calc ") -> {
             val expr = cmd.removePrefix("!calc ").trim()
             if (!SAFE_MATH_REGEX.matches(expr)) {
@@ -323,7 +352,7 @@ fun simulateDiscordBotCommand(
                     .getOrElse { "Invalid math expression." }
             }
         }
-        else -> "[BayaanBot]: Unknown command \"$rawCmd\". Try !help, !ping, !schedule, !tajweed, !whoami, or !security."
+        else -> "[BayaanBot]: Unknown command \"$rawCmd\". Try !help, !ping, !check_env, !intents, !security, or !calc 2+2."
     }
 }
 
@@ -401,6 +430,8 @@ fun buildDiagnosticBundle(
         if (flags.devTelemetryEnabled) add("devTelemetry")
         if (flags.pythonSecurityLabEnabled) add("pythonSecurityLab")
         if (flags.shortcutTipsEnabled) add("shortcutTips")
+        if (flags.zenFocusModeEnabled) add("zenFocusMode")
+        if (flags.dailyStudyTipEnabled) add("dailyStudyTip")
     }
     val ts = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(Date())
     return listOf(
@@ -413,3 +444,165 @@ fun buildDiagnosticBundle(
         "Timestamp: $ts"
     ).joinToString("\n")
 }
+
+data class PythonSecurityQuest(
+    val id: String,
+    val title: String,
+    val goal: String,
+    val starterCode: String
+)
+
+data class PythonQuestVerification(
+    val questId: String,
+    val passed: Boolean,
+    val passedChecks: List<String>,
+    val failedChecks: List<String>
+)
+
+val PYTHON_SECURITY_QUESTS = listOf(
+    PythonSecurityQuest(
+        id = "quest_env",
+        title = "Quest 1: Zero-Secret .env Loading",
+        goal = "Remove the hardcoded bot token and load DISCORD_TOKEN with load_dotenv() + os.getenv().",
+        starterCode = """
+import os
+from dotenv import load_dotenv
+import discord
+from discord.ext import commands
+
+# Fix: load token from .env instead of hardcoding!
+TOKEN = "MTk4NjIy_HARDCODED_FAKE_TOKEN_123456"
+bot = commands.Bot(command_prefix="!", intents=discord.Intents.default())
+bot.run(TOKEN)
+        """.trimIndent()
+    ),
+    PythonSecurityQuest(
+        id = "quest_intents",
+        title = "Quest 2: Least-Privilege Intents",
+        goal = "Replace Intents.all() with discord.Intents.default() and enable only intents.message_content = True.",
+        starterCode = """
+import os, discord
+from discord.ext import commands
+
+# Fix: avoid requesting every Discord Gateway intent!
+intents = discord.Intents.all()
+bot = commands.Bot(command_prefix="!", intents=intents)
+bot.run(os.getenv("DISCORD_TOKEN", ""))
+        """.trimIndent()
+    ),
+    PythonSecurityQuest(
+        id = "quest_safe_cmd",
+        title = "Quest 3: Banish eval() & Escape Mentions",
+        goal = "Eliminate eval()/exec(), protect with @commands.has_role(...), and sanitize with discord.utils.escape_mentions(...).",
+        starterCode = """
+import os, discord
+from discord.ext import commands
+
+intents = discord.Intents.default()
+intents.message_content = True
+bot = commands.Bot(command_prefix="!", intents=intents)
+
+@bot.command()
+async def echo(ctx, *, text: str):
+    # Fix: never call eval() and escape @everyone mentions!
+    await ctx.send(eval(text))
+        """.trimIndent()
+    ),
+    PythonSecurityQuest(
+        id = "quest_cooldown",
+        title = "Quest 4: Spam Cooldown & Input Guard",
+        goal = "Add @commands.cooldown(...) and check message length (len(...)) before replying.",
+        starterCode = """
+import os, discord
+from discord.ext import commands
+
+intents = discord.Intents.default()
+intents.message_content = True
+bot = commands.Bot(command_prefix="!", intents=intents)
+
+@bot.command()
+async def dua(ctx, *, note: str):
+    # Fix: add @commands.cooldown(1, 5, commands.BucketType.user) and check len(note)
+    await ctx.send(discord.utils.escape_mentions(note))
+        """.trimIndent()
+    )
+)
+
+fun verifyPythonSecurityQuest(questId: String, code: String): PythonQuestVerification {
+    val passed = mutableListOf<String>()
+    val failed = mutableListOf<String>()
+    fun check(ok: Boolean, passMsg: String, failMsg: String) {
+        if (ok) passed += passMsg else failed += failMsg
+    }
+
+    when (questId) {
+        "quest_env" -> {
+            check(!HARDCODED_TOKEN_REGEX.containsMatchIn(code), "No hardcoded token string", "Remove hardcoded TOKEN string literal")
+            check(code.contains("load_dotenv"), "Uses load_dotenv()", "Call load_dotenv() to read .env locally")
+            check(code.contains("os.getenv") || code.contains("os.environ"), "Reads secret from os.getenv()", "Use os.getenv(\"DISCORD_TOKEN\")")
+        }
+        "quest_intents" -> {
+            check(!INTENTS_ALL_REGEX.containsMatchIn(code), "Removed Intents.all()", "Remove discord.Intents.all()")
+            check(code.contains("Intents.default()"), "Uses Intents.default()", "Start from discord.Intents.default()")
+            check(code.contains("message_content"), "Enables message_content only", "Set intents.message_content = True")
+        }
+        "quest_safe_cmd" -> {
+            check(!UNSAFE_EVAL_REGEX.containsMatchIn(code), "Removed eval()/exec()", "Delete eval() / exec() calls")
+            check(code.contains("escape_mentions"), "Uses escape_mentions()", "Wrap user text in discord.utils.escape_mentions(...)")
+            check(code.contains("has_role") || code.contains("has_permissions"), "Role/permission guard present", "Add @commands.has_role(...) guard")
+        }
+        "quest_cooldown" -> {
+            check(code.contains("commands.cooldown"), "Rate-limit cooldown added", "Add @commands.cooldown(1, 5, commands.BucketType.user)")
+            check(code.contains("len("), "Input length validation added", "Check len(note) <= 200 before sending")
+            check(code.contains("escape_mentions"), "Output mentions escaped", "Keep discord.utils.escape_mentions(...)")
+        }
+        else -> {
+            val issues = analyzePythonDiscordBotSnippet(code)
+            check(issues.isEmpty(), "Zero security issues found", "Resolve remaining security warnings")
+        }
+    }
+    return PythonQuestVerification(
+        questId = questId,
+        passed = failed.isEmpty(),
+        passedChecks = passed,
+        failedChecks = failed
+    )
+}
+
+data class DiscordPermissionOption(
+    val id: String,
+    val label: String,
+    val bitValue: Long,
+    val risky: Boolean = false
+)
+
+val DISCORD_BOT_PERMISSIONS = listOf(
+    DiscordPermissionOption("send_messages", "Send Messages", 2048L),
+    DiscordPermissionOption("read_history", "Read Message History", 65536L),
+    DiscordPermissionOption("embed_links", "Embed Links", 16384L),
+    DiscordPermissionOption("add_reactions", "Add Reactions", 64L),
+    DiscordPermissionOption("manage_messages", "Manage Messages (Mod)", 8192L),
+    DiscordPermissionOption("administrator", "Administrator (Avoid!)", 8L, risky = true)
+)
+
+fun computeDiscordPermissionsInteger(selectedIds: Set<String>): Pair<Long, Boolean> {
+    var mask = 0L
+    var hasRisky = false
+    DISCORD_BOT_PERMISSIONS.forEach { opt ->
+        if (opt.id in selectedIds) {
+            mask = mask or opt.bitValue
+            if (opt.risky) hasRisky = true
+        }
+    }
+    return mask to hasRisky
+}
+
+val BAYAAN_CODING_AND_STUDY_TIPS = listOf(
+    "Python Security Tip: Never commit `.env` to GitHub—put `.env` in `.gitignore` and use `os.getenv()`.",
+    "Discord Bot Tip: Always start with `discord.Intents.default()` instead of `Intents.all()` for least privilege.",
+    "Gradebook Tip: Use the What-If Calculator inside Gradebook to see exact scores needed to reach Honor Roll!",
+    "SpeedGrader Tip: Switch rubric tracks between Tajweed & Python Security and tap 1-4 to auto-calculate points.",
+    "Tajweed & Study Tip: Pair 25-minute Pomodoro blocks with the interactive Study Flashcard Deck before class.",
+    "Cyber Safety Tip: Never pass Discord user text into `eval()`—sanitize mentions with `discord.utils.escape_mentions()`."
+)
+

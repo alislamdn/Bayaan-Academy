@@ -34,6 +34,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -56,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -71,12 +73,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.beta.BetaLabPreferences
+import com.example.data.beta.DISCORD_BOT_PERMISSIONS
 import com.example.data.beta.DevTrackProfile
 import com.example.data.beta.PYTHON_BOT_STARTERS
+import com.example.data.beta.PYTHON_SECURITY_QUESTS
 import com.example.data.beta.analyzePythonDiscordBotSnippet
 import com.example.data.beta.buildDiagnosticBundle
+import com.example.data.beta.computeDiscordPermissionsInteger
 import com.example.data.beta.computePythonSecurityScore
 import com.example.data.beta.simulateDiscordBotCommand
+import com.example.data.beta.verifyPythonSecurityQuest
 import com.example.data.model.UserProfile
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberWarning
@@ -111,6 +117,10 @@ fun DevBetaLabScreen(
     var selectedStarterId by remember { mutableStateOf(PYTHON_BOT_STARTERS.first().id) }
     var pythonCode by remember { mutableStateOf(PYTHON_BOT_STARTERS.first().code) }
     var auditIssues by remember { mutableStateOf(analyzePythonDiscordBotSnippet(PYTHON_BOT_STARTERS.first().code)) }
+    var activeQuestId by remember { mutableStateOf(PYTHON_SECURITY_QUESTS.first().id) }
+    var questVerification by remember { mutableStateOf(verifyPythonSecurityQuest(PYTHON_SECURITY_QUESTS.first().id, PYTHON_BOT_STARTERS.first().code)) }
+    val completedQuests = remember { mutableStateMapOf<String, Boolean>() }
+    var selectedDiscordPerms by remember { mutableStateOf(setOf("send_messages", "read_history", "embed_links")) }
     var commandInput by remember { mutableStateOf("!ping") }
     val consoleLogs = remember {
         mutableStateListOf("Bayaan Python & Discord Security Lab ready! Pick a starter script or run !security.")
@@ -256,6 +266,16 @@ fun DevBetaLabScreen(
                                             BetaLabPreferences.FLAG_SHORTCUTS,
                                             "Productivity Shortcut Tips",
                                             betaFlags.shortcutTipsEnabled to "Displays helpful quick-navigation tips for tablets & Chromebooks."
+                                        ),
+                                        Triple(
+                                            BetaLabPreferences.FLAG_ZEN_FOCUS,
+                                            "Zen Focus Mode",
+                                            betaFlags.zenFocusModeEnabled to "Softens rank pressure and highlights a calm study focus badge in the workspace."
+                                        ),
+                                        Triple(
+                                            BetaLabPreferences.FLAG_DAILY_TIP,
+                                            "Daily Coding & Study Tip Strip",
+                                            betaFlags.dailyStudyTipEnabled to "Shows rotating Python security, Gradebook & Tajweed study tips you can tap to cycle."
                                         )
                                     ).forEach { (key, title, statePair) ->
                                         val (checked, desc) = statePair
@@ -430,8 +450,8 @@ fun DevBetaLabScreen(
                                     modifier = Modifier.padding(14.dp)
                                 ) {
                                     Text("Bot Command Simulator", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        listOf("!ping", "!schedule", "!tajweed", "!whoami", "!security", "!calc 2+2").forEach { cmd ->
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        listOf("!ping", "!schedule", "!tajweed", "!check_env", "!intents", "!gitignore", "!calc 2+2").forEach { cmd ->
                                             OutlinedButton(
                                                 onClick = {
                                                     commandInput = cmd
@@ -470,6 +490,183 @@ fun DevBetaLabScreen(
                                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                                             color = EmeraldContainer
                                         )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Guided Python & Discord Bot Security Quests
+                        item {
+                            val activeQuest = PYTHON_SECURITY_QUESTS.firstOrNull { it.id == activeQuestId } ?: PYTHON_SECURITY_QUESTS.first()
+                            val passedCount = completedQuests.values.count { it }
+                            Card(
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(14.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = "Coding Quests: Secure Discord Bots",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Surface(color = EmeraldContainer, shape = RoundedCornerShape(50)) {
+                                            Text(
+                                                text = "$passedCount/${PYTHON_SECURITY_QUESTS.size} Verified",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = EmeraldDeep,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        PYTHON_SECURITY_QUESTS.forEachIndexed { qIdx, q ->
+                                            val done = completedQuests[q.id] == true
+                                            FilterChip(
+                                                selected = activeQuestId == q.id,
+                                                onClick = {
+                                                    activeQuestId = q.id
+                                                    pythonCode = q.starterCode
+                                                    auditIssues = analyzePythonDiscordBotSnippet(q.starterCode)
+                                                    questVerification = verifyPythonSecurityQuest(q.id, q.starterCode)
+                                                },
+                                                label = { Text("${if (done) "✓ " else ""}Q${qIdx + 1}", style = MaterialTheme.typography.labelSmall) },
+                                                modifier = Modifier.testTag("python_quest_chip_${q.id}")
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        color = EmeraldContainer.copy(alpha = 0.35f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(10.dp)) {
+                                            Text(activeQuest.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = EmeraldDeep)
+                                            Text(activeQuest.goal, style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                pythonCode = activeQuest.starterCode
+                                                auditIssues = analyzePythonDiscordBotSnippet(activeQuest.starterCode)
+                                                questVerification = verifyPythonSecurityQuest(activeQuest.id, activeQuest.starterCode)
+                                            },
+                                            modifier = Modifier.weight(1f).height(44.dp)
+                                        ) {
+                                            Text("Load Broken Code", maxLines = 1)
+                                        }
+                                        Button(
+                                            onClick = {
+                                                val res = verifyPythonSecurityQuest(activeQuest.id, pythonCode)
+                                                questVerification = res
+                                                if (res.passed) {
+                                                    completedQuests[activeQuest.id] = true
+                                                    showMsg("Quest Verified! ${activeQuest.title}")
+                                                } else {
+                                                    showMsg("Fix ${res.failedChecks.size} check(s) in the editor above.")
+                                                }
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
+                                            modifier = Modifier.weight(1f).height(44.dp).testTag("verify_python_quest_button")
+                                        ) {
+                                            Text("Verify Solution", fontWeight = FontWeight.Bold, maxLines = 1)
+                                        }
+                                    }
+                                    questVerification.passedChecks.forEach { msg ->
+                                        Text("✓ $msg", style = MaterialTheme.typography.labelSmall, color = EmeraldDeep)
+                                    }
+                                    questVerification.failedChecks.forEach { msg ->
+                                        Text("• Fix: $msg", style = MaterialTheme.typography.labelSmall, color = RoseDanger)
+                                    }
+                                }
+                            }
+                        }
+
+                        // Least-Privilege Discord Permissions & .gitignore Safety Builder
+                        item {
+                            val (permMask, hasRiskyAdmin) = remember(selectedDiscordPerms) {
+                                computeDiscordPermissionsInteger(selectedDiscordPerms)
+                            }
+                            Card(
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.dp, if (hasRiskyAdmin) RoseDanger else MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(14.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = "Discord Bot Least-Privilege Permissions",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Surface(
+                                            color = if (hasRiskyAdmin) RoseContainer else EmeraldContainer,
+                                            shape = RoundedCornerShape(50)
+                                        ) {
+                                            Text(
+                                                text = "Mask: $permMask",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (hasRiskyAdmin) RoseDanger else EmeraldDeep,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+                                    if (hasRiskyAdmin) {
+                                        Surface(color = RoseContainer.copy(alpha = 0.6f), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                            Text(
+                                                text = "Security Warning: Administrator bypasses every channel lock! Only request exact permissions your bot needs.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = RoseDanger,
+                                                modifier = Modifier.padding(10.dp)
+                                            )
+                                        }
+                                    }
+                                    DISCORD_BOT_PERMISSIONS.forEach { opt ->
+                                        val checked = opt.id in selectedDiscordPerms
+                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                            Checkbox(
+                                                checked = checked,
+                                                onCheckedChange = { next ->
+                                                    selectedDiscordPerms = if (next) selectedDiscordPerms + opt.id else selectedDiscordPerms - opt.id
+                                                }
+                                            )
+                                            Text(
+                                                text = opt.label,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (opt.risky) RoseDanger else MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Text("+${opt.bitValue}", style = MaterialTheme.typography.labelSmall, color = Slate600)
+                                        }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                clipboard.setText(AnnotatedString(".env\n__pycache__/\n*.db\n.venv/\n"))
+                                                showMsg("Copied safe .gitignore template!")
+                                            },
+                                            modifier = Modifier.weight(1f).height(44.dp).testTag("copy_gitignore_button")
+                                        ) {
+                                            Text("Copy .gitignore", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                clipboard.setText(AnnotatedString("permissions = discord.Permissions($permMask)"))
+                                                showMsg("Copied discord.Permissions($permMask)!")
+                                            },
+                                            modifier = Modifier.weight(1f).height(44.dp).testTag("copy_discord_perms_button")
+                                        ) {
+                                            Text("Copy Permissions", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                        }
                                     }
                                 }
                             }
