@@ -7,10 +7,10 @@
   <meta name="description" content="Live BA class by Bayaan Academy — Made By Al-Islam MD. 100% Web Browser Portal with live classrooms, BA CW/HW, Bayaan Bucks Store, Bayaan Hub, and screen-share proctoring." />
   <meta name="author" content="Al-Islam MD" />
   <meta name="theme-color" content="#097752" />
-  <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=3" />
-  <link rel="icon" type="image/png" sizes="256x256" href="/bayaan-logo.png?v=3" />
-  <link rel="shortcut icon" href="/favicon.ico?v=3" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=3" />
+  <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=4" />
+  <link rel="icon" type="image/png" sizes="256x256" href="/bayaan-logo.png?v=4" />
+  <link rel="shortcut icon" href="/favicon.ico?v=4" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=4" />
   <title>Live BA class — Bayaan Academy • Made By Al-Islam MD</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -649,6 +649,8 @@
       CO_TEACHER: 'demo_coteacher_uid',
       STUDENT: 'demo_student_uid',
       PARENT: 'demo_parent_uid',
+      IT_LEAD: 'demo_it_lead_uid',
+      IT_DEV: 'demo_it_dev_uid',
     };
 
     const DEFAULT_GOOGLE_WEB_CLIENT_ID = '893023895595-rnvjt7bt9ugvqrg6h83edfb8mgbal0ub.apps.googleusercontent.com';
@@ -1091,6 +1093,7 @@
       { title: 'MS Arabic Level 1', description: 'Middle School division • Alphabet mastery, Sarf & Quranic roots.', division: 'MS', baCourseCode: 'BA-MS-103' },
       { title: 'HS Tafsir & Ulum al-Quran', description: 'High School division • Thematic Tafsir, Asbab al-Nuzul & seminar.', division: 'HS', baCourseCode: 'BA-HS-101' },
       { title: 'HS Fiqh & Contemporary Ethics', description: 'High School division • Usul al-Fiqh, community leadership & ethics.', division: 'HS', baCourseCode: 'BA-HS-102' },
+      { title: 'HS Python, Discord Bots & IT Lab', description: 'Ultimate Coding Class • Python 3, discord.py slash bots, .env secrets & IT security drills.', division: 'HS', baCourseCode: 'BA-IT-401' },
       { title: 'Tahfeez Al-Quran & Hifz Fluency', description: 'Tahfeez division • Daily Sabaq, Sabqi, Manzil & Tajweed mastery.', division: 'TAHFEEZ', baCourseCode: 'BA-TAHFEEZ-101' },
     ];
 
@@ -1849,6 +1852,12 @@
         badge: '🧪 Beta Tester',
         desc: 'Get early feature access, test Live Voice & WebRTC rooms, and log QA reports.',
       },
+      IT_SPECIALIST: {
+        id: 'IT_SPECIALIST',
+        label: 'In-Class IT Specialist',
+        badge: '🛠️ IT Specialist',
+        desc: 'Accepted by IT to help students during live classes & earn +100 BA Bucks per assist!',
+      },
       BOTH: {
         id: 'BOTH',
         label: 'Developer & Beta Lead',
@@ -1860,6 +1869,7 @@
     const DEV_BETA_SKILLS = [
       'Python Coding',
       'Discord Bots',
+      'In-Class IT Support',
       'Web / React JS',
       'Live Audio & WebRTC QA',
       'UI / UX Testing',
@@ -1868,6 +1878,7 @@
     ];
 
     const DEV_BETA_IT_TEAMS = [
+      'In-Class IT Specialists Desk',
       'Python & Discord Bots Squad',
       'Web Portal & React UI QA',
       'Live Voice & WebRTC Audio Team',
@@ -1883,7 +1894,7 @@
     };
 
     const resolveUserDevBetaProfile = (user, applications = []) => {
-      if (!user) return { activeApplication: null, latestApplication: null, isDeveloper: false, isBetaTester: false, badgeLabels: [] };
+      if (!user) return { activeApplication: null, latestApplication: null, isDeveloper: false, isBetaTester: false, isItSpecialist: false, badgeLabels: [] };
       const uid = String(user.uid || '');
       const emailLower = String(user.email || '').trim().toLowerCase();
       const matching = (applications || [])
@@ -1893,7 +1904,9 @@
       const latest = matching[0] || null;
       const isDeveloper = !!(approved && (approved.track === 'DEVELOPER' || approved.track === 'BOTH'));
       const isBetaTester = !!(approved && (approved.track === 'BETA_TESTER' || approved.track === 'BOTH'));
+      const isItSpecialist = !!(approved && (approved.track === 'IT_SPECIALIST' || approved.track === 'BOTH'));
       const badgeLabels = [];
+      if (isItSpecialist) badgeLabels.push('🛠️ IT Specialist');
       if (isDeveloper) badgeLabels.push('💻 Bayaan Dev');
       if (isBetaTester) badgeLabels.push('🧪 Beta Tester');
       return {
@@ -1901,6 +1914,7 @@
         latestApplication: latest,
         isDeveloper,
         isBetaTester,
+        isItSpecialist,
         badgeLabels,
       };
     };
@@ -1914,6 +1928,7 @@
       const approvedApps = apps.filter((a) => a.status === 'APPROVED');
       const approvedDevelopers = approvedApps.filter((a) => a.track === 'DEVELOPER' || a.track === 'BOTH').length;
       const approvedBetaTesters = approvedApps.filter((a) => a.track === 'BETA_TESTER' || a.track === 'BOTH').length;
+      const approvedItSpecialists = approvedApps.filter((a) => a.track === 'IT_SPECIALIST' || a.track === 'BOTH').length;
       const openBugReports = reps.filter((r) => r.status !== 'RESOLVED').length;
       return {
         totalApps: apps.length,
@@ -1923,6 +1938,7 @@
         approvedCount: approvedApps.length,
         approvedDevelopers,
         approvedBetaTesters,
+        approvedItSpecialists,
         openBugReports,
       };
     };
@@ -4228,6 +4244,30 @@
             linkedStudentEmail: demoStudentEmail,
             dailyProgressEnabled: true,
           },
+          {
+            uid: DEMO_UIDS.IT_LEAD,
+            name: 'Eng. Tariq Al-Kindi',
+            email: 'itlead@bayaan.edu',
+            role: 'ADMIN',
+            demoPreset: 'IT_LEAD',
+            division: 'ALL',
+            gradeLevel: 'IT Dept & BETA/DEV Desk Lead',
+            sectionLabel: 'Bayaan Academy IT Dept',
+            institutionName: 'Bayaan Academy',
+            dailyProgressEnabled: true,
+          },
+          {
+            uid: DEMO_UIDS.IT_DEV,
+            name: 'Hamza Siddiqui',
+            email: 'hamza.dev@bayaan.edu',
+            role: 'STUDENT',
+            demoPreset: 'IT_DEV',
+            division: 'HS',
+            gradeLevel: 'Grade 10',
+            sectionLabel: 'IT Dev Squad',
+            institutionName: 'Bayaan Academy',
+            dailyProgressEnabled: true,
+          },
         ],
         classrooms: [
           {
@@ -4412,6 +4452,70 @@
           },
           {
             ...baseClassFields,
+            id: 'hs_python_it_ultimate',
+            title: 'HS Python, Discord Bots & IT Lab',
+            description: 'Ultimate Coding Class • Python 3, discord.py slash bots, .env secrets, WebRTC QA & IT Security Drills.',
+            channelType: 'CLASS',
+            ownerId: DEMO_UIDS.IT_LEAD,
+            staffUids: [DEMO_UIDS.ADMIN, DEMO_UIDS.TEACHER, DEMO_UIDS.IT_LEAD],
+            studentUids: [DEMO_UIDS.STUDENT, DEMO_UIDS.IT_DEV, 'demo_zayd_uid'],
+            enrolledEmails: [demoStudentEmail, 'hamza.dev@bayaan.edu', 'zayd@bayaan.edu'],
+            approvedParentUids: [DEMO_UIDS.PARENT],
+            pinnedAnnouncementId: 'msg_it_1',
+            pinnedAnnouncementText: 'Welcome to the Ultimate Coding Class (BA-IT-401)! Report any portal bug in Dev & Beta to earn +50 Bayaan Bucks from the Bayaan BETA/DEV Desk.',
+            liveSessionActive: true,
+            liveHostName: 'Eng. Tariq Al-Kindi',
+            screenShareAllowedForStudents: true,
+            division: 'HS',
+            gradeLevel: 'Grade 10',
+            baCourseCode: 'BA-IT-401',
+            roomTheme: 'SAPPHIRE_SKY',
+            liveAgenda: [
+              { id: 'ag_it_1', title: '1. Python Variables, Functions & .env Secrets', done: true },
+              { id: 'ag_it_2', title: '2. Discord.py Least-Privilege OAuth2 & Slash Commands', done: false },
+              { id: 'ag_it_3', title: '3. Beta QA Bug Hunt (+50 Bayaan Bucks Bounty)', done: false },
+            ],
+            breakoutRooms: [
+              {
+                id: 'pod_it_1',
+                name: 'Bot Builders Pod',
+                topic: 'discord.py Command Tree & Intents Lab',
+                memberUids: [DEMO_UIDS.IT_DEV, DEMO_UIDS.STUDENT],
+                helpRequested: false,
+                messages: [
+                  { id: 'bm_it_1', senderName: 'Eng. Tariq Al-Kindi', text: 'Remember: never commit DISCORD_TOKEN in Python code — load os.getenv("DISCORD_TOKEN")!', createdAt: tAgo(12) },
+                ],
+              },
+              {
+                id: 'pod_it_2',
+                name: 'Cybersecurity & QA Pod',
+                topic: 'OAuth2 Scope Audit & Bug Triage',
+                memberUids: ['demo_zayd_uid'],
+                helpRequested: false,
+                messages: [],
+              },
+            ],
+            qnaQueue: [
+              {
+                id: 'qna_it_1',
+                authorUid: DEMO_UIDS.IT_DEV,
+                authorName: 'Hamza Siddiqui',
+                question: 'Why should we avoid Administrator (8) permission when inviting our class Discord bot?',
+                upvotedUids: [DEMO_UIDS.STUDENT, DEMO_UIDS.IT_DEV],
+                answered: true,
+                answerText: 'Least privilege keeps the server safe if a command bug happens — only check Send Messages, Read History, and Embed Links!',
+                createdAt: tAgo(9),
+              },
+            ],
+            activeFlashcard: {
+              id: 'fc_it_1',
+              prompt: 'Python Security Check: Where should your Discord Bot Token live?',
+              answer: 'In a local .env file listed in .gitignore, read at runtime with os.getenv("DISCORD_TOKEN")!',
+              revealedByUids: [],
+            },
+          },
+          {
+            ...baseClassFields,
             id: 'teacher_announcements',
             title: 'Teacher Announcements',
             description: 'Official school notices from Bayaan Academy faculty & leadership.',
@@ -4459,6 +4563,10 @@
           ],
           general_school_chat: [
             { id: 'msg_gs_1', senderId: DEMO_UIDS.ADMIN, senderName: 'Dr. Yusuf Rahman', senderRole: 'ADMIN', text: 'Welcome to Live BA class at Bayaan Academy! Keep respectful Adab in every channel.', pinned: false, createdAt: tAgo(120) },
+          ],
+          hs_python_it_ultimate: [
+            { id: 'msg_it_1', senderId: DEMO_UIDS.IT_LEAD, senderName: 'Eng. Tariq Al-Kindi', senderRole: 'ADMIN', text: 'Assalamu alaikum! Welcome to HS Python, Discord Bots & IT Lab (BA-IT-401). Try the Interactive OAuth2 Invite Builder & Bug Bounty (+50 Bayaan Bucks)!', pinned: true, createdAt: tAgo(32) },
+            { id: 'msg_it_2', senderId: DEMO_UIDS.IT_DEV, senderName: 'Hamza Siddiqui', senderRole: 'STUDENT', text: 'Just tested the Python discord.py slash command starter with os.getenv() — super clean!', pinned: false, createdAt: tAgo(14) },
           ],
         },
         classwork: {
@@ -4590,6 +4698,32 @@
               authorName: 'Ustadha Maryam Aziz',
             },
           ],
+          hs_python_it_ultimate: [
+            {
+              id: 'cw_it_1',
+              title: 'BA CW: Secure Python Discord Bot (.env & Intents)',
+              description: 'Audit and run a least-privilege discord.py slash bot without hardcoding tokens.',
+              itemType: 'LESSON',
+              resourceUrl: '',
+              dueDateLabel: 'In-Class Lab',
+              lessonContent: '1. Store DISCORD_TOKEN inside .env and add .env to .gitignore.\n2. Enable only non-privileged Intents unless needed.\n3. Compute your least-privilege Permissions Integer in the IT Live Demo tool.',
+              maxPoints: 50,
+              externalSource: 'BA_CW_HW',
+              authorName: 'Eng. Tariq Al-Kindi',
+            },
+            {
+              id: 'cw_it_2',
+              title: 'BA HW: Build a Bayaan Study Helper Command + Bug Bounty',
+              description: 'Submit your slash command code or log a verified Beta QA report (+50 Bayaan Bucks).',
+              itemType: 'ASSIGNMENT',
+              resourceUrl: '',
+              dueDateLabel: 'Due Thursday • BA CW/HW',
+              lessonContent: 'Write a @bot.tree.command for /ayah_quiz or /homework_ping using safe input validation and submit your script below.',
+              maxPoints: 100,
+              externalSource: 'BA_CW_HW',
+              authorName: 'Eng. Tariq Al-Kindi',
+            },
+          ],
         },
         submissions: {
           quran_tajweed: [
@@ -4682,6 +4816,22 @@
               updatedAt: tAgo(120),
             },
           ],
+          hs_python_it_ultimate: [
+            {
+              id: 'sub_it_hamza_1',
+              classworkId: 'cw_it_1',
+              classworkTitle: 'BA CW: Secure Python Discord Bot (.env & Intents)',
+              studentUid: DEMO_UIDS.IT_DEV,
+              studentName: 'Hamza Siddiqui',
+              studentEmail: 'hamza.dev@bayaan.edu',
+              responseText: 'Configured os.getenv("DISCORD_TOKEN") and least-privilege permissions integer 274877975552.',
+              attachmentUrl: '',
+              status: 'GRADED',
+              gradeScore: 98,
+              teacherFeedback: 'Awesome security hygiene, Hamza! Zero hardcoded secrets.',
+              updatedAt: tAgo(45),
+            },
+          ],
         },
         dailyProgress: {
           quran_tajweed: [
@@ -4734,6 +4884,19 @@
               questions: [
                 { prompt: 'Where did early Muslims gather privately to learn the Quran in Makkah?', options: ['Dar al-Arqam', 'Masjid Quba', 'Mount Uhud'], correctIndex: 0 },
                 { prompt: 'What title was Prophet Muhammad (pbuh) known by in Makkah for honesty?', options: ['Al-Amin', 'Al-Faruq', 'Dhun-Nurayn'], correctIndex: 0 },
+              ],
+            },
+          ],
+          hs_python_it_ultimate: [
+            {
+              id: 'quiz_it_1',
+              title: 'Python Bots & Cybersecurity Checkpoint',
+              description: 'Proctored coding & Discord bot safety assessment.',
+              proctorEnabled: true,
+              durationMinutes: 12,
+              questions: [
+                { prompt: 'How should a Python Discord bot read its secret BOT_TOKEN?', options: ['Hardcoded string in main.py', 'os.getenv("DISCORD_TOKEN") from .env', 'Posted in #general chat'], correctIndex: 1 },
+                { prompt: 'Which OAuth2 permission rule follows Least Privilege?', options: ['Grant Administrator (8)', 'Select only Send Messages, Read History & Embed Links', 'Share bot token with friends'], correctIndex: 1 },
               ],
             },
           ],
@@ -5113,13 +5276,16 @@
             githubOrPortfolio: 'https://github.com/bayaan-students/tajweed-helper',
             availability: '4 hrs/week after school',
             parentConsentConfirmed: true,
-            routedTo: { teacherAdminCenter: true, itDepartmentCenter: true },
+            routedTo: { teacherAdminCenter: true, itDepartmentCenter: true, bayaanBetaDevDesk: true },
+            peerVotes: {
+              [DEMO_UIDS.IT_DEV]: { voterUid: DEMO_UIDS.IT_DEV, voterName: 'Hamza Siddiqui', decision: 'ACCEPT', note: 'Great Python bot sample and super helpful in pod QA!', updatedAt: tAgo(65) },
+            },
             status: 'PENDING',
             teacherAdminReview: {
               decision: 'PENDING',
               reviewerName: '',
               reviewerRole: '',
-              note: 'Awaiting review in Teacher & Admin Center.',
+              note: 'Awaiting review in Teacher & Admin Center + Bayaan BETA/DEV Desk.',
               updatedAt: tAgo(90),
             },
             itDeptReview: {
@@ -5127,7 +5293,7 @@
               reviewerName: '',
               assignedTeam: 'Python & Discord Bots Squad',
               sandboxAccessLevel: 'Pending Clearance',
-              note: 'Queued in IT Department Center for technical vetting.',
+              note: 'Queued in Bayaan Academy BETA/DEV Desk for technical vetting.',
               updatedAt: tAgo(90),
             },
             isDemoOnly: true,
@@ -5150,7 +5316,10 @@
             githubOrPortfolio: 'https://github.com/bayaan-students/hifz-cards',
             availability: '5 hrs/week',
             parentConsentConfirmed: true,
-            routedTo: { teacherAdminCenter: true, itDepartmentCenter: true },
+            routedTo: { teacherAdminCenter: true, itDepartmentCenter: true, bayaanBetaDevDesk: true },
+            peerVotes: {
+              [DEMO_UIDS.STUDENT]: { voterUid: DEMO_UIDS.STUDENT, voterName: 'Amina Hassan', decision: 'ACCEPT', note: 'Her Surah flashcards helped me study!', updatedAt: tAgo(400) },
+            },
             status: 'APPROVED',
             teacherAdminReview: {
               decision: 'APPROVED',
@@ -5171,6 +5340,86 @@
             createdAt: tAgo(1500),
             updatedAt: tAgo(1100),
           },
+          {
+            id: 'devapp_demo_it_dev',
+            applicantUid: DEMO_UIDS.IT_DEV,
+            applicantName: 'Hamza Siddiqui',
+            applicantEmail: 'hamza.dev@bayaan.edu',
+            gradeLevel: 'Grade 10',
+            sectionLabel: 'IT Dev Squad',
+            division: 'HS',
+            track: 'BOTH',
+            skills: ['Python Coding', 'Discord Bots', 'Cybersecurity & Privacy', 'Live Audio & WebRTC QA'],
+            experienceLevel: 'Advanced Builder',
+            motivation: 'Building discord.py study reminder bots and verifying WebRTC classroom stability for Bayaan Academy.',
+            projectSample: 'BA-IT-401 Slash Command Study Bot + .env Secret Scanner.',
+            githubOrPortfolio: 'https://github.com/bayaan-students/ba-it-401-bot',
+            availability: '5 hrs/week',
+            parentConsentConfirmed: true,
+            routedTo: { teacherAdminCenter: true, itDepartmentCenter: true, bayaanBetaDevDesk: true },
+            peerVotes: {
+              student_mariam_uid: { voterUid: 'student_mariam_uid', voterName: 'Mariam Tariq', decision: 'ACCEPT', note: 'Super solid cybersecurity checks!', updatedAt: tAgo(500) },
+            },
+            status: 'APPROVED',
+            teacherAdminReview: {
+              decision: 'APPROVED',
+              reviewerName: 'Eng. Tariq Al-Kindi',
+              reviewerRole: 'ADMIN',
+              note: 'Top builder in BA-IT-401 Ultimate Coding Class.',
+              updatedAt: tAgo(900),
+            },
+            itDeptReview: {
+              decision: 'APPROVED',
+              reviewerName: 'Eng. Tariq Al-Kindi (BETA/DEV Desk)',
+              assignedTeam: 'Python & Discord Bots Squad',
+              sandboxAccessLevel: 'Full Developer Staging',
+              note: 'Cleared for Bayaan Dev & Beta Squad GC and IT Sandbox.',
+              updatedAt: tAgo(850),
+            },
+            isDemoOnly: true,
+            createdAt: tAgo(1200),
+            updatedAt: tAgo(850),
+          },
+          {
+            id: 'devapp_demo_it_specialist_zayd',
+            applicantUid: 'student_zayd_uid',
+            applicantName: 'Zayd Omar',
+            applicantEmail: 'zayd@bayaan.edu',
+            gradeLevel: 'Grade 8',
+            sectionLabel: 'Section A',
+            division: 'MS',
+            track: 'IT_SPECIALIST',
+            skills: ['In-Class IT Support', 'Live Audio & WebRTC QA', 'Python Coding'],
+            experienceLevel: 'Intermediate',
+            motivation: 'I can help classmates troubleshoot mic/speaker checks, screen sharing, and Python bot syntax right inside live classes!',
+            projectSample: 'In-Class Audio & Discord Token Troubleshooting Playbook.',
+            githubOrPortfolio: 'https://github.com/bayaan-students/it-specialist-checklist',
+            availability: 'During live MS & HS sessions',
+            parentConsentConfirmed: true,
+            routedTo: { teacherAdminCenter: true, itDepartmentCenter: true, bayaanBetaDevDesk: true },
+            peerVotes: {
+              [DEMO_UIDS.STUDENT]: { voterUid: DEMO_UIDS.STUDENT, voterName: 'Amina Hassan', decision: 'ACCEPT', note: 'Zayd always helps fix breakout mic issues fast!', updatedAt: tAgo(35) },
+            },
+            status: 'PENDING',
+            teacherAdminReview: {
+              decision: 'PENDING',
+              reviewerName: '',
+              reviewerRole: '',
+              note: 'Routed to Teacher & Admin + Bayaan BETA/DEV Desk for IT Specialist clearance.',
+              updatedAt: tAgo(50),
+            },
+            itDeptReview: {
+              decision: 'PENDING_IT_REVIEW',
+              reviewerName: '',
+              assignedTeam: 'In-Class IT Specialists Desk',
+              sandboxAccessLevel: 'Pending Clearance',
+              note: 'Ready for IT Department acceptance to unlock +100 BA Bucks in-class assists.',
+              updatedAt: tAgo(50),
+            },
+            isDemoOnly: true,
+            createdAt: tAgo(50),
+            updatedAt: tAgo(35),
+          },
         ],
         devBetaReports: [
           {
@@ -5184,10 +5433,40 @@
             title: 'Add keyboard shortcut legend for Laptop Studio dock',
             steps: 'Tested M/V/H/C keys across Chrome & Chromebook; works cleanly when not typing in chat.',
             status: 'RESOLVED',
-            itNote: 'Shipped in Live Classroom dock under Keys (?) button. JazakAllahu Khairan!',
+            bucksAwarded: 50,
+            itNote: 'Shipped in Live Classroom dock under Keys (?) button. +50 Bayaan Bucks awarded!',
             isDemoOnly: true,
             createdAt: tAgo(400),
             updatedAt: tAgo(180),
+          },
+        ],
+        devBetaGroupChat: [
+          {
+            id: 'dbgc_1',
+            senderUid: DEMO_UIDS.IT_LEAD,
+            senderName: 'Eng. Tariq Al-Kindi',
+            senderRole: 'IT Lead • BETA/DEV Desk',
+            tag: '#desk-ping',
+            text: 'Assalamu alaikum Dev & Beta Squad! Review fellow applicants in the directory, vote Accept/Deny (all still go to our Bayaan BETA/DEV Desk), and report bugs for +50 Bayaan Bucks!',
+            createdAt: tAgo(45),
+          },
+          {
+            id: 'dbgc_2',
+            senderUid: DEMO_UIDS.IT_DEV,
+            senderName: 'Hamza Siddiqui',
+            senderRole: 'IT Dev Squad',
+            tag: '#python-bot',
+            text: 'Just shared my BA-IT-401 slash command bot starter — remember to keep DISCORD_TOKEN in .env!',
+            createdAt: tAgo(22),
+          },
+          {
+            id: 'dbgc_3',
+            senderUid: 'student_mariam_uid',
+            senderName: 'Mariam Tariq',
+            senderRole: 'Bayaan Dev',
+            tag: '#beta-bug',
+            text: 'Earned +50 Bayaan Bucks for logging a keyboard shortcut QA report to the Bayaan BETA/DEV Desk!',
+            createdAt: tAgo(10),
           },
         ],
       };
@@ -5356,6 +5635,19 @@
           : {},
       devBetaApplications: Array.isArray(parsed.devBetaApplications) ? parsed.devBetaApplications : [],
       devBetaReports: Array.isArray(parsed.devBetaReports) ? parsed.devBetaReports : [],
+      devBetaGroupChat: Array.isArray(parsed.devBetaGroupChat)
+        ? parsed.devBetaGroupChat
+        : [
+            {
+              id: 'dbgc_boot_1',
+              senderUid: DEMO_UIDS.IT_LEAD,
+              senderName: 'Eng. Tariq Al-Kindi',
+              senderRole: 'IT Lead • BETA/DEV Desk',
+              tag: '#desk-ping',
+              text: 'Welcome to the Bayaan Dev & Beta Squad Group Chat! Collaborate with fellow applicants and log bugs for +50 Bayaan Bucks.',
+              createdAt: Date.now() - 600000,
+            },
+          ],
     });
 
     const loadStore = () => {
@@ -6084,9 +6376,10 @@
       // -----------------------------------------------------------------------
       // AUTH & BA CW/HW JOIN ACTIONS
       // -----------------------------------------------------------------------
-      const handleDemoLogin = (role) => {
-        const targetUid = DEMO_UIDS[role];
+      const handleDemoLogin = (roleOrPreset) => {
+        const targetUid = DEMO_UIDS[roleOrPreset];
         if (!targetUid) return;
+        const effectiveRole = roleOrPreset === 'IT_LEAD' ? 'ADMIN' : roleOrPreset === 'IT_DEV' ? 'STUDENT' : roleOrPreset;
         if (!storeRef.current.users.some((u) => u.uid === targetUid)) {
           const demoDefaults = createInitialStore().users.find((u) => u.uid === targetUid);
           if (demoDefaults) {
@@ -6094,21 +6387,53 @@
               ...prev,
               users: prev.users.some((u) => u.uid === targetUid) ? prev.users : [...prev.users, demoDefaults],
               classrooms: prev.classrooms.map((c) =>
-                c.isDemoOnly && role === 'CO_TEACHER' && !(c.staffUids || []).includes(targetUid)
+                c.isDemoOnly && roleOrPreset === 'CO_TEACHER' && !(c.staffUids || []).includes(targetUid)
                   ? { ...c, staffUids: [...(c.staffUids || []), targetUid] }
                   : c
               ),
             }));
           }
         }
+        if (roleOrPreset === 'IT_LEAD' || roleOrPreset === 'IT_DEV') {
+          const hasItClass = storeRef.current.classrooms.some((c) => c.id === 'hs_python_it_ultimate');
+          if (!hasItClass) {
+            const initData = createInitialStore();
+            const itClass = initData.classrooms.find((c) => c.id === 'hs_python_it_ultimate');
+            if (itClass) {
+              updateStore((prev) => ({
+                ...prev,
+                classrooms: [...prev.classrooms, itClass],
+                messages: { ...prev.messages, hs_python_it_ultimate: initData.messages.hs_python_it_ultimate || [] },
+                classwork: { ...prev.classwork, hs_python_it_ultimate: initData.classwork.hs_python_it_ultimate || [] },
+                submissions: { ...prev.submissions, hs_python_it_ultimate: initData.submissions.hs_python_it_ultimate || [] },
+                assessments: { ...prev.assessments, hs_python_it_ultimate: initData.assessments.hs_python_it_ultimate || [] },
+              }));
+            }
+          }
+          setSelectedClassId('hs_python_it_ultimate');
+        }
         setCurrentUserUid(targetUid);
         setUnlockedVaultUids({});
         setActiveQuiz(null);
         setLiveClassId('');
         setLiveMinimized(false);
-        setViewMode(role === 'PARENT' ? 'PARENT_GUARDIAN' : 'CLASSROOM');
+        setViewMode(
+          roleOrPreset === 'IT_LEAD'
+            ? 'IT_DEPT_CENTER'
+            : roleOrPreset === 'IT_DEV'
+            ? 'DEV_BETA_APPLY'
+            : effectiveRole === 'PARENT'
+            ? 'PARENT_GUARDIAN'
+            : 'CLASSROOM'
+        );
         setDivisionFilter('ALL');
-        notify(`Signed in as Demo ${formatRoleLabel(role)}`);
+        const label =
+          roleOrPreset === 'IT_LEAD'
+            ? 'IT Lead (BETA/DEV Desk)'
+            : roleOrPreset === 'IT_DEV'
+            ? 'IT Dev Squad (BA-IT-401)'
+            : `Demo ${formatRoleLabel(effectiveRole)}`;
+        notify(`Signed in as ${label}`);
       };
 
       const handleQuickSavedAccountLogin = (userObj) => {
@@ -6121,6 +6446,20 @@
         setDivisionFilter('ALL');
         setViewMode(userObj.role === 'PARENT' ? 'PARENT_GUARDIAN' : 'CLASSROOM');
         notify(`Signed in as ${userObj.name} (${formatRoleLabel(userObj.role)})`);
+      };
+
+      const handleSignOutUser = () => {
+        try { window.google?.accounts?.id?.disableAutoSelect?.(); } catch {}
+        try {
+          localStorage.removeItem('bayaan_active_uid');
+          sessionStorage.removeItem('bayaan_active_uid');
+        } catch {}
+        setCurrentUserUid('');
+        setUnlockedVaultUids({});
+        setActiveQuiz(null);
+        setLiveClassId('');
+        setLiveMinimized(false);
+        setShowManageAccountModal(false);
       };
 
       const handleProvisionStarterForCurrentUser = useCallback(() => {
@@ -8015,7 +8354,8 @@
           githubOrPortfolio: (githubOrPortfolio || '').trim(),
           availability: (availability || '').trim() || '2–4 hrs/week',
           parentConsentConfirmed: !!parentConsentConfirmed,
-          routedTo: { teacherAdminCenter: true, itDepartmentCenter: true },
+          routedTo: { teacherAdminCenter: true, itDepartmentCenter: true, bayaanBetaDevDesk: true },
+          peerVotes: existingIdx >= 0 ? (store.devBetaApplications[existingIdx].peerVotes || {}) : {},
           status: 'PENDING',
           teacherAdminReview: {
             decision: 'PENDING',
@@ -8029,7 +8369,7 @@
             reviewerName: '',
             assignedTeam: track === 'BETA_TESTER' ? 'Web Portal & React UI QA' : 'Python & Discord Bots Squad',
             sandboxAccessLevel: 'Pending Clearance',
-            note: 'Routed to Bayaan IT Department Center for technical & sandbox setup.',
+            note: 'Routed to Bayaan BETA/DEV Desk for technical & sandbox setup.',
             updatedAt: now,
           },
           isDemoOnly: isDemoSession,
@@ -8043,7 +8383,67 @@
           return { ...prev, devBetaApplications: nextList };
         });
         playPortalChime('celebrate', 0.6, false);
-        notify('🚀 Application sent to BOTH Bayaan Teacher & Admin Center and IT Department Center!');
+        notify('🚀 Sent to Fellow Applicants Directory + Bayaan BETA/DEV Desk (Teacher/Admin & IT Dept)!');
+      };
+
+      const handleStudentPeerVoteApp = ({ appId, decision = 'ACCEPT', note = '' }) => {
+        if (!currentUser) return;
+        const now = Date.now();
+        updateStore((prev) => ({
+          ...prev,
+          devBetaApplications: (prev.devBetaApplications || []).map((app) => {
+            if (app.id !== appId) return app;
+            const prevVotes = app.peerVotes || {};
+            return {
+              ...app,
+              routedTo: {
+                ...(app.routedTo || {}),
+                teacherAdminCenter: true,
+                itDepartmentCenter: true,
+                bayaanBetaDevDesk: true,
+              },
+              peerVotes: {
+                ...prevVotes,
+                [currentUser.uid]: {
+                  voterUid: currentUser.uid,
+                  voterName: currentUser.name,
+                  decision: decision === 'DENY' ? 'DENY' : 'ACCEPT',
+                  note: (note || '').trim(),
+                  updatedAt: now,
+                },
+              },
+              escalatedToBetaDevDeskAt: now,
+            };
+          }),
+        }));
+        playPortalChime('hand', 0.45, false);
+        notify(`Peer decision recorded (${decision === 'DENY' ? 'Deny' : 'Accept'}) — Application stays sent to Bayaan Academy BETA/DEV Desk!`);
+      };
+
+      const handleSendDevBetaGcMessage = ({ text = '', tag = '#general' }) => {
+        if (!currentUser) return false;
+        const clean = String(text || '').trim();
+        if (!clean) return false;
+        const roleLabel =
+          currentUser.demoPreset === 'IT_LEAD'
+            ? 'IT Lead • BETA/DEV Desk'
+            : currentUser.demoPreset === 'IT_DEV'
+            ? 'IT Dev Squad'
+            : myDevBetaProfile.badgeLabels[0] || formatRoleLabel(currentUser.role);
+        const msg = {
+          id: uidGen('dbgc'),
+          senderUid: currentUser.uid,
+          senderName: currentUser.name,
+          senderRole: roleLabel,
+          tag: tag || '#general',
+          text: clean,
+          createdAt: Date.now(),
+        };
+        updateStore((prev) => ({
+          ...prev,
+          devBetaGroupChat: [...(prev.devBetaGroupChat || []), msg].slice(-120),
+        }));
+        return true;
       };
 
       const handleTeacherAdminReviewApp = ({ appId, decision, note = '', awardCommendation = false }) => {
@@ -8170,6 +8570,7 @@
           return false;
         }
         const trackLabel = myDevBetaProfile.activeApplication?.track || currentUser.role;
+        const cleanTitle = title.trim();
         const report = {
           id: uidGen('devrep'),
           authorUid: currentUser.uid,
@@ -8178,10 +8579,11 @@
           authorTrack: trackLabel,
           category,
           severity,
-          title: title.trim(),
+          title: cleanTitle,
           steps: (steps || '').trim(),
           status: 'OPEN',
-          itNote: '',
+          bucksAwarded: 50,
+          itNote: 'Received by Bayaan Academy BETA/DEV Desk (+50 Bayaan Bucks bounty credited).',
           isDemoOnly: isDemoSession,
           createdAt: Date.now(),
           updatedAt: Date.now(),
@@ -8190,7 +8592,21 @@
           ...prev,
           devBetaReports: [report, ...(prev.devBetaReports || [])],
         }));
-        notify('🐞 Submitted report directly to Bayaan IT Department Center!');
+        recordBucksTx({
+          txType: 'AWARD',
+          amount: 50,
+          fromUid: 'bayaan_beta_dev_desk',
+          fromName: 'Bayaan BETA/DEV Desk',
+          fromEmail: 'desk@bayaan.academy',
+          toUid: currentUser.uid,
+          toName: currentUser.name,
+          toEmail: currentUser.email,
+          reason: `BETA/DEV Bug Bounty (+50 BB): ${cleanTitle}`,
+          classId: 'bayaan_beta_dev_desk',
+          classTitle: 'Bayaan BETA/DEV Desk',
+        });
+        playPortalChime('celebrate', 0.65, false);
+        notify('🐞 Sent to Bayaan BETA/DEV Desk! Earned +50 Bayaan Bucks!');
         return true;
       };
 
@@ -8346,9 +8762,9 @@
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <img
-                    src="/bayaan-logo.png?v=3"
+                    src="/bayaan-logo.png?v=4"
                     alt="Bayaan Academy Logo"
-                    className="w-10 h-10 rounded-xl object-cover shadow-sm border border-white/25 bg-emerald-800 shrink-0"
+                    className="w-10 h-10 rounded-xl object-cover shadow-sm border border-white/25 bg-white shrink-0"
                   />
                   <div className="min-w-0">
                     <h1 className="font-bold text-base leading-tight">Live BA class</h1>
@@ -8409,7 +8825,7 @@
                   type="button"
                   onClick={() => setShowManageAccountModal(true)}
                   className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-white/20 hover:bg-white/30 text-white shrink-0"
-                  title="Manage Account, Themes & Display Modes"
+                  title="Manage Account, Switch Roles, Themes & Display Modes"
                 >
                   ⚙️ Account
                 </button>
@@ -8418,8 +8834,8 @@
 
             <div className="flex-1 overflow-y-auto p-3 space-y-4">
               {isDemoSession && (
-                <div className="bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Demo Sandbox Switch</p>
+                <div className="bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Demo Sandbox Switch</p>
                   <div className="grid grid-cols-5 gap-1">
                     {[
                       { role: 'ADMIN', short: 'Admin' },
@@ -8432,9 +8848,27 @@
                         key={item.role}
                         onClick={() => handleDemoLogin(item.role)}
                         className={`py-1 rounded-lg text-[10px] font-bold transition ${
-                          currentUser.role === item.role
+                          currentUser.role === item.role && !currentUser.demoPreset
                             ? 'bg-emerald-600 text-white shadow-sm'
                             : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                        }`}
+                      >
+                        {item.short}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1">
+                    {[
+                      { role: 'IT_LEAD', short: '🖥️ IT Lead' },
+                      { role: 'IT_DEV', short: '💻 IT Dev' },
+                    ].map((item) => (
+                      <button
+                        key={item.role}
+                        onClick={() => handleDemoLogin(item.role)}
+                        className={`py-1 rounded-lg text-[10px] font-extrabold transition ${
+                          currentUser.demoPreset === item.role
+                            ? 'bg-sky-600 text-white shadow-sm'
+                            : 'bg-sky-50 dark:bg-sky-950/40 text-sky-900 dark:text-sky-200 border border-sky-200 dark:border-sky-800 hover:border-sky-400'
                         }`}
                       >
                         {item.short}
@@ -8846,18 +9280,7 @@
                   </button>
                 )}
                 <button
-                  onClick={() => {
-                    try { window.google?.accounts?.id?.disableAutoSelect?.(); } catch {}
-                    try {
-                      localStorage.removeItem('bayaan_active_uid');
-                      sessionStorage.removeItem('bayaan_active_uid');
-                    } catch {}
-                    setCurrentUserUid('');
-                    setUnlockedVaultUids({});
-                    setActiveQuiz(null);
-                    setLiveClassId('');
-                    setLiveMinimized(false);
-                  }}
+                  onClick={handleSignOutUser}
                   className="flex-1 py-2 px-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-rose-50 hover:text-rose-700 text-xs font-semibold"
                 >
                   Sign Out
@@ -9418,6 +9841,8 @@
                 profile={myDevBetaProfile}
                 applications={visibleDevBetaApps}
                 reports={visibleDevBetaReports}
+                gcMessages={store.devBetaGroupChat || []}
+                bucksBalance={myBucksBalance}
                 betaFlags={betaFlags}
                 relayStatus={relayStatus}
                 classroomsCount={allClassItems.length}
@@ -9431,9 +9856,15 @@
                   notify('Reset Beta flags to defaults.');
                 }}
                 onSubmitApplication={handleSubmitDevBetaApplication}
+                onPeerVoteApp={handleStudentPeerVoteApp}
+                onSendGcMessage={handleSendDevBetaGcMessage}
                 onSubmitReport={handleSubmitDevBetaReport}
                 onOpenTeacherAdminCenter={() => setViewMode('TEACHER_ADMIN_CENTER')}
                 onOpenItDeptCenter={() => setViewMode('IT_DEPT_CENTER')}
+                onOpenUltimateClass={() => {
+                  setSelectedClassId('hs_python_it_ultimate');
+                  setViewMode('CLASSROOM');
+                }}
                 notify={notify}
               />
             ) : viewMode === 'TEACHER_ADMIN_CENTER' && isStaff ? (
@@ -10258,13 +10689,25 @@
               uiTheme={uiTheme}
               uiMode={uiMode}
               liteMode={liteMode}
+              compactScale={!!betaFlags.betaCompactScale}
               targetGrade={studentTargetGrade}
               devBetaProfile={myDevBetaProfile}
+              bucksBalance={myBucksBalance}
+              savedAccounts={(store.users || []).filter((u) => !Object.values(DEMO_UIDS).includes(u.uid))}
               onChangeTheme={(t) => { setUiTheme(t); notify(`🎨 Theme changed to ${t}`); }}
               onChangeMode={(m) => { setUiMode(m); notify(`Display mode: ${m}`); }}
               onToggleLite={() => setLiteMode((v) => !v)}
+              onToggleCompactScale={() => {
+                handleToggleBetaFlag('betaCompactScale');
+                notify(!betaFlags.betaCompactScale ? '📐 Compact Scale (85%) active!' : '🔍 Standard Scale (100%) active.');
+              }}
               onSaveProfile={handleUpdateAccountProfile}
               onSaveTargetGrade={handleUpdateTargetGrade}
+              onSwitchDemo={handleDemoLogin}
+              onSwitchAccount={(acc) => {
+                setShowManageAccountModal(false);
+                handleQuickSavedAccountLogin(acc);
+              }}
               onOpenBucksVault={() => {
                 setShowManageAccountModal(false);
                 setViewMode('BUCKS_CENTER');
@@ -10273,6 +10716,22 @@
                 setShowManageAccountModal(false);
                 setViewMode('DEV_BETA_APPLY');
               }}
+              onOpenItDeptCenter={() => {
+                setShowManageAccountModal(false);
+                setViewMode('IT_DEPT_CENTER');
+              }}
+              onExportBackup={() => {
+                const payload = JSON.stringify({
+                  exportedAt: new Date().toISOString(),
+                  account: currentUser,
+                  classroomsCount: allClassItems.length,
+                  bucksBalance: myBucksBalance,
+                  devBetaProfile: myDevBetaProfile,
+                }, null, 2);
+                copyToClipboard(payload);
+                notify('📋 Copied Account & Portal JSON Summary!');
+              }}
+              onSignOut={handleSignOutUser}
               onClose={() => setShowManageAccountModal(false)}
             />
           )}
@@ -10394,6 +10853,11 @@
                 polls={store.polls[liveClassroom.id] || []}
                 liteMode={liteMode}
                 relayStatus={relayStatus}
+                devBetaApplications={visibleDevBetaApps}
+                onOpenDevBetaApply={() => {
+                  setLiveMinimized(true);
+                  setViewMode('DEV_BETA_APPLY');
+                }}
                 initialProctorScreenStream={preLiveScreenStream}
                 onClearInitialProctorStream={() => setPreLiveScreenStream(null)}
                 onUpdateClassroom={(fn) => updateClassroom(liveClassroom.id, fn)}
@@ -10735,9 +11199,9 @@
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <img
-                    src="/bayaan-logo.png?v=3"
+                    src="/bayaan-logo.png?v=4"
                     alt="Bayaan Academy Logo"
-                    className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl object-cover shadow-md border-2 border-white/25 bg-emerald-800 shrink-0"
+                    className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl object-cover shadow-md border-2 border-white/25 bg-white shrink-0"
                   />
                   <div className="min-w-0">
                     <div className="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-bold mb-1">
@@ -10792,28 +11256,34 @@
             <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 sm:p-4 shadow-sm space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-sm font-extrabold">1-Click Demo Sandbox</h2>
+                  <h2 className="text-sm font-extrabold">1-Click Demo Sandbox &amp; IT Demos</h2>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Preview all 5 academy roles instantly, or sign in with Google / school email below.
+                    Preview all 5 academy roles plus IT Lead &amp; IT Dev Ultimate Coding Class (BA-IT-401) instantly.
                   </p>
                 </div>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
                 {[
-                  { role: 'ADMIN', label: 'Demo: Admin', sub: 'Dr. Yusuf', icon: '🛡️' },
-                  { role: 'TEACHER', label: 'Demo: Teacher', sub: 'Ustadha Maryam', icon: '🎓' },
-                  { role: 'CO_TEACHER', label: 'Demo: Co-Teacher', sub: 'Ustadh Bilal', icon: '👩‍🏫' },
-                  { role: 'STUDENT', label: 'Demo: Student', sub: 'Amina Hassan', icon: '📖' },
-                  { role: 'PARENT', label: 'Demo: Parent', sub: 'Brother Tariq', icon: '👪' },
+                  { role: 'ADMIN', label: 'Demo: Admin', sub: 'Dr. Yusuf', icon: '🛡️', it: false },
+                  { role: 'TEACHER', label: 'Demo: Teacher', sub: 'Ustadha Maryam', icon: '🎓', it: false },
+                  { role: 'CO_TEACHER', label: 'Demo: Co-Teacher', sub: 'Ustadh Bilal', icon: '👩‍🏫', it: false },
+                  { role: 'STUDENT', label: 'Demo: Student', sub: 'Amina Hassan', icon: '📖', it: false },
+                  { role: 'PARENT', label: 'Demo: Parent', sub: 'Brother Tariq', icon: '👪', it: false },
+                  { role: 'IT_LEAD', label: 'Demo: IT Lead', sub: 'BETA/DEV Desk', icon: '🖥️', it: true },
+                  { role: 'IT_DEV', label: 'Demo: IT Dev', sub: 'BA-IT-401 Class', icon: '💻', it: true },
                 ].map((b) => (
                   <button
                     key={b.role}
                     onClick={() => onDemoLogin(b.role)}
-                    className="p-2.5 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/30 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 text-left transition flex items-center gap-2 group"
+                    className={`p-2.5 rounded-xl border text-left transition flex items-center gap-2 group ${
+                      b.it
+                        ? 'border-sky-300 dark:border-sky-800 bg-sky-50/80 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-950/70'
+                        : 'border-emerald-200 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/30 hover:bg-emerald-100 dark:hover:bg-emerald-950/60'
+                    }`}
                   >
                     <span className="text-lg shrink-0">{b.icon}</span>
                     <div className="min-w-0">
-                      <div className="font-bold text-xs text-emerald-950 dark:text-emerald-200 group-hover:text-emerald-700 truncate">{b.label}</div>
+                      <div className={`font-bold text-xs truncate ${b.it ? 'text-sky-950 dark:text-sky-200' : 'text-emerald-950 dark:text-emerald-200 group-hover:text-emerald-700'}`}>{b.label}</div>
                       <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{b.sub}</div>
                     </div>
                   </button>
@@ -19099,6 +19569,7 @@
     // =========================================================================
     function LiveClassroomRoom({
       classroom, user, users, messages, polls, liteMode, relayStatus = 'LOCAL',
+      devBetaApplications = [], onOpenDevBetaApply = null,
       initialProctorScreenStream = null, onClearInitialProctorStream,
       onUpdateClassroom, onUpdateMessages, onUpdatePolls, onAwardBucks, onRecordLiveAttendance, onSaveTranscriptToLog,
       onMinimize, onLeave, onEndForAll, notify,
@@ -19117,7 +19588,28 @@
         !(classroom.admittedLiveUids || []).includes(user.uid) &&
         !(classroom.liveParticipants || []).some((p) => p.uid === user.uid);
 
+      const approvedItSpecialists = (devBetaApplications || []).filter(
+        (a) => a.status === 'APPROVED' && (a.track === 'IT_SPECIALIST' || a.track === 'BOTH')
+      );
+      const amApprovedItSpecialist = approvedItSpecialists.some(
+        (a) =>
+          a.applicantUid === user.uid ||
+          (user.email && (a.applicantEmail || '').trim().toLowerCase() === user.email.trim().toLowerCase())
+      );
+      const myItSpecialistApp = (devBetaApplications || []).find(
+        (a) =>
+          (a.track === 'IT_SPECIALIST' || a.track === 'BOTH') &&
+          (a.applicantUid === user.uid ||
+            (user.email && (a.applicantEmail || '').trim().toLowerCase() === user.email.trim().toLowerCase()))
+      );
+      const itHelpTickets = classroom.itHelpTickets || [];
+      const openItTickets = itHelpTickets.filter((t) => t.status !== 'RESOLVED');
+
       const [cameraOn, setCameraOn] = useState(false);
+      const [showItHelpPanel, setShowItHelpPanel] = useState(false);
+      const [itHelpTopic, setItHelpTopic] = useState('Audio / Mic Setup');
+      const [itHelpDetails, setItHelpDetails] = useState('');
+      const [itHelpedTargetUid, setItHelpedTargetUid] = useState('');
       const [showAudioTestModal, setShowAudioTestModal] = useState(false);
       const [camStatus, setCamStatus] = useState('OFF'); // 'OFF' | 'ON' | 'PERMISSION_DENIED'
       const [micOn, setMicOn] = useState(() => !(!isStaff && classroom.autoMuteOnJoin));
@@ -22151,6 +22643,287 @@
               </div>
             )}
 
+            {/* In-Class IT Specialist Support Desk (+100 BA Bucks per Student Assist) */}
+            {showItHelpPanel && (
+              <div className="p-4 rounded-2xl bg-gradient-to-br from-slate-900 via-sky-950/60 to-emerald-950/40 border border-sky-500/70 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-extrabold text-sky-300">
+                        🛠️ In-Class IT Specialist Help Desk
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-amber-400 text-amber-950 text-[10px] font-extrabold">
+                        🪙 +100 BA Bucks / Assist
+                      </span>
+                      {amApprovedItSpecialist && (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-500 text-emerald-950 text-[10px] font-extrabold">
+                          ✅ Approved IT Specialist
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-300 mt-0.5">
+                      Accepted IT Specialists help classmates in class (mic, camera, Discord bot, links) and automatically earn <strong>+100 Bayaan Bucks</strong> every time they help!
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowItHelpPanel(false)}
+                    className="text-xs text-slate-400 hover:text-white px-2 py-1"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="text-slate-400 font-bold">Accepted IT Specialists:</span>
+                  {approvedItSpecialists.length === 0 ? (
+                    <span className="text-slate-400">None approved yet — IT can accept applicants in BETA/DEV Desk!</span>
+                  ) : (
+                    approvedItSpecialists.map((sp) => (
+                      <span key={sp.id} className="px-2 py-0.5 rounded-full bg-sky-900/70 border border-sky-500/50 text-sky-100 font-bold">
+                        🛠️ {sp.applicantName}
+                      </span>
+                    ))
+                  )}
+                </div>
+
+                <div className="grid lg:grid-cols-2 gap-3">
+                  {/* Request In-Class Help */}
+                  <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
+                    <p className="text-xs font-extrabold text-white">🙋 Request Tech Help During Class</p>
+                    <div className="grid sm:grid-cols-2 gap-2">
+                      <select
+                        value={itHelpTopic}
+                        onChange={(e) => setItHelpTopic(e.target.value)}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+                      >
+                        <option value="Audio / Mic Setup">Audio / Mic Setup</option>
+                        <option value="Camera / Screen Share">Camera / Screen Share</option>
+                        <option value="Python / Discord Bot Debug">Python / Discord Bot Debug</option>
+                        <option value="BA CW/HW Join Link">BA CW/HW Join Link</option>
+                      </select>
+                      <input
+                        value={itHelpDetails}
+                        onChange={(e) => setItHelpDetails(e.target.value)}
+                        placeholder="Quick note (e.g., mic echo in pod 2)"
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const ticket = {
+                          id: uidGen('ithelp'),
+                          requesterUid: user.uid,
+                          requesterName: user.name,
+                          topic: itHelpTopic,
+                          details: itHelpDetails.trim() || `Needs help with ${itHelpTopic}`,
+                          status: 'OPEN',
+                          createdAt: Date.now(),
+                        };
+                        onUpdateClassroom((c) => ({
+                          ...c,
+                          itHelpTickets: [ticket, ...(c.itHelpTickets || [])],
+                        }));
+                        setItHelpDetails('');
+                        playPortalChime('hand', speakerVolume, speakerMuted);
+                        notify('🙋 Tech help request posted for In-Class IT Specialists!');
+                      }}
+                      className="w-full py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold"
+                    >
+                      🙋 Request IT Specialist Help in Class
+                    </button>
+                  </div>
+
+                  {/* Accepted IT Specialist / Staff Assist & +100 BA Bucks */}
+                  <div className="p-3 rounded-xl bg-slate-950/80 border border-emerald-700/60 space-y-2">
+                    <p className="text-xs font-extrabold text-emerald-300">
+                      🛠️ Help a Student in Class (+100 BA Bucks)
+                    </p>
+                    {amApprovedItSpecialist || isStaff ? (
+                      <>
+                        <div className="flex flex-wrap gap-2">
+                          <select
+                            value={itHelpedTargetUid}
+                            onChange={(e) => setItHelpedTargetUid(e.target.value)}
+                            className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+                          >
+                            <option value="">Select classmate helped...</option>
+                            {stageParticipants
+                              .filter((p) => p.uid !== user.uid)
+                              .map((p) => (
+                                <option key={p.uid} value={p.uid}>
+                                  {p.name} ({formatRoleLabel(p.role)})
+                                </option>
+                              ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const recipientSpec = amApprovedItSpecialist
+                                ? { uid: user.uid, name: user.name, email: user.email }
+                                : approvedItSpecialists[0]
+                                ? {
+                                    uid: approvedItSpecialists[0].applicantUid,
+                                    name: approvedItSpecialists[0].applicantName,
+                                    email: approvedItSpecialists[0].applicantEmail,
+                                  }
+                                : null;
+                              if (!recipientSpec) {
+                                notify('Accept an IT Specialist applicant first to award +100 BA Bucks.');
+                                return;
+                              }
+                              const targetPeer = stageParticipants.find((p) => p.uid === itHelpedTargetUid);
+                              const peerLabel = targetPeer ? targetPeer.name : 'a classmate';
+                              const logEntry = {
+                                id: uidGen('ithelp'),
+                                requesterUid: targetPeer?.uid || '',
+                                requesterName: peerLabel,
+                                topic: itHelpTopic,
+                                details: `Helped ${peerLabel} with ${itHelpTopic}`,
+                                status: 'RESOLVED',
+                                specialistUid: recipientSpec.uid,
+                                specialistName: recipientSpec.name,
+                                bucksAwarded: 100,
+                                createdAt: Date.now(),
+                                resolvedAt: Date.now(),
+                              };
+                              onUpdateClassroom((c) => ({
+                                ...c,
+                                itHelpTickets: [logEntry, ...(c.itHelpTickets || [])],
+                              }));
+                              onAwardBucks?.(
+                                recipientSpec.uid,
+                                recipientSpec.name,
+                                recipientSpec.email,
+                                100,
+                                `In-Class IT Specialist Help (${itHelpTopic} for ${peerLabel})`
+                              );
+                              onUpdateMessages?.([
+                                ...messages,
+                                {
+                                  id: uidGen('msg'),
+                                  senderId: recipientSpec.uid,
+                                  senderName: recipientSpec.name,
+                                  senderRole: user.role,
+                                  text: `🛠️ IT Specialist ${recipientSpec.name} helped ${peerLabel} with ${itHelpTopic} in class — earned +100 BA Bucks!`,
+                                  pinned: false,
+                                  createdAt: Date.now(),
+                                },
+                              ]);
+                              playPortalChime('celebrate', speakerVolume, speakerMuted);
+                              notify(`🛠️ Logged in-class IT help! ${recipientSpec.name} earned +100 BA Bucks!`);
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold"
+                          >
+                            🪙 Log Assist &amp; Earn +100 BA Bucks
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] text-slate-300">
+                          {myItSpecialistApp
+                            ? `Your IT Specialist application status: ${myItSpecialistApp.status}. Once IT accepts it, every in-class assist earns +100 BA Bucks!`
+                            : 'Apply to be an IT Specialist and get accepted by IT to unlock +100 BA Bucks every time you help during class!'}
+                        </p>
+                        {onOpenDevBetaApply && (
+                          <button
+                            type="button"
+                            onClick={onOpenDevBetaApply}
+                            className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-amber-950 text-xs font-extrabold"
+                          >
+                            🛠️ Apply to Be an IT Specialist →
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {itHelpTickets.length > 0 && (
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                    {itHelpTickets.slice(0, 8).map((tk) => (
+                      <div
+                        key={tk.id}
+                        className="p-2 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs"
+                      >
+                        <div>
+                          <span className="font-bold text-white">{tk.requesterName}</span>
+                          <span className="text-sky-300 font-semibold"> • {tk.topic}</span>
+                          <span className="text-slate-400"> — {tk.details}</span>
+                          {tk.status === 'RESOLVED' && tk.specialistName && (
+                            <span className="ml-2 text-emerald-300 font-bold">
+                              ✅ Helped by {tk.specialistName} (+100 BB)
+                            </span>
+                          )}
+                        </div>
+                        {tk.status !== 'RESOLVED' && (amApprovedItSpecialist || isStaff) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const helper = amApprovedItSpecialist
+                                ? { uid: user.uid, name: user.name, email: user.email }
+                                : approvedItSpecialists[0]
+                                ? {
+                                    uid: approvedItSpecialists[0].applicantUid,
+                                    name: approvedItSpecialists[0].applicantName,
+                                    email: approvedItSpecialists[0].applicantEmail,
+                                  }
+                                : null;
+                              if (!helper) {
+                                notify('No accepted IT Specialist found yet.');
+                                return;
+                              }
+                              onUpdateClassroom((c) => ({
+                                ...c,
+                                itHelpTickets: (c.itHelpTickets || []).map((x) =>
+                                  x.id === tk.id
+                                    ? {
+                                        ...x,
+                                        status: 'RESOLVED',
+                                        specialistUid: helper.uid,
+                                        specialistName: helper.name,
+                                        bucksAwarded: 100,
+                                        resolvedAt: Date.now(),
+                                      }
+                                    : x
+                                ),
+                              }));
+                              onAwardBucks?.(
+                                helper.uid,
+                                helper.name,
+                                helper.email,
+                                100,
+                                `In-Class IT Specialist Help: ${tk.topic} (${tk.requesterName})`
+                              );
+                              onUpdateMessages?.([
+                                ...messages,
+                                {
+                                  id: uidGen('msg'),
+                                  senderId: helper.uid,
+                                  senderName: helper.name,
+                                  senderRole: user.role,
+                                  text: `🛠️ IT Specialist ${helper.name} helped ${tk.requesterName} with ${tk.topic} in class — +100 BA Bucks awarded!`,
+                                  pinned: false,
+                                  createdAt: Date.now(),
+                                },
+                              ]);
+                              playPortalChime('celebrate', speakerVolume, speakerMuted);
+                              notify(`✅ ${helper.name} helped ${tk.requesterName} — +100 BA Bucks awarded!`);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold shrink-0"
+                          >
+                            ✅ Help &amp; Claim +100 BA Bucks
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Class Next-Gen Breakout Rooms Studio (Staff Controls + Student Active Pod) */}
             {(showBreakoutsPanel || classroom.breakoutRoomsOpen) && (
               <div className="p-4 rounded-2xl bg-slate-900 border border-purple-700/60 space-y-3">
@@ -24130,6 +24903,19 @@
               className={`px-3.5 py-2.5 rounded-xl text-xs font-bold ${showAssistantMenu ? 'bg-amber-500 text-amber-950' : 'bg-slate-800 hover:bg-slate-700 text-amber-300'}`}
             >
               🤖 Assistant
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowItHelpPanel((v) => !v)}
+              className={`px-3.5 py-2.5 rounded-xl text-xs font-bold ${
+                showItHelpPanel
+                  ? 'bg-sky-600 text-white'
+                  : openItTickets.length > 0
+                  ? 'bg-amber-600 text-white'
+                  : 'bg-slate-800 hover:bg-slate-700 text-sky-300'
+              }`}
+            >
+              🛠️ IT Help {openItTickets.length > 0 ? `(${openItTickets.length})` : '(+100 BB)'}
             </button>
             <button onClick={() => setShowChat((v) => !v)} className={`px-3.5 py-2.5 rounded-xl text-xs font-bold relative ${showChat ? 'bg-emerald-600' : 'bg-slate-800 hover:bg-slate-700'}`}>
               👥 People &amp; Chat
@@ -27931,6 +28717,8 @@
       profile,
       applications = [],
       reports = [],
+      gcMessages = [],
+      bucksBalance = 0,
       betaFlags = DEFAULT_BETA_FLAGS,
       relayStatus = 'LOCAL',
       classroomsCount = 0,
@@ -27938,9 +28726,12 @@
       onToggleBetaFlag,
       onResetBetaFlags,
       onSubmitApplication,
+      onPeerVoteApp,
+      onSendGcMessage,
       onSubmitReport,
       onOpenTeacherAdminCenter,
       onOpenItDeptCenter,
+      onOpenUltimateClass,
       notify = () => {},
     }) {
       const latest = profile?.latestApplication || null;
@@ -27953,6 +28744,12 @@
       const [availability, setAvailability] = useState(latest?.availability || '3 hrs/week after school');
       const [pledgeChecked, setPledgeChecked] = useState(!!latest?.parentConsentConfirmed);
 
+      const [peerFilter, setPeerFilter] = useState('ALL');
+      const [peerNoteDrafts, setPeerNoteDrafts] = useState({});
+
+      const [gcText, setGcText] = useState('');
+      const [gcTag, setGcTag] = useState('#general');
+
       const [repCategory, setRepCategory] = useState('BUG');
       const [repSeverity, setRepSeverity] = useState('MEDIUM');
       const [repTitle, setRepTitle] = useState('');
@@ -27961,6 +28758,16 @@
       const myReports = (reports || []).filter(
         (r) => r.authorUid === user?.uid || (r.authorEmail || '').toLowerCase() === (user?.email || '').toLowerCase()
       );
+
+      const filteredPeers = (applications || []).filter((a) => {
+        if (peerFilter === 'PENDING') return a.status !== 'APPROVED' && a.status !== 'DECLINED';
+        if (peerFilter === 'APPROVED') return a.status === 'APPROVED';
+        if (peerFilter === 'PEER_ACCEPTED') {
+          const votes = Object.values(a.peerVotes || {});
+          return votes.some((v) => v.decision === 'ACCEPT');
+        }
+        return true;
+      });
 
       const toggleSkill = (sk) => {
         setSkills((prev) => (prev.includes(sk) ? prev.filter((x) => x !== sk) : [...prev, sk]));
@@ -27973,17 +28780,28 @@
           {/* Hero Header */}
           <div className="bg-gradient-to-r from-sky-800 via-indigo-800 to-emerald-800 rounded-2xl p-5 text-white shadow-md flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1 max-w-2xl">
-              <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-white/15 text-[10px] font-extrabold uppercase tracking-wider">
-                🚀 Bayaan Academy Builders, Beta Lab &amp; Coding Guild
+              <div className="inline-flex flex-wrap items-center gap-2 px-2.5 py-0.5 rounded-full bg-white/15 text-[10px] font-extrabold uppercase tracking-wider">
+                <span>🚀 Bayaan Academy Builders, Beta Lab &amp; BETA/DEV Desk</span>
+                <span>•</span>
+                <span className="text-amber-300">🪙 {bucksBalance} Bayaan Bucks</span>
               </div>
               <h2 className="text-xl font-extrabold">
-                Bayaan Developers, Beta Flags &amp; Python Security Lab
+                Bayaan Developers, Peer Squad GC &amp; Python Security Lab
               </h2>
               <p className="text-xs text-sky-100 leading-relaxed">
-                Test experimental portal features live, run Python/Discord bot security audits, or apply to join the Teacher &amp; IT Department engineering track.
+                See fellow Dev &amp; Beta applicants, cast Peer Accept / Deny votes (still routed to Bayaan Academy’s BETA/DEV Desk), collaborate in your dedicated Dev &amp; Beta GC, and earn <strong>+50 Bayaan Bucks</strong> per verified bug report!
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
+              {onOpenUltimateClass && (
+                <button
+                  type="button"
+                  onClick={onOpenUltimateClass}
+                  className="px-3.5 py-1.5 rounded-xl bg-emerald-400 text-emerald-950 text-xs font-extrabold hover:bg-emerald-300"
+                >
+                  💻 Open BA-IT-401 Class →
+                </button>
+              )}
               {isStaff && (
                 <>
                   <button
@@ -27998,7 +28816,7 @@
                     onClick={onOpenItDeptCenter}
                     className="px-3.5 py-1.5 rounded-xl bg-slate-900 text-sky-200 border border-sky-400/50 text-xs font-extrabold hover:bg-slate-800"
                   >
-                    🖥️ IT Department Center →
+                    🖥️ BETA/DEV Desk (IT) →
                   </button>
                 </>
               )}
@@ -28008,7 +28826,7 @@
                   onClick={onOpenItDeptCenter}
                   className="px-3.5 py-1.5 rounded-xl bg-amber-400 text-amber-950 text-xs font-extrabold hover:bg-amber-300"
                 >
-                  🖥️ Open IT Dept Sandbox →
+                  🖥️ IT Demos &amp; BETA/DEV Desk →
                 </button>
               )}
             </div>
@@ -28023,6 +28841,219 @@
           {betaFlags.betaPythonSandbox !== false && (
             <PythonDiscordLabPanel user={user} notify={notify} />
           )}
+
+          {/* Fellow Dev & Beta Applicants Directory + Dedicated Dev & Beta GC */}
+          <div className="grid lg:grid-cols-12 gap-4">
+            {/* Left 7 cols: See Who Else Applied + Peer Accept / Deny + Still Sent to BETA/DEV Desk */}
+            <div className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-extrabold text-sm">👥 Fellow Dev &amp; Beta Applicants ({applications.length})</h3>
+                  <p className="text-[11px] text-slate-500">
+                    Students can vote <strong>Accept</strong> or <strong>Deny</strong> — all applications still route to the <strong>Bayaan Academy BETA/DEV Desk</strong>.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {[
+                    { id: 'ALL', label: `All (${applications.length})` },
+                    { id: 'PENDING', label: 'Pending' },
+                    { id: 'PEER_ACCEPTED', label: 'Peer Accepted' },
+                    { id: 'APPROVED', label: 'Desk Approved' },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setPeerFilter(f.id)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+                        peerFilter === f.id
+                          ? 'bg-sky-600 text-white'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {filteredPeers.length === 0 ? (
+                <p className="text-xs text-slate-500 py-4 text-center">No applicants in this filter yet.</p>
+              ) : (
+                <div className="space-y-2.5 max-h-[430px] overflow-y-auto pr-1">
+                  {filteredPeers.map((app) => {
+                    const votes = Object.values(app.peerVotes || {});
+                    const acceptCount = votes.filter((v) => v.decision === 'ACCEPT').length;
+                    const denyCount = votes.filter((v) => v.decision === 'DENY').length;
+                    const myVote = (app.peerVotes || {})[user?.uid] || null;
+                    const meta = DEV_BETA_STATUS_META[app.status] || DEV_BETA_STATUS_META.PENDING;
+                    const trackMeta = DEV_BETA_TRACKS[app.track] || DEV_BETA_TRACKS.BOTH;
+                    const noteDraft = peerNoteDrafts[app.id] !== undefined ? peerNoteDrafts[app.id] : (myVote?.note || '');
+                    return (
+                      <div key={app.id} className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-extrabold text-xs">{app.applicantName}</span>
+                              <span className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 text-[10px] font-extrabold">{trackMeta.badge}</span>
+                              <span className={`px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${meta.badgeCls}`}>{meta.label}</span>
+                            </div>
+                            <p className="text-[11px] text-slate-500">
+                              {app.division} • {app.gradeLevel} • {app.experienceLevel}
+                            </p>
+                          </div>
+                          <span className="px-2 py-0.5 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 text-[10px] font-extrabold border border-emerald-300 dark:border-emerald-800">
+                            🏛️ Sent to Bayaan BETA/DEV Desk
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1">
+                          {(app.skills || []).map((sk) => (
+                            <span key={sk} className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold">
+                              {sk}
+                            </span>
+                          ))}
+                        </div>
+
+                        <p className="text-xs text-slate-700 dark:text-slate-300">
+                          <strong>Pitch:</strong> {app.motivation}
+                          {app.projectSample ? ` • Sample: ${app.projectSample}` : ''}
+                        </p>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200 dark:border-slate-800">
+                          <div className="flex items-center gap-2 text-[11px] font-bold">
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">✅ Accept: {acceptCount}</span>
+                            <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">❌ Deny: {denyCount}</span>
+                            {myVote && (
+                              <span className="text-sky-700 dark:text-sky-300">You voted: {myVote.decision}</span>
+                            )}
+                          </div>
+                          {onPeerVoteApp && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <input
+                                value={noteDraft}
+                                onChange={(e) => setPeerNoteDrafts((p) => ({ ...p, [app.id]: e.target.value }))}
+                                placeholder="Peer note (optional)..."
+                                className="px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 dark:bg-slate-900 text-[11px] w-36"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => onPeerVoteApp({ appId: app.id, decision: 'ACCEPT', note: noteDraft })}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold ${
+                                  myVote?.decision === 'ACCEPT'
+                                    ? 'bg-emerald-700 text-white'
+                                    : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                }`}
+                              >
+                                ✅ Accept
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onPeerVoteApp({ appId: app.id, decision: 'DENY', note: noteDraft })}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold ${
+                                  myVote?.decision === 'DENY'
+                                    ? 'bg-rose-700 text-white'
+                                    : 'bg-rose-100 hover:bg-rose-200 text-rose-900'
+                                }`}
+                              >
+                                ❌ Deny
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Right 5 cols: Dedicated Dev & Beta Group Chat (GC) */}
+            <div className="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border-2 border-indigo-200 dark:border-indigo-900 p-4 shadow-sm flex flex-col justify-between space-y-3">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-extrabold text-sm">💬 Dev &amp; Beta Squad GC ({gcMessages.length})</h3>
+                  <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-900 text-[10px] font-extrabold">
+                    Applicants &amp; BETA/DEV Desk
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Private group chat for Bayaan Dev &amp; Beta applicants, squad members, and the BETA/DEV Desk.
+                </p>
+              </div>
+
+              <div className="flex-1 space-y-2 max-h-[300px] overflow-y-auto pr-1">
+                {gcMessages.length === 0 ? (
+                  <p className="text-xs text-slate-500 text-center py-6">Say Assalamu alaikum to the Dev &amp; Beta Squad!</p>
+                ) : (
+                  gcMessages.map((m) => (
+                    <div
+                      key={m.id}
+                      className={`p-2.5 rounded-xl border text-xs space-y-0.5 ${
+                        m.senderUid === user?.uid
+                          ? 'bg-sky-50 dark:bg-sky-950/40 border-sky-200 dark:border-sky-800'
+                          : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-extrabold">{m.senderName}</span>
+                          <span className="px-1.5 py-0.2 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-200 text-[9px] font-bold">
+                            {m.senderRole}
+                          </span>
+                          {m.tag && (
+                            <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 text-[9px] font-bold">
+                              {m.tag}
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[10px] text-slate-400">{fmtTime(m.createdAt)}</span>
+                      </div>
+                      <p className="text-slate-700 dark:text-slate-200">{m.text}</p>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (onSendGcMessage && onSendGcMessage({ text: gcText, tag: gcTag })) {
+                    setGcText('');
+                  }
+                }}
+                className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800"
+              >
+                <div className="flex flex-wrap gap-1">
+                  {['#general', '#python-bot', '#beta-bug', '#desk-ping'].map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => setGcTag(t)}
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        gcTag === t ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    value={gcText}
+                    onChange={(e) => setGcText(e.target.value)}
+                    placeholder="Message the Dev & Beta Squad GC..."
+                    className="flex-1 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs"
+                  />
+                  <button
+                    type="submit"
+                    className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold"
+                  >
+                    Send
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
 
           {/* Dual-Center Routing Status Card (when student has applied) */}
           {latest && (
@@ -28058,7 +29089,7 @@
                 <div className="p-3 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-extrabold text-xs text-slate-900 dark:text-sky-200">
-                      2. 🖥️ Bayaan IT Department Center
+                      2. 🖥️ Bayaan Academy BETA/DEV Desk (IT Dept)
                     </span>
                     <span className="px-2 py-0.5 rounded-full bg-sky-600 text-white text-[10px] font-extrabold">
                       {latest.itDeptReview?.decision || 'PENDING_IT_REVIEW'}
@@ -28072,7 +29103,7 @@
             </div>
           )}
 
-          {/* Application Form + Beta Feedback Intake */}
+          {/* Application Form + Beta Feedback Intake (+50 Bayaan Bucks Bounty!) */}
           <div className="grid lg:grid-cols-12 gap-4">
             <form
               onSubmit={(e) => {
@@ -28095,13 +29126,25 @@
                   {latest ? '✏️ Update & Resubmit Your Developer / Beta Application' : '📝 New Bayaan Developer & Beta Application'}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Submitting routes your profile immediately to Teacher &amp; Admin Center + IT Department Center.
+                  Submitting shares your pitch with Fellow Applicants for Peer Review and sends it directly to the Bayaan Academy BETA/DEV Desk.
                 </p>
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-extrabold text-slate-600 dark:text-slate-300">Select Program Track</label>
-                <div className="grid sm:grid-cols-3 gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-extrabold text-slate-600 dark:text-slate-300">Select Program Track</label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTrack('IT_SPECIALIST');
+                      if (!skills.includes('In-Class IT Support')) toggleSkill('In-Class IT Support');
+                    }}
+                    className="px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-950/60 border border-amber-300 text-amber-900 dark:text-amber-200 text-[10px] font-extrabold hover:bg-amber-200"
+                  >
+                    🛠️ Quick-Select: In-Class IT Specialist (+100 BB / assist)
+                  </button>
+                </div>
+                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
                   {Object.values(DEV_BETA_TRACKS).map((tr) => (
                     <button
                       key={tr.id}
@@ -28178,7 +29221,7 @@
                   rows={2}
                   value={motivation}
                   onChange={(e) => setMotivation(e.target.value)}
-                  placeholder="Tell our Teachers, Admins, and IT Team what excites you about improving Live BA class or building Python/Discord tools..."
+                  placeholder="Tell our Teachers, Admins, and BETA/DEV Desk what excites you about improving Live BA class or building Python/Discord tools..."
                   className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs"
                 />
               </div>
@@ -28212,7 +29255,7 @@
                   className="mt-0.5 w-4 h-4 accent-emerald-600"
                 />
                 <span>
-                  <strong>Islamic Adab &amp; Cybersecurity Pledge:</strong> I promise to protect student privacy, never misuse sandbox credentials or tokens, keep classwork first, and collaborate respectfully with Teachers, Admins, and the IT Department.
+                  <strong>Islamic Adab &amp; Cybersecurity Pledge:</strong> I promise to protect student privacy, never misuse sandbox credentials or tokens, keep classwork first, and collaborate respectfully with Teachers, Peers, and the Bayaan BETA/DEV Desk.
                 </span>
               </label>
 
@@ -28220,11 +29263,11 @@
                 type="submit"
                 className="w-full py-2.5 rounded-xl bg-gradient-to-r from-sky-600 to-emerald-600 hover:from-sky-500 hover:to-emerald-500 text-white text-xs font-extrabold shadow-sm"
               >
-                🚀 Submit Application to Teacher/Admin &amp; IT Department Centers
+                🚀 Submit Application to Peers &amp; Bayaan BETA/DEV Desk
               </button>
             </form>
 
-            {/* Right Column: Beta & Developer Feedback Intake -> Goes to IT Department Center */}
+            {/* Right Column: Beta & Developer Feedback Intake (+50 Bayaan Bucks Bounty!) */}
             <div className="lg:col-span-5 space-y-3">
               <form
                 onSubmit={(e) => {
@@ -28235,13 +29278,18 @@
                     setRepSteps('');
                   }
                 }}
-                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2.5"
+                className="bg-white dark:bg-slate-900 rounded-2xl border-2 border-amber-300 dark:border-amber-800 p-4 shadow-sm space-y-2.5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="font-extrabold text-sm">🐞 Send Bug / Feature Report to IT Dept</h3>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="font-extrabold text-sm">🐞 Report Bug / Idea to BETA/DEV Desk</h3>
+                      <span className="px-2 py-0.5 rounded-full bg-amber-400 text-amber-950 text-[10px] font-extrabold">
+                        🪙 +50 Bayaan Bucks!
+                      </span>
+                    </div>
                     <p className="text-[11px] text-slate-500">
-                      Attach live diagnostics in one click.
+                      Every verified report automatically awards +50 Bayaan Bucks.
                     </p>
                   </div>
                   <button
@@ -28262,10 +29310,10 @@
                     onChange={(e) => setRepCategory(e.target.value)}
                     className="px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs font-semibold"
                   >
-                    <option value="BUG">🐞 Bug Report</option>
-                    <option value="FEATURE">💡 Feature Idea</option>
-                    <option value="SECURITY">🛡️ Security Check</option>
-                    <option value="PERFORMANCE">⚡ Performance QA</option>
+                    <option value="BUG">🐞 Bug Report (+50 BB)</option>
+                    <option value="FEATURE">💡 Feature Idea (+50 BB)</option>
+                    <option value="SECURITY">🛡️ Security Check (+50 BB)</option>
+                    <option value="PERFORMANCE">⚡ Performance QA (+50 BB)</option>
                   </select>
                   <select
                     value={repSeverity}
@@ -28292,14 +29340,14 @@
                 />
                 <button
                   type="submit"
-                  className="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold"
+                  className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-600 hover:from-amber-400 hover:to-emerald-500 text-slate-950 text-xs font-extrabold shadow-sm"
                 >
-                  🖥️ Send Report to IT Department Center
+                  🪙 Submit to Bayaan BETA/DEV Desk &amp; Claim +50 Bayaan Bucks
                 </button>
               </form>
 
               <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2">
-                <h4 className="font-extrabold text-sm">📬 My Sent IT Reports ({myReports.length})</h4>
+                <h4 className="font-extrabold text-sm">📬 My Sent BETA/DEV Reports ({myReports.length})</h4>
                 {myReports.length === 0 ? (
                   <p className="text-xs text-slate-500">No IT bug or feature reports submitted yet.</p>
                 ) : (
@@ -28308,11 +29356,18 @@
                       <div key={rep.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-bold truncate">{rep.title}</span>
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${rep.status === 'RESOLVED' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
-                            {rep.status}
-                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {rep.bucksAwarded > 0 && (
+                              <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[9px] font-extrabold">
+                                +{rep.bucksAwarded} BB
+                              </span>
+                            )}
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${rep.status === 'RESOLVED' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                              {rep.status}
+                            </span>
+                          </div>
                         </div>
-                        {rep.itNote && <p className="text-[11px] text-sky-700 dark:text-sky-300">IT Note: {rep.itNote}</p>}
+                        {rep.itNote && <p className="text-[11px] text-sky-700 dark:text-sky-300">BETA/DEV Desk: {rep.itNote}</p>}
                       </div>
                     ))}
                   </div>
@@ -28490,11 +29545,13 @@
                       {app.githubOrPortfolio && <p className="text-sky-700 dark:text-sky-300 truncate"><strong>Portfolio:</strong> {app.githubOrPortfolio}</p>}
                     </div>
 
-                    <div className="p-2.5 rounded-xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800 text-[11px] flex items-center justify-between gap-2">
+                    <div className="p-2.5 rounded-xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800 text-[11px] flex flex-wrap items-center justify-between gap-2">
                       <span>
-                        <strong>IT Dept Status:</strong> {app.itDeptReview?.decision || 'PENDING_IT_REVIEW'} • Squad: {app.itDeptReview?.assignedTeam || 'TBD'}
+                        <strong>BETA/DEV Desk (Bayaan Academy):</strong> {app.itDeptReview?.decision || 'PENDING_IT_REVIEW'} • Squad: {app.itDeptReview?.assignedTeam || 'TBD'}
                       </span>
-                      <span>{app.itDeptReview?.sandboxAccessLevel}</span>
+                      <span className="font-bold">
+                        Peer Votes: ✅ {Object.values(app.peerVotes || {}).filter((v) => v.decision === 'ACCEPT').length} / ❌ {Object.values(app.peerVotes || {}).filter((v) => v.decision === 'DENY').length}
+                      </span>
                     </div>
 
                     <textarea
@@ -28735,7 +29792,7 @@
                           </p>
                         </div>
                         <span className="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 text-[10px] font-bold">
-                          Teacher/Admin: {app.teacherAdminReview?.decision || 'PENDING'}
+                          BETA/DEV Desk • T/A: {app.teacherAdminReview?.decision || 'PENDING'} • Peers: ✅{Object.values(app.peerVotes || {}).filter((v) => v.decision === 'ACCEPT').length}/❌{Object.values(app.peerVotes || {}).filter((v) => v.decision === 'DENY').length}
                         </span>
                       </div>
 
@@ -29023,8 +30080,147 @@
               {betaFlags.betaPythonSandbox !== false && (
                 <PythonDiscordLabPanel user={user} notify={notify} />
               )}
+
+              {/* Interactive IT Live Demos Studio */}
+              <ItLiveDemosPanel notify={notify} />
             </div>
           )}
+        </div>
+      );
+    }
+
+    function ItLiveDemosPanel({ notify = () => {} }) {
+      const [botClientId, setBotClientId] = useState('1290485712394810');
+      const [oauthPerms, setOauthPerms] = useState(['send_messages', 'read_history', 'embed_links']);
+      const [drillIdx, setDrillIdx] = useState(0);
+      const [drillFeedback, setDrillFeedback] = useState('');
+
+      const permOptions = [
+        { id: 'send_messages', label: 'Send Messages', bit: 2048 },
+        { id: 'read_history', label: 'Read History', bit: 65536 },
+        { id: 'embed_links', label: 'Embed Links', bit: 16384 },
+        { id: 'attach_files', label: 'Attach Files', bit: 32768 },
+        { id: 'manage_threads', label: 'Public Threads', bit: 34359738368 },
+      ];
+      const permInt = permOptions.reduce((sum, p) => (oauthPerms.includes(p.id) ? sum + p.bit : sum), 0);
+      const safeClient = (botClientId || '').replace(/[^0-9]/g, '') || '1290485712394810';
+      const inviteUrl = `https://discord.com/oauth2/authorize?client_id=${safeClient}&permissions=${permInt}&scope=bot%20applications.commands`;
+
+      const drills = [
+        {
+          q: 'Scenario 1: A student accidentally pasted DISCORD_TOKEN="MTk..." in bot.py before pushing to GitHub. First action?',
+          choices: [
+            { label: 'Rotate/Regenerate token in Discord Dev Portal + move to .env', ok: true, msg: '✅ Correct! Once a secret hits git history, rotate immediately and use os.getenv() + .gitignore.' },
+            { label: 'Just comment out the line and push again', ok: false, msg: '❌ Old git commits still expose the leaked token!' },
+          ],
+        },
+        {
+          q: 'Scenario 2: Which OAuth2 permissions integer follows Least Privilege for a Quiz Helper bot?',
+          choices: [
+            { label: 'Send Messages + Read History + Embed Links (83968)', ok: true, msg: '✅ Correct! Least privilege avoids Administrator (8) risk.' },
+            { label: 'Administrator (8) so it works everywhere', ok: false, msg: '❌ Administrator grants full server takeover permissions unnecessarily.' },
+          ],
+        },
+        {
+          q: 'Scenario 3: A student tries to send BA Bucks without unlocking Vault security. How should the app respond?',
+          choices: [
+            { label: 'Require Vault Password check & block direct transfer', ok: true, msg: '✅ Correct! Client & Desk validation keep BA Bucks protected.' },
+            { label: 'Allow transfer if dark mode is enabled', ok: false, msg: '❌ UI themes never bypass security verification.' },
+          ],
+        },
+      ];
+      const activeDrill = drills[drillIdx % drills.length];
+
+      return (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border-2 border-sky-200 dark:border-sky-800 p-4 shadow-sm space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-extrabold text-sm">⚡ Interactive IT Live Demos (BETA/DEV Desk Lab)</h3>
+              <p className="text-[11px] text-slate-500">Hands-on Discord OAuth2 Invite Builder &amp; Cybersecurity Incident Triage Drills.</p>
+            </div>
+            <span className="px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-900 text-[10px] font-extrabold">Live Lab</span>
+          </div>
+
+          <div className="grid lg:grid-cols-2 gap-4">
+            {/* Demo 1: Discord OAuth2 Invite Builder */}
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5">
+              <p className="text-xs font-extrabold text-sky-700 dark:text-sky-300">🤖 Demo 1: Discord Bot OAuth2 Invite &amp; Scope Builder</p>
+              <input
+                value={botClientId}
+                onChange={(e) => setBotClientId(e.target.value)}
+                placeholder="Discord Application Client ID"
+                className="w-full px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-900 text-xs font-mono"
+              />
+              <div className="flex flex-wrap gap-1.5">
+                {permOptions.map((opt) => {
+                  const active = oauthPerms.includes(opt.id);
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setOauthPerms((prev) => (prev.includes(opt.id) ? prev.filter((x) => x !== opt.id) : [...prev, opt.id]))}
+                      className={`px-2 py-1 rounded-lg text-[10px] font-bold border ${
+                        active ? 'bg-sky-600 text-white border-sky-600' : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700'
+                      }`}
+                    >
+                      {active ? '✓ ' : '+ '}{opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="p-2 rounded-xl bg-slate-900 text-emerald-300 text-[10px] font-mono break-all">
+                {inviteUrl}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  copyToClipboard(inviteUrl);
+                  notify('📋 Copied least-privilege Discord OAuth2 invite URL!');
+                }}
+                className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold"
+              >
+                📋 Copy OAuth2 Invite URL
+              </button>
+            </div>
+
+            {/* Demo 2: Cybersecurity Incident Drill */}
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300">🛡️ Demo 2: IT Security Incident Drill</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrillIdx((i) => (i + 1) % drills.length);
+                    setDrillFeedback('');
+                  }}
+                  className="px-2 py-0.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-[10px] font-bold"
+                >
+                  Next Scenario →
+                </button>
+              </div>
+              <p className="text-xs font-bold">{activeDrill.q}</p>
+              <div className="space-y-1.5">
+                {activeDrill.choices.map((c, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => {
+                      setDrillFeedback(c.msg);
+                      if (c.ok) playPortalChime('celebrate', 0.45, false);
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-sky-400 text-xs font-semibold"
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+              {drillFeedback && (
+                <p className="text-xs font-bold p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800">
+                  {drillFeedback}
+                </p>
+              )}
+            </div>
+          </div>
         </div>
       );
     }
@@ -31280,15 +32476,24 @@
       uiTheme,
       uiMode,
       liteMode,
+      compactScale = false,
       targetGrade,
       devBetaProfile = null,
+      bucksBalance = 0,
+      savedAccounts = [],
       onChangeTheme,
       onChangeMode,
       onToggleLite,
+      onToggleCompactScale,
       onSaveProfile,
       onSaveTargetGrade,
+      onSwitchDemo,
+      onSwitchAccount,
       onOpenBucksVault,
       onOpenDevBetaApply = null,
+      onOpenItDeptCenter = null,
+      onExportBackup = null,
+      onSignOut = null,
       onClose,
     }) {
       const [name, setName] = useState(user?.name || '');
@@ -31303,8 +32508,60 @@
       const [goalPct, setGoalPct] = useState(targetGrade ? String(targetGrade) : '');
 
       return (
-        <ModalShell title="⚙️ Manage Account, Themes & Display Modes" onClose={onClose}>
+        <ModalShell title="⚙️ Account Options, Quick Switcher & Display Studio" onClose={onClose}>
           <div className="space-y-4">
+            {/* Quick Account & IT Demo Role Switcher */}
+            {onSwitchDemo && (
+              <div className="p-3.5 rounded-2xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-sky-900 dark:text-sky-200">
+                    ⚡ Quick Account &amp; Demo Role Switcher
+                  </p>
+                  <span className="text-[10px] font-bold text-slate-500">🪙 {bucksBalance} Bayaan Bucks</span>
+                </div>
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                  {[
+                    { id: 'ADMIN', label: '🛡️ Admin' },
+                    { id: 'TEACHER', label: '🎓 Teacher' },
+                    { id: 'STUDENT', label: '📖 Student' },
+                    { id: 'PARENT', label: '👪 Parent' },
+                    { id: 'IT_LEAD', label: '🖥️ IT Lead' },
+                    { id: 'IT_DEV', label: '💻 IT Dev' },
+                  ].map((d) => (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onSwitchDemo(d.id);
+                      }}
+                      className="px-2 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-700 hover:border-sky-500 text-[11px] font-extrabold"
+                    >
+                      {d.label}
+                    </button>
+                  ))}
+                </div>
+                {savedAccounts.length > 0 && onSwitchAccount && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {savedAccounts.map((acc) => (
+                      <button
+                        key={acc.uid}
+                        type="button"
+                        onClick={() => onSwitchAccount(acc)}
+                        className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold ${
+                          acc.uid === user?.uid
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700'
+                        }`}
+                      >
+                        👤 {acc.name} ({formatRoleLabel(acc.role)})
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Theme Palette & Mode Studio */}
             <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
               <p className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
@@ -31328,7 +32585,7 @@
                 ))}
               </div>
               <p className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 pt-1">
-                🌓 Display &amp; Accessibility Mode
+                🌓 Display, Scale &amp; Accessibility
               </p>
               <div className="flex flex-wrap gap-2">
                 {UI_MODES.map((m) => (
@@ -31345,6 +32602,19 @@
                     {m.label}
                   </button>
                 ))}
+                {onToggleCompactScale && (
+                  <button
+                    type="button"
+                    onClick={onToggleCompactScale}
+                    className={`px-3 py-1.5 rounded-xl border text-xs font-bold ${
+                      compactScale
+                        ? 'bg-sky-600 text-white border-sky-600'
+                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    {compactScale ? '📐 Compact 85% ON' : '🔍 Standard 100%'}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={onToggleLite}
@@ -31369,7 +32639,7 @@
                 <div>
                   <label className="block text-[11px] font-bold text-slate-500 mb-1">School</label>
                   <div className="w-full px-3 py-2 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-sm font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-2">
-                    <img src="/bayaan-logo.png?v=3" alt="Bayaan Academy" className="w-5 h-5 rounded-md object-cover shrink-0" />
+                    <img src="/bayaan-logo.png?v=4" alt="Bayaan Academy" className="w-5 h-5 rounded-md object-cover shrink-0" />
                     <span>Bayaan Academy</span>
                   </div>
                 </div>
@@ -31452,45 +32722,71 @@
               </button>
             )}
 
-            {(user?.role === 'STUDENT' || isStaffRole(user?.role)) && onOpenDevBetaApply && (
-              <button
-                type="button"
-                onClick={onOpenDevBetaApply}
-                className="w-full py-2.5 px-4 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-950 border border-sky-300 text-xs font-extrabold flex items-center justify-between"
-              >
-                <span>
-                  🚀 Bayaan Developer &amp; Beta Tester Program
-                  {devBetaProfile?.activeApplication ? ' (Approved Member)' : devBetaProfile?.latestApplication ? ' (Application Sent)' : ''}
-                </span>
-                <span>Open →</span>
-              </button>
-            )}
+            <div className="grid sm:grid-cols-2 gap-2">
+              {(user?.role === 'STUDENT' || isStaffRole(user?.role)) && onOpenDevBetaApply && (
+                <button
+                  type="button"
+                  onClick={onOpenDevBetaApply}
+                  className="py-2.5 px-3 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-950 border border-sky-300 text-xs font-extrabold flex items-center justify-between"
+                >
+                  <span>
+                    🚀 Dev, Peers &amp; GC
+                    {devBetaProfile?.activeApplication ? ' ✓' : ''}
+                  </span>
+                  <span>Open →</span>
+                </button>
+              )}
+              {onOpenItDeptCenter && (
+                <button
+                  type="button"
+                  onClick={onOpenItDeptCenter}
+                  className="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-sky-200 border border-slate-700 text-xs font-extrabold flex items-center justify-between"
+                >
+                  <span>🖥️ BETA/DEV Desk &amp; IT Demos</span>
+                  <span>Open →</span>
+                </button>
+              )}
+            </div>
 
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl border text-xs font-semibold">Close</button>
-              <button
-                type="button"
-                onClick={() => {
-                  onSaveProfile({
-                    name,
-                    institutionName,
-                    division,
-                    gradeLevel,
-                    sectionLabel,
-                    bio,
-                    linkedStudentEmail,
-                    dailyProgressEnabled,
-                    newPassword,
-                  });
-                  if (user?.role === 'STUDENT' && onSaveTargetGrade) {
-                    onSaveTargetGrade(goalPct.trim() === '' ? null : Number(goalPct));
-                  }
-                  onClose();
-                }}
-                className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold"
-              >
-                Save Account Settings
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <div className="flex flex-wrap gap-2">
+                {onExportBackup && (
+                  <button type="button" onClick={onExportBackup} className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold">
+                    📋 Export JSON
+                  </button>
+                )}
+                {onSignOut && (
+                  <button type="button" onClick={onSignOut} className="px-3 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold hover:bg-rose-100">
+                    🚪 Sign Out / Switch Google
+                  </button>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl border text-xs font-semibold">Close</button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSaveProfile({
+                      name,
+                      institutionName,
+                      division,
+                      gradeLevel,
+                      sectionLabel,
+                      bio,
+                      linkedStudentEmail,
+                      dailyProgressEnabled,
+                      newPassword,
+                    });
+                    if (user?.role === 'STUDENT' && onSaveTargetGrade) {
+                      onSaveTargetGrade(goalPct.trim() === '' ? null : Number(goalPct));
+                    }
+                    onClose();
+                  }}
+                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold"
+                >
+                  Save Account Settings
+                </button>
+              </div>
             </div>
           </div>
         </ModalShell>
