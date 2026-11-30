@@ -102,6 +102,7 @@ import com.example.ai.LiveTranscriptLine
 import com.example.ai.LiveVoiceOption
 import com.example.ai.LiveVoiceStatus
 import com.example.data.model.Classroom
+import com.example.ui.components.openSafeExternalUri
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.EmeraldContainer
@@ -420,10 +421,7 @@ private fun GeminiChatPane(
                     AiMessageBubble(
                         message = msg,
                         onOpenSource = { url ->
-                            try {
-                                uriHandler.openUri(url)
-                            } catch (_: Exception) {
-                            }
+                            openSafeExternalUri(uriHandler, url)
                         }
                     )
                 }

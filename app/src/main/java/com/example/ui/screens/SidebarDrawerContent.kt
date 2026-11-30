@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -121,6 +122,8 @@ fun SidebarDrawerContent(
     onOpenMeetings: () -> Unit = {},
     showLiveSection: Boolean = false,
     onOpenLiveSection: () -> Unit = {},
+    showDevBetaLab: Boolean = false,
+    onOpenDevBetaLab: () -> Unit = {},
     onOpenHelpDesk: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -212,7 +215,7 @@ fun SidebarDrawerContent(
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(40.dp)
+                        .height(48.dp)
                         .testTag("sidebar_manage_account_button")
                 ) {
                     Text(
@@ -372,6 +375,18 @@ fun SidebarDrawerContent(
             ),
             modifier = Modifier.padding(vertical = 4.dp).testTag("sidebar_maps_button")
         )
+        NavigationDrawerItem(
+            label = { Text("Dev & Beta Lab", fontWeight = FontWeight.SemiBold) },
+            icon = { Icon(Icons.Rounded.Science, contentDescription = null) },
+            selected = showDevBetaLab,
+            onClick = onOpenDevBetaLab,
+            colors = NavigationDrawerItemDefaults.colors(
+                selectedContainerColor = EmeraldContainer.copy(alpha = 0.6f),
+                selectedIconColor = EmeraldDeep,
+                selectedTextColor = EmeraldDeep
+            ),
+            modifier = Modifier.padding(vertical = 4.dp).testTag("sidebar_dev_beta_button")
+        )
         Spacer(modifier = Modifier.height(14.dp))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Spacer(modifier = Modifier.height(10.dp))
@@ -413,7 +428,7 @@ fun SidebarDrawerContent(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
         )
 
-        val anyStudioOverlay = showBucksCenter || showAiTutor || showQuestGame || showMapsExplorer || showLiveSection
+        val anyStudioOverlay = showBucksCenter || showAiTutor || showQuestGame || showMapsExplorer || showLiveSection || showDevBetaLab
         val liveActiveCount = classrooms.count { it.liveSessionActive }
 
         NavigationDrawerItem(

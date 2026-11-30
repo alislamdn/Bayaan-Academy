@@ -1,6 +1,12 @@
 package com.example
 
 import com.example.data.bacwhw.BaCwHwClient
+import com.example.data.beta.BetaFeatureFlags
+import com.example.data.beta.PYTHON_BOT_STARTERS
+import com.example.data.beta.analyzePythonDiscordBotSnippet
+import com.example.data.beta.buildDiagnosticBundle
+import com.example.data.beta.computePythonSecurityScore
+import com.example.data.beta.simulateDiscordBotCommand
 import com.example.data.model.AssessmentQuiz
 import com.example.data.model.AttendanceRecord
 import com.example.data.model.AttendanceStatus
@@ -40,6 +46,7 @@ import com.example.ui.components.inferCwHwKind
 import com.example.ui.components.isAuthenticatedStudentSession
 import com.example.ui.components.isClassLogEntry
 import com.example.ui.components.matchesStudentIdentity
+import com.example.ui.components.normalizeExternalUri
 import com.example.ui.screens.BayaanCampusCatalog
 import com.example.ui.screens.CampusCategory
 import kotlinx.coroutines.flow.first
@@ -836,6 +843,53 @@ class LiveBaClassUnitTest {
             assertFalse(updated.isClassAssistantEmail(student.email))
             assertFalse(student.uid in updated.staffUids)
         }
+    }
+
+    @Test
+    fun normalizeExternalUriAddsHttpsAndBlocksUnsafeSchemes() {
+        assertEquals("https://bayaanacademy.com", normalizeExternalUri("bayaanacademy.com"))
+        assertEquals("https://portal.bayaanacademy.com/help", normalizeExternalUri("  https://portal.bayaanacademy.com/help  "))
+        assertEquals("mailto:support@bayaanacademy.com", normalizeExternalUri("mailto:support@bayaanacademy.com"))
+        assertEquals("", normalizeExternalUri("javascript:alert(1)"))
+        assertEquals("", normalizeExternalUri("   "))
+    }
+
+    @Test
+    fun pythonDiscordLabDetectsSecurityMistakesAndEvaluatesSafeCommands() {
+        val secureStarter = PYTHON_BOT_STARTERS.first { it.id == "secure_env" }
+        val secureIssues = analyzePythonDiscordBotSnippet(secureStarter.code)
+        assertTrue(secureIssues.isEmpty())
+        assertEquals(100, computePythonSecurityScore(secureIssues))
+
+        val challengeStarter = PYTHON_BOT_STARTERS.first { it.id == "audit_broken" }
+        val challengeIssues = analyzePythonDiscordBotSnippet(challengeStarter.code)
+        assertTrue(challengeIssues.any { it.title.contains("Hardcoded Discord Bot Token") })
+        assertTrue(challengeIssues.any { it.title.contains("eval()") })
+        assertTrue(challengeIssues.any { it.title.contains("Intents.all()") })
+        assertTrue(computePythonSecurityScore(challengeIssues) < 50)
+
+        val missingColon = analyzePythonDiscordBotSnippet("async def ping(ctx)\n    await ctx.send('hi')")
+        assertTrue(missingColon.any { it.title.contains("Missing Colon on Line 1") })
+
+        val pingOut = simulateDiscordBotCommand("!ping", secureStarter.code, userName = "Amina", userRole = "STUDENT")
+        assertTrue(pingOut.contains("Pong"))
+
+        val safeCalc = simulateDiscordBotCommand("!calc (2 + 3) * 4", secureStarter.code)
+        assertTrue(safeCalc.contains("20.0"))
+
+        val blockedCalc = simulateDiscordBotCommand("!calc __import__('os').system('ls')", secureStarter.code)
+        assertTrue(blockedCalc.contains("Blocked Input"))
+
+        val diag = buildDiagnosticBundle(
+            userName = "Amina",
+            userRole = "STUDENT",
+            division = "MS",
+            classroomsCount = 4,
+            flags = BetaFeatureFlags(compactUiEnabled = true, focusPomodoroEnabled = true)
+        )
+        assertTrue(diag.contains("Live BA class"))
+        assertTrue(diag.contains("compactUi"))
+        assertTrue(diag.contains("focusPomodoro"))
     }
 }
 

@@ -346,15 +346,20 @@ fun LiveClassroomScreen(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-            ScreenShareService.start(context, result.resultCode, result.data!!)
-            if (isStaff || classroom.screenShareAllowedForStudents) {
-                onStartScreenShare(
-                    "DEVICE_SCREEN",
-                    "${profile.name}'s Device Screen",
-                    "Live mobile screen broadcast active."
-                )
-            } else {
-                onFeedback("Proctor screen capture active on device.")
+            runCatching {
+                ScreenShareService.start(context, result.resultCode, result.data!!)
+            }.onSuccess {
+                if (isStaff || classroom.screenShareAllowedForStudents) {
+                    onStartScreenShare(
+                        "DEVICE_SCREEN",
+                        "${profile.name}'s Device Screen",
+                        "Live mobile screen broadcast active."
+                    )
+                } else {
+                    onFeedback("Proctor screen capture active on device.")
+                }
+            }.onFailure { err ->
+                onFeedback(err.localizedMessage ?: "Unable to start screen capture service.")
             }
         } else {
             onFeedback("Screen capture was cancelled.")
@@ -364,8 +369,16 @@ fun LiveClassroomScreen(
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { _ ->
-        val mgr = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
+        val mgr = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
+        if (mgr == null) {
+            onFeedback("Screen capture is not supported on this device.")
+        } else {
+            runCatching {
+                mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
+            }.onFailure { err ->
+                onFeedback(err.localizedMessage ?: "Unable to start screen capture.")
+            }
+        }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -482,8 +495,16 @@ fun LiveClassroomScreen(
         ) {
             notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            val mgr = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
+            val mgr = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
+            if (mgr == null) {
+                onFeedback("Screen capture is not supported on this device.")
+            } else {
+                runCatching {
+                    mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
+                }.onFailure { err ->
+                    onFeedback(err.localizedMessage ?: "Unable to start screen capture.")
+                }
+            }
         }
     }
 

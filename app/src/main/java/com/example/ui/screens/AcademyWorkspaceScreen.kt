@@ -42,6 +42,10 @@ import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Timer
@@ -104,6 +108,7 @@ import com.example.data.model.LivePoll
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
 import com.example.data.model.UserRole
+import com.example.data.beta.BetaLabPreferences
 import com.example.data.schedule.AcademyScheduleHelper
 import com.example.data.schedule.AcademyScheduleStatus
 import com.example.ui.components.DivisionBadgeChip
@@ -111,6 +116,7 @@ import com.example.ui.components.JumuahScheduleBanner
 import com.example.ui.components.RoleBadgeChip
 import com.example.ui.components.StudentDashboardCard
 import com.example.ui.components.computeStudentDashboardMetrics
+import com.example.ui.components.openSafeExternalUri
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.AppDisplayMode
@@ -192,9 +198,31 @@ fun AcademyWorkspaceScreen(
     var aiTutorInitialTab by remember { mutableIntStateOf(0) }
     var showQuestGame by remember { mutableStateOf(false) }
     var showMapsExplorer by remember { mutableStateOf(false) }
+    var showDevBetaLab by remember { mutableStateOf(false) }
     var showHelpDeskDialog by remember { mutableStateOf(false) }
     var classworkSubTab by remember { mutableIntStateOf(0) }
     val scheduleStatus = remember { AcademyScheduleHelper.evaluate() }
+
+    val appContext = LocalContext.current.applicationContext
+    LaunchedEffect(appContext) {
+        BetaLabPreferences.load(appContext)
+    }
+    val betaFlags by BetaLabPreferences.flags.collectAsStateWithLifecycle()
+
+    var pomodoroRunning by remember { mutableStateOf(false) }
+    var pomodoroSecLeft by remember { mutableIntStateOf(25 * 60) }
+    LaunchedEffect(pomodoroRunning) {
+        if (pomodoroRunning) {
+            while (pomodoroRunning && pomodoroSecLeft > 0) {
+                delay(1000L)
+                pomodoroSecLeft--
+            }
+            if (pomodoroSecLeft == 0 && pomodoroRunning) {
+                pomodoroRunning = false
+                viewModel.showFeedback("Focus timer completed! Take a quick stretch.")
+            }
+        }
+    }
 
     val bucksTransactions = (bucksTransactionsState as? UiState.Success)?.data.orEmpty()
     val currentBucksBalance = viewModel.calculateBalance(profile.uid, profile.email, bucksTransactions)
@@ -339,6 +367,7 @@ fun AcademyWorkspaceScreen(
                     showAiTutor = false
                     showQuestGame = false
                     showMapsExplorer = false
+                    showDevBetaLab = false
                     viewModel.selectClass(id)
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
@@ -350,6 +379,7 @@ fun AcademyWorkspaceScreen(
                     showAiTutor = false
                     showQuestGame = false
                     showMapsExplorer = false
+                    showDevBetaLab = false
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
                 onOpenBucksCenter = {
@@ -359,6 +389,7 @@ fun AcademyWorkspaceScreen(
                     showAiTutor = false
                     showQuestGame = false
                     showMapsExplorer = false
+                    showDevBetaLab = false
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
                 onJoinLiveForClass = { id ->
@@ -368,6 +399,7 @@ fun AcademyWorkspaceScreen(
                     showAiTutor = false
                     showQuestGame = false
                     showMapsExplorer = false
+                    showDevBetaLab = false
                     viewModel.enterLiveClassroomFor(id)
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
@@ -405,6 +437,7 @@ fun AcademyWorkspaceScreen(
                     showMapsExplorer = false
                     showBucksCenter = false
                     showAllCoursesView = false
+                    showDevBetaLab = false
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
                 onOpenLiveVoice = {
@@ -415,6 +448,7 @@ fun AcademyWorkspaceScreen(
                     showMapsExplorer = false
                     showBucksCenter = false
                     showAllCoursesView = false
+                    showDevBetaLab = false
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
                 onOpenQuestGame = {
@@ -424,6 +458,7 @@ fun AcademyWorkspaceScreen(
                     showMapsExplorer = false
                     showBucksCenter = false
                     showAllCoursesView = false
+                    showDevBetaLab = false
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
                 onOpenMapsExplorer = {
@@ -433,6 +468,7 @@ fun AcademyWorkspaceScreen(
                     showQuestGame = false
                     showBucksCenter = false
                     showAllCoursesView = false
+                    showDevBetaLab = false
                     if (!isExpandedWidth) scope.launch { drawerState.close() }
                 },
                 onOpenManageAccount = {
@@ -446,6 +482,18 @@ fun AcademyWorkspaceScreen(
                 showLiveSection = showLiveSection,
                 onOpenLiveSection = {
                     showLiveSection = true
+                    showAllCoursesView = false
+                    showBucksCenter = false
+                    showAiTutor = false
+                    showQuestGame = false
+                    showMapsExplorer = false
+                    showDevBetaLab = false
+                    if (!isExpandedWidth) scope.launch { drawerState.close() }
+                },
+                showDevBetaLab = showDevBetaLab,
+                onOpenDevBetaLab = {
+                    showDevBetaLab = true
+                    showLiveSection = false
                     showAllCoursesView = false
                     showBucksCenter = false
                     showAiTutor = false
@@ -480,6 +528,16 @@ fun AcademyWorkspaceScreen(
         if (showMapsExplorer) {
             BayaanMapsScreen(
                 onClose = { showMapsExplorer = false }
+            )
+            return@BoxWithConstraints
+        }
+
+        if (showDevBetaLab) {
+            DevBetaLabScreen(
+                profile = profile,
+                classroomsCount = classrooms.size,
+                divisionLabel = selectedDivisionFilter.code,
+                onClose = { showDevBetaLab = false }
             )
             return@BoxWithConstraints
         }
@@ -671,6 +729,15 @@ fun AcademyWorkspaceScreen(
                                         }
                                     )
                                     DropdownMenuItem(
+                                        text = { Text("Dev & Beta Lab") },
+                                        leadingIcon = { Icon(Icons.Rounded.Science, contentDescription = null, tint = EmeraldPrimary) },
+                                        onClick = {
+                                            showWorkspaceOptionsMenu = false
+                                            showDevBetaLab = true
+                                        },
+                                        modifier = Modifier.testTag("options_dev_beta_button")
+                                    )
+                                    DropdownMenuItem(
                                         text = { Text("Help Desk & Contact BA") },
                                         leadingIcon = { Icon(Icons.Rounded.SupportAgent, contentDescription = null, tint = EmeraldPrimary) },
                                         onClick = {
@@ -716,11 +783,11 @@ fun AcademyWorkspaceScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(if (betaFlags.compactUiEnabled) 10.dp else 16.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                                .padding(horizontal = 14.dp, vertical = if (betaFlags.compactUiEnabled) 4.dp else 8.dp)
                         ) {
                             Surface(
                                 onClick = {
@@ -871,9 +938,97 @@ fun AcademyWorkspaceScreen(
                                     )
                                 }
                             }
+                            Surface(
+                                onClick = { showDevBetaLab = true },
+                                color = EmeraldContainer.copy(alpha = 0.72f),
+                                border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.45f)),
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("topbar_dev_beta_button")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 14.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Science, contentDescription = "Open Dev and Beta Lab", tint = EmeraldPrimary, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Dev & Beta",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = EmeraldDeep
+                                    )
+                                }
+                            }
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    if (betaFlags.devTelemetryEnabled || betaFlags.focusPomodoroEnabled) {
+                        Surface(
+                            color = EmeraldContainer.copy(alpha = 0.35f),
+                            modifier = Modifier.fillMaxWidth().testTag("beta_hud_strip")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 4.dp)
+                            ) {
+                                if (betaFlags.devTelemetryEnabled) {
+                                    val liveCount = classrooms.count { it.liveSessionActive }
+                                    Text(
+                                        text = "HUD • Classes $liveCount/${classrooms.size} • ${if (viewModel.isDemoMode) "Demo" else "Cloud"}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = EmeraldDeep,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                } else {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                                if (betaFlags.focusPomodoroEnabled) {
+                                    val mins = (pomodoroSecLeft / 60).toString().padStart(2, '0')
+                                    val secs = (pomodoroSecLeft % 60).toString().padStart(2, '0')
+                                    Icon(Icons.Rounded.Timer, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(16.dp))
+                                    Text(
+                                        text = "$mins:$secs",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = EmeraldDeep
+                                    )
+                                    IconButton(
+                                        onClick = { pomodoroRunning = !pomodoroRunning },
+                                        modifier = Modifier.size(48.dp).testTag("beta_pomodoro_toggle")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (pomodoroRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                            contentDescription = if (pomodoroRunning) "Pause focus timer" else "Start focus timer",
+                                            tint = EmeraldPrimary
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            pomodoroRunning = false
+                                            pomodoroSecLeft = 25 * 60
+                                        },
+                                        modifier = Modifier.size(48.dp).testTag("beta_pomodoro_reset")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.RestartAlt,
+                                            contentDescription = "Reset focus timer",
+                                            tint = Slate600
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
 
                     if (isInLiveRoom && isLiveMinimized && activeLiveClassroom != null) {
                         val activeLive = activeLiveClassroom!!
@@ -2450,7 +2605,7 @@ private fun HelpDeskContactDialog(
                     color = Slate600
                 )
                 Button(
-                    onClick = { runCatching { uriHandler.openUri(BA_HELP_DESK_URL) } },
+                    onClick = { openSafeExternalUri(uriHandler, BA_HELP_DESK_URL, onCopied) },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth().height(48.dp).testTag("help_desk_portal_button")
@@ -2460,7 +2615,7 @@ private fun HelpDeskContactDialog(
                     Text("Open Bayaan Help Desk", fontWeight = FontWeight.Bold)
                 }
                 OutlinedButton(
-                    onClick = { runCatching { uriHandler.openUri(BA_WEBSITE_URL) } },
+                    onClick = { openSafeExternalUri(uriHandler, BA_WEBSITE_URL, onCopied) },
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth().height(48.dp).testTag("help_desk_website_button")
                 ) {
@@ -2483,7 +2638,7 @@ private fun HelpDeskContactDialog(
                             Text(BA_PHONE_DISPLAY, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = EmeraldDeep)
                         }
                         TextButton(
-                            onClick = { runCatching { uriHandler.openUri(BA_PHONE_URI) } },
+                            onClick = { openSafeExternalUri(uriHandler, BA_PHONE_URI, onCopied) },
                             modifier = Modifier.testTag("help_desk_call_button")
                         ) {
                             Text("Call")
@@ -2509,7 +2664,7 @@ private fun HelpDeskContactDialog(
                                 Text(label, style = MaterialTheme.typography.labelSmall, color = Slate600)
                                 Text(email, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                             }
-                            TextButton(onClick = { runCatching { uriHandler.openUri("mailto:$email") } }) {
+                            TextButton(onClick = { openSafeExternalUri(uriHandler, "mailto:$email", onCopied) }) {
                                 Text("Email")
                             }
                             IconButton(onClick = {

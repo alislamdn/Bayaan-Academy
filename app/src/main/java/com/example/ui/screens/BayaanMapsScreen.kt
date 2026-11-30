@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.ai.GroundingSource
+import com.example.ui.components.openSafeExternalUri
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.EmeraldContainer
@@ -464,10 +465,11 @@ fun BayaanMapsScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             Button(
                                 onClick = {
-                                    try {
-                                        uriHandler.openUri(BayaanCampusCatalog.buildGoogleMapsSearchUri(selectedLocation))
-                                    } catch (_: Exception) {
-                                    }
+                                    openSafeExternalUri(
+                                        uriHandler = uriHandler,
+                                        rawUrl = BayaanCampusCatalog.buildGoogleMapsSearchUri(selectedLocation),
+                                        onError = { mapAiError = it }
+                                    )
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = PureWhite),
                                 shape = RoundedCornerShape(12.dp),
@@ -552,10 +554,11 @@ fun BayaanMapsScreen(
                                             mapAiSources.take(4).forEach { src ->
                                                 OutlinedButton(
                                                     onClick = {
-                                                        try {
-                                                            uriHandler.openUri(src.uri)
-                                                        } catch (_: Exception) {
-                                                        }
+                                                        openSafeExternalUri(
+                                                            uriHandler = uriHandler,
+                                                            rawUrl = src.uri,
+                                                            onError = { mapAiError = it }
+                                                        )
                                                     },
                                                     shape = RoundedCornerShape(10.dp),
                                                     modifier = Modifier.height(48.dp)

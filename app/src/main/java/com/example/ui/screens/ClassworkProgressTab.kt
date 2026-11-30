@@ -96,6 +96,7 @@ import com.example.ui.components.formatGradebookSummary
 import com.example.ui.components.inferCwHwKind
 import com.example.ui.components.isClassLogEntry
 import com.example.ui.components.matchesStudentIdentity
+import com.example.ui.components.openSafeExternalUri
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.EmeraldContainer
@@ -433,11 +434,7 @@ fun ClassworkProgressTab(
                                         onOpenSubmit = { submittingAssignmentItem = item },
                                         onOpenGradebook = { gradingClassworkItem = item },
                                         onOpenLink = { url ->
-                                            try {
-                                                uriHandler.openUri(url)
-                                            } catch (_: Exception) {
-                                                onFeedback("Unable to open URL: $url")
-                                            }
+                                            openSafeExternalUri(uriHandler, url, onFeedback)
                                         }
                                     )
                                 }
@@ -600,11 +597,7 @@ fun ClassworkProgressTab(
                                                     if (item.resourceUrl.isNotBlank()) {
                                                         OutlinedButton(
                                                             onClick = {
-                                                                try {
-                                                                    uriHandler.openUri(item.resourceUrl)
-                                                                } catch (_: Exception) {
-                                                                    onFeedback("Unable to open URL.")
-                                                                }
+                                                                openSafeExternalUri(uriHandler, item.resourceUrl, onFeedback)
                                                             },
                                                             shape = RoundedCornerShape(10.dp),
                                                             modifier = Modifier.height(48.dp)
@@ -938,11 +931,7 @@ fun ClassworkProgressTab(
                 readingLessonItem = null
             },
             onOpenExternalUrl = { url ->
-                try {
-                    uriHandler.openUri(url)
-                } catch (_: Exception) {
-                    onFeedback("Unable to open URL.")
-                }
+                openSafeExternalUri(uriHandler, url, onFeedback)
             }
         )
     }

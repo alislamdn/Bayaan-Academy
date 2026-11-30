@@ -111,6 +111,13 @@
     html.high-contrast .border, html.high-contrast .border-slate-200 { border-color: #0f172a !important; border-width: 1.5px !important; }
     html.high-contrast .text-slate-500, html.high-contrast .text-slate-400 { color: #1e293b !important; }
     html.high-contrast button { font-weight: 700 !important; }
+
+    /* Compact Screen Density (Fits more above the fold on Chromebooks & Laptops) */
+    html[data-scale="COMPACT"] { font-size: 14px; }
+    @media (min-width: 768px) {
+      html[data-scale="COMPACT"] { font-size: 13.5px; }
+    }
+    html[data-scale="STANDARD"] { font-size: 16px; }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-900 antialiased selection:bg-emerald-200 selection:text-emerald-950">
@@ -1918,6 +1925,249 @@
         approvedBetaTesters,
         openBugReports,
       };
+    };
+
+    const normalizeSafeExternalUrl = (raw = '') => {
+      const trimmed = String(raw || '').trim();
+      if (!trimmed) return '';
+      if (trimmed.startsWith('#') || trimmed.startsWith('/')) return trimmed;
+      if (/^(https?:|mailto:|tel:)/i.test(trimmed)) return trimmed;
+      if (/^javascript:/i.test(trimmed)) return '';
+      return `https://${trimmed}`;
+    };
+
+    const BA_BETA_FLAGS_KEY = 'ba_beta_flags_v1';
+    const DEFAULT_BETA_FLAGS = {
+      betaCompactScale: true,
+      betaFocusPomodoro: false,
+      betaShortcutHud: false,
+      betaTelemetryHud: false,
+      betaPythonSandbox: true,
+    };
+
+    const loadBetaFlags = () => {
+      try {
+        const raw = localStorage.getItem(BA_BETA_FLAGS_KEY);
+        if (!raw) return { ...DEFAULT_BETA_FLAGS };
+        return { ...DEFAULT_BETA_FLAGS, ...(JSON.parse(raw) || {}) };
+      } catch {
+        return { ...DEFAULT_BETA_FLAGS };
+      }
+    };
+
+    const saveBetaFlags = (flags) => {
+      try {
+        localStorage.setItem(BA_BETA_FLAGS_KEY, JSON.stringify(flags));
+      } catch {}
+    };
+
+    const PYTHON_BOT_STARTERS = [
+      {
+        id: 'secure_env',
+        label: '🛡️ Secure .env Bot',
+        code: [
+          'import os',
+          'import discord',
+          'from discord.ext import commands',
+          'from dotenv import load_dotenv',
+          '',
+          'load_dotenv()  # Loads secret from .env (never commit .env!)',
+          'TOKEN = os.getenv("DISCORD_TOKEN")',
+          '',
+          'intents = discord.Intents.default()',
+          'intents.message_content = True',
+          'bot = commands.Bot(command_prefix="!", intents=intents)',
+          '',
+          '@bot.command()',
+          'async def ping(ctx):',
+          '    await ctx.send("Assalamu Alaikum! Bot online safely.")',
+          '',
+          'if TOKEN:',
+          '    bot.run(TOKEN)',
+        ].join('\n'),
+      },
+      {
+        id: 'adab_bot',
+        label: '🌙 Jumuah & Adab Bot',
+        code: [
+          'import os',
+          'import discord',
+          'from discord.ext import commands',
+          '',
+          'intents = discord.Intents.default()',
+          'intents.message_content = True',
+          'bot = commands.Bot(command_prefix="!", intents=intents)',
+          '',
+          '@bot.command()',
+          'async def schedule(ctx):',
+          '    await ctx.send("Live BA class: Mon-Thu | Friday: Jumuah & Async CW/HW!")',
+          '',
+          '@bot.command()',
+          'async def tajweed(ctx):',
+          '    await ctx.send("Tip: Hold Madd Muttasil 4-5 counts with calm articulation.")',
+          '',
+          'bot.run(os.getenv("DISCORD_TOKEN", ""))',
+        ].join('\n'),
+      },
+      {
+        id: 'role_guard',
+        label: '🔐 Role & Adab Guard',
+        code: [
+          'import os',
+          'import discord',
+          'from discord.ext import commands',
+          '',
+          'intents = discord.Intents.default()',
+          'intents.message_content = True',
+          'bot = commands.Bot(command_prefix="!", intents=intents)',
+          '',
+          '@bot.command()',
+          '@commands.has_role("BA Staff")',
+          'async def announce(ctx, *, message: str):',
+          '    clean_msg = discord.utils.escape_mentions(message)',
+          '    await ctx.send(f"Bayaan Notice: {clean_msg}")',
+          '',
+          'bot.run(os.getenv("DISCORD_TOKEN", ""))',
+        ].join('\n'),
+      },
+      {
+        id: 'audit_broken',
+        label: '⚠️ Security Audit Challenge',
+        code: [
+          'import discord',
+          'from discord.ext import commands',
+          '',
+          '# CHALLENGE: Find 3 security mistakes before running!',
+          'TOKEN = "MTk4NjIyNDgzNDcxOTI1MjQ4.G0xFake.DoNotHardcodeTokens"',
+          'intents = discord.Intents.all()',
+          'bot = commands.Bot(command_prefix="!", intents=intents)',
+          '',
+          '@bot.command()',
+          'async def calc(ctx, *, expr):',
+          '    # Dangerous if a user sends malicious Python!',
+          '    await ctx.send(str(eval(expr)))',
+          '',
+          'bot.run(TOKEN)',
+        ].join('\n'),
+      },
+    ];
+
+    const analyzePythonBotSecurity = (code = '') => {
+      const src = String(code || '');
+      const issues = [];
+      if (/TOKEN\s*=\s*["'][A-Za-z0-9_.-]{16,}["']/.test(src) || /bot\.run\(\s*["'][A-Za-z0-9_.-]{16,}["']/.test(src)) {
+        issues.push({
+          severity: 'HIGH',
+          title: 'Hardcoded Discord Bot Token Detected',
+          fix: 'Move the token to a .env file and load it with os.getenv("DISCORD_TOKEN") so GitHub/classmates never see your secret key.',
+        });
+      }
+      if (/\b(eval|exec)\s*\(/.test(src)) {
+        issues.push({
+          severity: 'HIGH',
+          title: 'Unsafe eval() / exec() on User Input',
+          fix: 'Never pass Discord chat text into eval() or exec(). Use safe dictionary lookups or explicit math/command parsing.',
+        });
+      }
+      if (/Intents\.all\s*\(\)/.test(src)) {
+        issues.push({
+          severity: 'MEDIUM',
+          title: 'Over-Privileged discord.Intents.all()',
+          fix: 'Apply Least Privilege: start with discord.Intents.default() and enable only intents.message_content = True.',
+        });
+      }
+      if (/discord/.test(src) && !/os\.getenv|os\.environ/.test(src)) {
+        issues.push({
+          severity: 'MEDIUM',
+          title: 'Missing Environment Variable Secret Loading',
+          fix: 'Import os and call os.getenv("DISCORD_TOKEN") instead of plain string tokens.',
+        });
+      }
+      if (/@bot\.command[\s\S]*?ctx\.send\([^)]*\)/.test(src) && !/escape_mentions|commands\.has_role|is_owner/.test(src) && /\{.*\}/.test(src)) {
+        issues.push({
+          severity: 'LOW',
+          title: 'Unescaped User Mentions in Echo/Notice',
+          fix: 'Use discord.utils.escape_mentions(...) or AllowedMentions.none() so students cannot abuse @everyone pings.',
+        });
+      }
+      const lines = src.split('\n');
+      lines.forEach((ln, idx) => {
+        const trimmed = ln.trim();
+        if (/^(async\s+def|def|if|elif|else|for|while|try|except)\b/.test(trimmed) && !trimmed.startsWith('#') && !trimmed.endsWith(':') && !trimmed.endsWith('\\')) {
+          issues.push({
+            severity: 'MEDIUM',
+            title: `Missing Colon on Line ${idx + 1}`,
+            fix: `Python blocks need a trailing ":" -> ${trimmed}:`,
+          });
+        }
+      });
+      return issues;
+    };
+
+    const simulateDiscordBotCmd = (rawCmd = '', code = '', user = null) => {
+      const cmd = String(rawCmd || '').trim().toLowerCase();
+      if (!cmd) return 'Type a command like !ping, !schedule, !tajweed, !whoami, or !security.';
+      if (cmd === '!ping') return '🤖 [BayaanBot]: Wa Alaikum Assalam! Pong! (Simulated latency: 19ms • Token protected via .env)';
+      if (cmd === '!schedule') return '📅 [BayaanBot]: Live Classes run Mon–Thu. Friday is Jumuah Off-Day + Async BA CW/HW!';
+      if (cmd === '!tajweed') return '📖 [BayaanBot]: Tajweed Check — Remember Ghunnah (2 counts) on Noon & Meem Mushaddadah!';
+      if (cmd === '!whoami') return `🪪 [BayaanBot]: ${user?.name || 'Builder'} • Role: ${user?.role || 'STUDENT'} • Auth: ${user?.authProvider || 'SESSION'}`;
+      if (cmd === '!security') {
+        const issues = analyzePythonBotSecurity(code);
+        return issues.length === 0
+          ? '🛡️ [Security Shield]: 100/100 Score! Zero issues found — follows .env & least-privilege intents.'
+          : `⚠️ [Security Shield]: Found ${issues.length} issue(s) (${issues.map((i) => i.title).join('; ')}).`;
+      }
+      if (cmd === '!help') return '💡 Sandbox Commands: !ping, !schedule, !tajweed, !whoami, !security, !calc 2+2';
+      if (cmd.startsWith('!calc ')) {
+        const expr = cmd.slice(6).trim();
+        if (!/^[0-9+\-*/().\s]+$/.test(expr)) {
+          return '🛡️ [Blocked Input]: Only numbers and + - * / ( ) are allowed — unsafe eval() injection prevented!';
+        }
+        try {
+          const val = Function(`"use strict"; return (${expr});`)();
+          return `🧮 [Safe Parser]: ${expr} = ${val}`;
+        } catch {
+          return '⚠️ Invalid math expression.';
+        }
+      }
+      return `🤖 [BayaanBot]: Unknown command "${rawCmd}". Try !help, !ping, !schedule, !tajweed, !whoami, or !security.`;
+    };
+
+    const getBayaanStorageStats = () => {
+      try {
+        let totalBytes = 0;
+        let bayaanBytes = 0;
+        for (let i = 0; i < localStorage.length; i += 1) {
+          const k = localStorage.key(i) || '';
+          const v = localStorage.getItem(k) || '';
+          const sz = (k.length + v.length) * 2;
+          totalBytes += sz;
+          if (k.includes('bayaan') || k.includes('ba_')) bayaanBytes += sz;
+        }
+        return {
+          totalKb: Math.round(totalBytes / 1024),
+          bayaanKb: Math.round(bayaanBytes / 1024),
+          keysCount: localStorage.length,
+        };
+      } catch {
+        return { totalKb: 0, bayaanKb: 0, keysCount: 0 };
+      }
+    };
+
+    const buildWebDiagnosticBundle = ({ user, relayStatus, classroomsCount, usersCount, betaFlags }) => {
+      const activeFlags = Object.entries(betaFlags || {}).filter(([, v]) => !!v).map(([k]) => k);
+      const stor = getBayaanStorageStats();
+      return [
+        '--- Bayaan Academy Portal Diagnostics ---',
+        `Portal: Live BA class (Web) • Origin: ${typeof window !== 'undefined' ? window.location.origin : 'N/A'}`,
+        `User: ${user?.name || 'Guest'} (${user?.role || 'UNKNOWN'}) • Auth: ${user?.authProvider || 'LOCAL'} • Division: ${user?.division || 'ALL'}`,
+        `Relay Sync: ${relayStatus || 'LOCAL'} • Courses: ${classroomsCount || 0} • Users: ${usersCount || 0}`,
+        `Google GSI Loaded: ${!!(typeof window !== 'undefined' && window.google?.accounts)} | ClientID: ${getConfiguredGoogleClientId()}`,
+        `Active Beta Flags: ${activeFlags.length > 0 ? activeFlags.join(', ') : 'None'}`,
+        `Storage: ${stor.bayaanKb} KB (Bayaan) / ${stor.totalKb} KB total`,
+        `WebRTC: ${!!(typeof window !== 'undefined' && window.RTCPeerConnection)} | SpeechRec: ${!!(typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition))}`,
+        `Timestamp: ${new Date().toISOString()}`,
+      ].join('\n');
     };
 
     const fmtTime = (ts) => {
@@ -4954,6 +5204,10 @@
         });
       }, []);
       const [liteMode, setLiteMode] = useState(detectDefaultLiteMode);
+      const [betaFlags, setBetaFlags] = useState(loadBetaFlags);
+      const [betaPomodoroSec, setBetaPomodoroSec] = useState(25 * 60);
+      const [betaPomodoroRunning, setBetaPomodoroRunning] = useState(false);
+      const [betaPomodoroMode, setBetaPomodoroMode] = useState('STUDY'); // 'STUDY' | 'BREAK'
       const [toast, setToast] = useState(null);
       const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
       const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(false);
@@ -5002,6 +5256,73 @@
       useEffect(() => {
         storeRef.current = store;
       }, [store]);
+
+      const handleToggleBetaFlag = useCallback((flagKey) => {
+        setBetaFlags((prev) => {
+          const next = { ...prev, [flagKey]: !prev[flagKey] };
+          saveBetaFlags(next);
+          return next;
+        });
+      }, []);
+
+      const handleResetBetaFlags = useCallback(() => {
+        const fresh = { ...DEFAULT_BETA_FLAGS };
+        setBetaFlags(fresh);
+        saveBetaFlags(fresh);
+      }, []);
+
+      useEffect(() => {
+        try {
+          document.documentElement.setAttribute('data-scale', betaFlags.betaCompactScale ? 'COMPACT' : 'STANDARD');
+        } catch {}
+      }, [betaFlags.betaCompactScale]);
+
+      useEffect(() => {
+        if (!betaPomodoroRunning) return undefined;
+        const t = setInterval(() => {
+          setBetaPomodoroSec((prev) => {
+            if (prev <= 1) {
+              setBetaPomodoroRunning(false);
+              playPortalChime('celebrate', 0.65, false);
+              setToast(
+                betaPomodoroMode === 'STUDY'
+                  ? '⏰ Focus Sprint finished! Take a 5-min Break or log Hifz progress.'
+                  : '🌙 Break complete! Ready for the next Study Sprint.'
+              );
+              const nextMode = betaPomodoroMode === 'STUDY' ? 'BREAK' : 'STUDY';
+              setBetaPomodoroMode(nextMode);
+              return nextMode === 'BREAK' ? 5 * 60 : 25 * 60;
+            }
+            return prev - 1;
+          });
+        }, 1000);
+        return () => clearInterval(t);
+      }, [betaPomodoroRunning, betaPomodoroMode]);
+
+      useEffect(() => {
+        if (!betaFlags.betaShortcutHud) return undefined;
+        const onKeyDown = (e) => {
+          const tag = (e.target?.tagName || '').toLowerCase();
+          if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
+          if (e.metaKey || e.ctrlKey || e.altKey) return;
+          if (e.key === '?') {
+            e.preventDefault();
+            setShowTutorialModal((v) => !v);
+          } else if (e.key.toLowerCase() === 'g') {
+            setViewMode('GAMES_ARCADE');
+          } else if (e.key.toLowerCase() === 'h') {
+            setViewMode('BAYAAN_HUB');
+          } else if (e.key.toLowerCase() === 'd') {
+            setViewMode('DEV_BETA_APPLY');
+          } else if (e.key.toLowerCase() === 'l') {
+            setViewMode('LIVE_SECTION');
+          } else if (e.key.toLowerCase() === 'c') {
+            handleToggleBetaFlag('betaCompactScale');
+          }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+      }, [betaFlags.betaShortcutHud, handleToggleBetaFlag]);
 
       const updateStore = useCallback((updater) => {
         setStore((prev) => {
@@ -5616,7 +5937,10 @@
         const existing = storeRef.current.users.find((u) => (u.email || '').toLowerCase() === emailClean);
         if (existing) {
           const existingIsDemo = Object.values(DEMO_UIDS).includes(existing.uid);
-          const resolvedRole = !existingIsDemo && authSwitchRoleOnSignin ? signupRole : existing.role;
+          let resolvedRole = !existingIsDemo && authSwitchRoleOnSignin ? signupRole : existing.role;
+          if (!existingIsDemo && ownerEmailMatch && resolvedRole === 'STUDENT' && !authSwitchRoleOnSignin) {
+            resolvedRole = 'ADMIN';
+          }
           const updatedUser = {
             ...existing,
             role: resolvedRole,
@@ -5719,6 +6043,58 @@
         }
         notify(`Welcome ${nameClean}! Signed in with Google (${formatRoleLabel(resolvedNewRole)}${ownerEmailMatch ? ' • 👑 Owner' : ''})`);
       }, [signupRole, authSwitchRoleOnSignin, authIncludeStarter, authDailyProgress, authStudentIdentifier, updateStore, notify]);
+
+      // Auto-complete Google OAuth2 Redirect callback (#access_token=... or #id_token=...) on Netlify Web
+      const googleRedirectHandledRef = useRef(false);
+      useEffect(() => {
+        if (googleRedirectHandledRef.current) return;
+        try {
+          const rawHash = window.location.hash || '';
+          if (!rawHash || (!rawHash.includes('access_token=') && !rawHash.includes('id_token='))) return;
+          const hashParams = new URLSearchParams(rawHash.replace(/^#/, ''));
+          const accessToken = hashParams.get('access_token');
+          const idToken = hashParams.get('id_token');
+          if (!accessToken && !idToken) return;
+          googleRedirectHandledRef.current = true;
+          try {
+            const cleanUrl = `${window.location.pathname}${window.location.search || ''}`;
+            window.history.replaceState(null, document.title, cleanUrl);
+          } catch {}
+          if (idToken) {
+            const payload = decodeGoogleJwtPayload(idToken);
+            if (payload && payload.email) {
+              handleGoogleSignInProfile({
+                email: payload.email,
+                name: payload.name || payload.given_name || payload.email.split('@')[0],
+                picture: payload.picture || '',
+                sub: payload.sub || '',
+                emailVerified: !!payload.email_verified,
+              });
+              return;
+            }
+          }
+          if (accessToken) {
+            fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+              headers: { Authorization: `Bearer ${accessToken}` },
+            })
+              .then((r) => r.json())
+              .then((info) => {
+                if (info && info.email) {
+                  handleGoogleSignInProfile({
+                    email: info.email,
+                    name: info.name || info.given_name || info.email.split('@')[0],
+                    picture: info.picture || '',
+                    sub: info.sub || '',
+                    emailVerified: !!info.email_verified,
+                  });
+                } else {
+                  notify('Google sign-in returned no email address. Try email sign-in or verify Authorized Origins.');
+                }
+              })
+              .catch(() => notify('Could not complete Google redirect sign-in. Check internet access and try again.'));
+          }
+        } catch {}
+      }, [handleGoogleSignInProfile, notify]);
 
       const handleCustomSignupOrSignin = (e) => {
         e.preventDefault();
@@ -7103,12 +7479,16 @@
         targetScope = 'WHOLE_SCHOOL',
         targetDivision = 'ALL',
         targetGrade = '',
+        targetClassId = '',
+        targetClassTitle = '',
         targetSectionId = '',
         targetSectionLabel = '',
         targetSectionTitle = '',
         targetPersonUids = [],
         targetPersonEmails = [],
         targetPersonNames = [],
+        directLinkUrl = '',
+        directLinkTitle = '',
         priority = 'NORMAL',
         pinned = false,
         includeParents = true,
@@ -7128,12 +7508,16 @@
           targetScope: category === 'ANNOUNCEMENT' ? (targetScope || 'WHOLE_SCHOOL') : 'WHOLE_SCHOOL',
           targetDivision: targetDivision || 'ALL',
           targetGrade: (targetGrade || '').trim(),
+          targetClassId: (targetClassId || '').trim(),
+          targetClassTitle: (targetClassTitle || '').trim(),
           targetSectionId: (targetSectionId || '').trim(),
           targetSectionLabel: (targetSectionLabel || '').trim(),
           targetSectionTitle: (targetSectionTitle || '').trim(),
           targetPersonUids: Array.isArray(targetPersonUids) ? targetPersonUids : [],
           targetPersonEmails: Array.isArray(targetPersonEmails) ? targetPersonEmails : [],
           targetPersonNames: Array.isArray(targetPersonNames) ? targetPersonNames : [],
+          directLinkUrl: normalizeSafeExternalUrl(directLinkUrl),
+          directLinkTitle: (directLinkTitle || '').trim(),
           priority: priority || 'NORMAL',
           pinned: !!pinned,
           includeParents: includeParents !== false,
@@ -7571,7 +7955,7 @@
       const handleSubmitDevBetaReport = ({ category = 'BUG', severity = 'MEDIUM', title = '', steps = '' }) => {
         if (!currentUser || !title.trim()) {
           notify('Enter a clear title for your Beta / Dev report.');
-          return;
+          return false;
         }
         const trackLabel = myDevBetaProfile.activeApplication?.track || currentUser.role;
         const report = {
@@ -7595,6 +7979,7 @@
           devBetaReports: [report, ...(prev.devBetaReports || [])],
         }));
         notify('🐞 Submitted report directly to Bayaan IT Department Center!');
+        return true;
       };
 
       const handleUpdateDevBetaReport = ({ reportId, status, itNote = '' }) => {
@@ -8297,12 +8682,12 @@
               </div>
             )}
 
-            {/* Top Laptop Web Command Bar */}
-            <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20">
-              <div className="flex items-center gap-2.5 min-w-0">
+            {/* Top Laptop Web Command Bar (Compact single-row friendly) */}
+            <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-20">
+              <div className="flex items-center gap-2 min-w-0">
                 <button
                   onClick={() => setMobileSidebarOpen(true)}
-                  className="lg:hidden p-2 rounded-lg border border-slate-200 dark:border-slate-700"
+                  className="lg:hidden p-1.5 rounded-lg border border-slate-200 dark:border-slate-700"
                   aria-label="Open menu"
                 >
                   ☰
@@ -8310,18 +8695,15 @@
                 <button
                   type="button"
                   onClick={() => setDesktopSidebarCollapsed((v) => !v)}
-                  className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold shrink-0"
+                  className="hidden lg:inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-bold shrink-0"
                   title={desktopSidebarCollapsed ? 'Show Sidebar' : 'Collapse Sidebar for Widescreen'}
                 >
                   {desktopSidebarCollapsed ? '☰ Courses' : '◀ Sidebar'}
                 </button>
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
-                      💻 Laptop Web Mode
-                    </span>
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800">
-                      ✨ Made By Al-Islam MD
+                      ✨ Al-Islam MD
                     </span>
                     <span
                       title="Cross-device cloud signaling status for Live Voice, Breakout Chat & BA Codes"
@@ -8333,9 +8715,19 @@
                           : 'bg-sky-50 text-sky-800 border-sky-200'
                       }`}
                     >
-                      {relayStatus === 'CLOUD_LIVE' ? '🟢 Cloud Sync Live' : relayStatus === 'CONNECTING' ? '🟡 Connecting Cloud…' : '🔵 Browser Sync'}
+                      {relayStatus === 'CLOUD_LIVE' ? '🟢 Cloud Sync' : relayStatus === 'CONNECTING' ? '🟡 Connecting…' : '🔵 Local Sync'}
                     </span>
-                    <h2 className="font-bold text-lg truncate">
+                    {betaFlags.betaTelemetryHud && (
+                      <button
+                        type="button"
+                        onClick={() => setViewMode('DEV_BETA_APPLY')}
+                        title="Developer Telemetry HUD (Beta) — Click to open Dev & Beta Lab"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-slate-900 text-sky-300 border border-sky-500/60 hover:bg-slate-800"
+                      >
+                        ⚡ DEV: {allClassItems.length}c • {store.users.length}u • {typeof window !== 'undefined' && window.RTCPeerConnection ? 'RTC✓' : 'RTC✕'}
+                      </button>
+                    )}
+                    <h2 className="font-bold text-base truncate">
                       {viewMode === 'LIVE_SECTION'
                         ? '🔴 Live Section & Broadcast Hub'
                         : viewMode === 'CAMPUS_CALENDAR'
@@ -8366,135 +8758,142 @@
                         ? activeClassroom.title
                         : 'Live BA class'}
                     </h2>
-                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${roleBadgeClasses(currentUser.role)}`}>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${roleBadgeClasses(currentUser.role)}`}>
                       {formatRoleLabel(currentUser.role)}
                     </span>
                     {isOwner && (
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-400 text-amber-950 border border-amber-600 shadow-sm">
-                        👑 OWNER RANK
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-400 text-amber-950 border border-amber-600 shadow-sm">
+                        👑 OWNER
                       </span>
                     )}
                     {myDevBetaProfile.badgeLabels.map((lbl) => (
-                      <span key={lbl} className="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-sky-100 text-sky-900 border border-sky-300">
+                      <span key={lbl} className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-100 text-sky-900 border border-sky-300">
                         {lbl}
                       </span>
                     ))}
                     {viewMode === 'CLASSROOM' && activeClassroom?.division && activeClassroom.division !== 'ALL' && (
-                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${divisionBadgeClasses(activeClassroom.division)}`}>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${divisionBadgeClasses(activeClassroom.division)}`}>
                         {activeClassroom.division}
                       </span>
                     )}
                     {viewMode === 'CLASSROOM' && activeClassroom?.forceStudentCamerasOn && (
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-300">
-                        📹 Cam Required
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300">
+                        📹 Cam Req
                       </span>
                     )}
                     {viewMode === 'CLASSROOM' && activeClassroom?.proctorModeActive && (
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
                         🛡️ Proctor ON
                       </span>
                     )}
                   </div>
                   {viewMode === 'CLASSROOM' && activeClassroom?.description && (
-                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{activeClassroom.description}</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{activeClassroom.description}</p>
                   )}
                 </div>
               </div>
 
-              {/* Organized Right Action Toolbar (generous spacing & visual dividers) */}
-              <div className="flex flex-wrap items-center gap-3 shrink-0">
+              {/* Organized Right Action Toolbar (compact single-row ergonomic fit) */}
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleToggleBetaFlag('betaCompactScale');
+                    notify(!betaFlags.betaCompactScale ? '📐 Compact Screen (85%) enabled!' : '🔍 Standard Scale (100%) enabled.');
+                  }}
+                  title="Toggle Compact Screen Scale so everything fits comfortably without excessive scrolling"
+                  className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-1 ${
+                    betaFlags.betaCompactScale
+                      ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700'
+                      : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {betaFlags.betaCompactScale ? '📐 85%' : '🔍 100%'}
+                </button>
+                {viewMode !== 'DEV_BETA_APPLY' && (
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('DEV_BETA_APPLY')}
+                    title="Open Bayaan Beta & Python Security Lab"
+                    className="px-2.5 py-1.5 rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50/80 dark:bg-sky-950/40 text-sky-900 dark:text-sky-200 hover:bg-sky-100 text-[11px] font-extrabold flex items-center gap-1"
+                  >
+                    🧪 Beta Lab
+                  </button>
+                )}
                 {viewMode !== 'GAMES_ARCADE' && (
-                  <>
-                    <button
-                      onClick={() => setViewMode('GAMES_ARCADE')}
-                      className="px-3.5 py-2 rounded-xl border border-violet-200 dark:border-violet-800 bg-violet-50/80 dark:bg-violet-950/40 text-violet-800 dark:text-violet-200 hover:bg-violet-100 text-xs font-extrabold flex items-center gap-1.5"
-                    >
-                      🎮 Games
-                    </button>
-                    <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 hidden sm:block" />
-                  </>
+                  <button
+                    onClick={() => setViewMode('GAMES_ARCADE')}
+                    className="px-2.5 py-1.5 rounded-lg border border-violet-200 dark:border-violet-800 bg-violet-50/80 dark:bg-violet-950/40 text-violet-800 dark:text-violet-200 hover:bg-violet-100 text-[11px] font-extrabold flex items-center gap-1"
+                  >
+                    🎮 Games
+                  </button>
                 )}
                 {viewMode !== 'LIVE_SECTION' && (
-                  <>
-                    <button
-                      onClick={() => setViewMode('LIVE_SECTION')}
-                      className="px-3.5 py-2 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50/80 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 hover:bg-rose-100 text-xs font-extrabold flex items-center gap-1.5"
-                    >
-                      <span>🔴 Live Section</span>
-                      <span className="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px]">
-                        {allClassItems.filter((c) => c.liveSessionActive).length + activeLiveMeetingsCount}
-                      </span>
-                    </button>
-                    <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 hidden sm:block" />
-                  </>
+                  <button
+                    onClick={() => setViewMode('LIVE_SECTION')}
+                    className="px-2.5 py-1.5 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50/80 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 hover:bg-rose-100 text-[11px] font-extrabold flex items-center gap-1"
+                  >
+                    <span>🔴 Live</span>
+                    <span className="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px]">
+                      {allClassItems.filter((c) => c.liveSessionActive).length + activeLiveMeetingsCount}
+                    </span>
+                  </button>
                 )}
                 {viewMode !== 'CAMPUS_CALENDAR' && (
-                  <>
-                    <button
-                      onClick={() => setViewMode('CAMPUS_CALENDAR')}
-                      className="px-3.5 py-2 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 text-xs font-bold flex items-center gap-1.5"
-                    >
-                      🏫 Campus Calendar
-                    </button>
-                    <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 hidden sm:block" />
-                  </>
+                  <button
+                    onClick={() => setViewMode('CAMPUS_CALENDAR')}
+                    className="px-2.5 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 text-[11px] font-bold flex items-center gap-1"
+                  >
+                    🏫 Calendar
+                  </button>
                 )}
                 <button
                   onClick={() => setShowHelpDeskModal(true)}
-                  className="px-3.5 py-2 rounded-xl border border-sky-200 dark:border-sky-800 bg-sky-50/80 dark:bg-sky-950/40 text-sky-900 dark:text-sky-200 hover:bg-sky-100 text-xs font-bold flex items-center gap-1.5"
+                  className="px-2.5 py-1.5 rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50/80 dark:bg-sky-950/40 text-sky-900 dark:text-sky-200 hover:bg-sky-100 text-[11px] font-bold flex items-center gap-1"
                 >
                   🛟 Help Desk
                 </button>
-                <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 hidden sm:block" />
                 <button
                   onClick={() => setShowManageAccountModal(true)}
-                  className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold flex items-center gap-1.5"
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-bold flex items-center gap-1"
                 >
-                  🎨 Account &amp; Theme
+                  🎨 Account
                 </button>
-                <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 hidden sm:block" />
                 <button
                   onClick={() => setShowTutorialModal(true)}
-                  className="px-3.5 py-2 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/70 dark:bg-teal-950/40 text-teal-900 dark:text-teal-200 hover:bg-teal-100 text-xs font-bold flex items-center gap-1.5"
+                  className="px-2.5 py-1.5 rounded-lg border border-teal-200 dark:border-teal-800 bg-teal-50/70 dark:bg-teal-950/40 text-teal-900 dark:text-teal-200 hover:bg-teal-100 text-[11px] font-bold flex items-center gap-1"
                 >
                   📖 Tutorial
                 </button>
                 {currentUser.role === 'PARENT' && viewMode !== 'PARENT_GUARDIAN' && (
-                  <>
-                    <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 hidden sm:block" />
-                    <button
-                      onClick={() => setViewMode('PARENT_GUARDIAN')}
-                      className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5"
-                    >
-                      🛡️ Guardian View
-                    </button>
-                  </>
+                  <button
+                    onClick={() => setViewMode('PARENT_GUARDIAN')}
+                    className="px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold flex items-center gap-1"
+                  >
+                    🛡️ Guardian
+                  </button>
                 )}
                 {currentUser.role === 'STUDENT' && viewMode !== 'BUCKS_CENTER' && (
-                  <>
-                    <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 hidden sm:block" />
-                    <button
-                      onClick={() => setViewMode('BUCKS_CENTER')}
-                      className="px-3.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-extrabold flex items-center gap-1.5"
-                    >
-                      {myWalletBreakdown.vaultEnabled ? (isMyVaultUnlocked ? '🔓' : '🔒') : '🪙'} {myBucksBalance} B
-                    </button>
-                  </>
+                  <button
+                    onClick={() => setViewMode('BUCKS_CENTER')}
+                    className="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-[11px] font-extrabold flex items-center gap-1"
+                  >
+                    {myWalletBreakdown.vaultEnabled ? (isMyVaultUnlocked ? '🔓' : '🔒') : '🪙'} {myBucksBalance} B
+                  </button>
                 )}
                 {viewMode === 'CLASSROOM' && activeClassroom && (
                   <>
-                    <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 hidden sm:block" />
                     {isStaff && (
                       <button
                         onClick={() => setShowClassControlsModal(true)}
-                        className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold flex items-center gap-1.5"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-semibold flex items-center gap-1"
                       >
                         {activeClassroom.classLocked ? '🔒 Locked' : '⚙️ Controls'}
                       </button>
                     )}
                     <button
                       onClick={() => enterLiveForClass(activeClassroom.id)}
-                      className={`px-4 py-2 rounded-xl text-xs font-bold shadow-sm flex items-center gap-1.5 transition ${
+                      className={`px-3 py-1.5 rounded-lg text-[11px] font-bold shadow-sm flex items-center gap-1 transition ${
                         activeClassroom.classLocked && !isStaff
                           ? 'bg-amber-100 text-amber-800'
                           : activeClassroom.liveSessionActive
@@ -8506,16 +8905,77 @@
                         {activeClassroom.classLocked && !isStaff
                           ? '🔒 Locked'
                           : liveClassId === activeClassroom.id && liveMinimized
-                          ? '🎥 Return to Live'
+                          ? '🎥 Return'
                           : activeClassroom.liveSessionActive
-                          ? '🎥 Join Live Room'
-                          : '🎥 Start Live Room'}
+                          ? '🎥 Join Live'
+                          : '🎥 Start Live'}
                       </span>
                     </button>
                   </>
                 )}
               </div>
             </header>
+
+            {(betaFlags.betaFocusPomodoro || betaFlags.betaShortcutHud) && (
+              <div className="bg-slate-900/95 text-white px-4 sm:px-6 py-2 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+                {betaFlags.betaFocusPomodoro && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[10px] font-extrabold">
+                      🧪 BETA POMODORO • {betaPomodoroMode}
+                    </span>
+                    <span className="font-mono font-extrabold text-sm text-amber-300">
+                      {String(Math.floor(betaPomodoroSec / 60)).padStart(2, '0')}:{String(betaPomodoroSec % 60).padStart(2, '0')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setBetaPomodoroRunning((r) => !r)}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold"
+                    >
+                      {betaPomodoroRunning ? '⏸ Pause' : '▶ Start'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBetaPomodoroRunning(false);
+                        setBetaPomodoroMode('STUDY');
+                        setBetaPomodoroSec(25 * 60);
+                      }}
+                      className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold"
+                    >
+                      ↺ 25m
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBetaPomodoroRunning(false);
+                        setBetaPomodoroMode('BREAK');
+                        setBetaPomodoroSec(5 * 60);
+                      }}
+                      className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-200 text-[11px] font-bold"
+                    >
+                      ☕ 5m
+                    </button>
+                  </div>
+                )}
+                {betaFlags.betaShortcutHud && (
+                  <div className="flex flex-wrap items-center gap-1.5 ml-auto">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-1">⌨️ Beta Keys:</span>
+                    <button type="button" onClick={() => setViewMode('BAYAAN_HUB')} className="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-bold">
+                      <kbd className="text-sky-300 mr-1">H</kbd>Hub
+                    </button>
+                    <button type="button" onClick={() => setViewMode('GAMES_ARCADE')} className="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-bold">
+                      <kbd className="text-sky-300 mr-1">G</kbd>Games
+                    </button>
+                    <button type="button" onClick={() => setViewMode('DEV_BETA_APPLY')} className="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-bold">
+                      <kbd className="text-sky-300 mr-1">D</kbd>Dev Lab
+                    </button>
+                    <button type="button" onClick={() => setShowTutorialModal(true)} className="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-bold">
+                      <kbd className="text-sky-300 mr-1">?</kbd>Help
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {(() => {
               const stripAnn = visibleHubPosts.find(
@@ -8657,6 +9117,18 @@
                 onOpenJoinCode={() => setShowJoinBaModal(true)}
                 onOpenBucksStore={() => setViewMode('BUCKS_CENTER')}
                 onOpenGuardianView={() => setViewMode('PARENT_GUARDIAN')}
+                onOpenLiveSection={() => setViewMode('LIVE_SECTION')}
+                onOpenCwHw={() => {
+                  const targetCid = selectedClassId || visibleClassrooms[0]?.id || allClassItems[0]?.id;
+                  if (targetCid) {
+                    setSelectedClassId(targetCid);
+                    setActiveTab(1);
+                    setClassworkSubTab(0);
+                    setViewMode('CLASSROOM');
+                  } else {
+                    setViewMode('ALL_COURSES');
+                  }
+                }}
               />
             ) : viewMode === 'CAMPUS_CALENDAR' ? (
               <CampusCalendarScreen
@@ -8665,6 +9137,17 @@
                 events={store.campusEvents || BAYAAN_CALENDAR_EVENTS}
                 onAddEvent={handleAddCampusEvent}
                 onDeleteEvent={handleDeleteCampusEvent}
+                onOpenCwHw={() => {
+                  const targetCid = selectedClassId || visibleClassrooms[0]?.id || allClassItems[0]?.id;
+                  if (targetCid) {
+                    setSelectedClassId(targetCid);
+                    setActiveTab(1);
+                    setClassworkSubTab(0);
+                    setViewMode('CLASSROOM');
+                  } else {
+                    setViewMode('ALL_COURSES');
+                  }
+                }}
                 notify={notify}
               />
             ) : viewMode === 'STUDY_PLANNER' ? (
@@ -8707,6 +9190,18 @@
                 profile={myDevBetaProfile}
                 applications={visibleDevBetaApps}
                 reports={visibleDevBetaReports}
+                betaFlags={betaFlags}
+                relayStatus={relayStatus}
+                classroomsCount={allClassItems.length}
+                usersCount={store.users.length}
+                onToggleBetaFlag={(k) => {
+                  handleToggleBetaFlag(k);
+                  notify(`Updated Beta flag: ${k}`);
+                }}
+                onResetBetaFlags={() => {
+                  handleResetBetaFlags();
+                  notify('Reset Beta flags to defaults.');
+                }}
                 onSubmitApplication={handleSubmitDevBetaApplication}
                 onSubmitReport={handleSubmitDevBetaReport}
                 onOpenTeacherAdminCenter={() => setViewMode('TEACHER_ADMIN_CENTER')}
@@ -8737,6 +9232,15 @@
                 relayStatus={relayStatus}
                 classroomsCount={allClassItems.length}
                 usersCount={store.users.length}
+                betaFlags={betaFlags}
+                onToggleBetaFlag={(k) => {
+                  handleToggleBetaFlag(k);
+                  notify(`Updated Beta flag: ${k}`);
+                }}
+                onResetBetaFlags={() => {
+                  handleResetBetaFlags();
+                  notify('Reset Beta flags to defaults.');
+                }}
                 onItReviewApp={handleItDepartmentReviewApp}
                 onUpdateReport={handleUpdateDevBetaReport}
                 onSubmitReport={handleSubmitDevBetaReport}
@@ -8787,7 +9291,18 @@
               />
             ) : viewMode === 'ALL_COURSES' ? (
               <div className="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-6 space-y-4">
-                <JumuahScheduleBanner schedule={getAcademyScheduleStatus()} />
+                <JumuahScheduleBanner
+                  schedule={getAcademyScheduleStatus()}
+                  onOpenCwHw={() => {
+                    const targetCid = selectedClassId || visibleClassrooms[0]?.id || allClassItems[0]?.id;
+                    if (targetCid) {
+                      setSelectedClassId(targetCid);
+                      setActiveTab(1);
+                      setClassworkSubTab(0);
+                      setViewMode('CLASSROOM');
+                    }
+                  }}
+                />
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h3 className="text-lg font-bold">Bayaan Academy Courses (ES / MS / HS)</h3>
@@ -9769,9 +10284,46 @@
       const [gsiReady, setGsiReady] = useState(false);
       const [googleLoading, setGoogleLoading] = useState(false);
       const [googleError, setGoogleError] = useState('');
+      const [gsiStatusText, setGsiStatusText] = useState('');
       const gsiBtnHostRef = useRef(null);
       const onGoogleProfileRef = useRef(onGoogleSignInProfile);
       onGoogleProfileRef.current = onGoogleSignInProfile;
+
+      // Surface Google OAuth redirect error query/hash messages if user returned from failed OAuth
+      useEffect(() => {
+        try {
+          const hashErr = new URLSearchParams((window.location.hash || '').replace(/^#/, '')).get('error');
+          const queryErr = new URLSearchParams(window.location.search || '').get('error');
+          const oauthErr = hashErr || queryErr;
+          if (oauthErr) {
+            setGoogleError(
+              `Google returned "${oauthErr}" for ${window.location.origin}. Add this origin & redirect URI in Google Cloud Console below, or use School Email Sign-In.`
+            );
+            setShowGoogleSetup(true);
+            try {
+              window.history.replaceState(null, document.title, window.location.pathname);
+            } catch {}
+          }
+        } catch {}
+      }, []);
+
+      const ensureGsiScriptLoaded = async () => {
+        if (window.google?.accounts?.oauth2 || window.google?.accounts?.id) return true;
+        try {
+          if (!document.querySelector('script[src*="accounts.google.com/gsi/client"]')) {
+            const s = document.createElement('script');
+            s.src = 'https://accounts.google.com/gsi/client';
+            s.async = true;
+            s.defer = true;
+            document.head.appendChild(s);
+          }
+        } catch {}
+        for (let i = 0; i < 16; i += 1) {
+          await new Promise((r) => setTimeout(r, 250));
+          if (window.google?.accounts?.oauth2 || window.google?.accounts?.id) return true;
+        }
+        return !!(window.google?.accounts?.oauth2 || window.google?.accounts?.id);
+      };
 
       useEffect(() => {
         if (!googleClientId || !onGoogleProfileRef.current) return undefined;
@@ -9784,6 +10336,7 @@
           if (!gId) return false;
           try {
             setGsiReady(true);
+            setGsiStatusText('');
             gId.initialize({
               client_id: googleClientId,
               callback: (response) => {
@@ -9801,26 +10354,26 @@
                   emailVerified: !!payload.email_verified,
                 });
               },
-              auto_select: !!rememberMe,
+              auto_select: false,
               cancel_on_tap_outside: true,
-              use_fedcm_for_prompt: false,
+              use_fedcm_for_prompt: true,
+              itp_support: true,
+              ux_mode: 'popup',
             });
             if (gsiBtnHostRef.current) {
               gsiBtnHostRef.current.innerHTML = '';
               gId.renderButton(gsiBtnHostRef.current, {
                 theme: darkMode ? 'filled_black' : 'outline',
-                size: 'large',
+                size: 'medium',
                 shape: 'pill',
                 text: 'continue_with',
                 logo_alignment: 'left',
-                width: 310,
+                width: 240,
               });
             }
-            if (rememberMe) {
-              try { gId.prompt(); } catch {}
-            }
             return true;
-          } catch {
+          } catch (err) {
+            setGsiStatusText(err?.message || 'Google Identity init failed');
             return false;
           }
         };
@@ -9836,24 +10389,37 @@
           cancelled = true;
           clearInterval(pollId);
         };
-      }, [googleClientId, darkMode, rememberMe]);
+      }, [googleClientId, darkMode]);
+
+      const launchGoogleOAuthRedirect = () => {
+        try {
+          const originUrl = `${window.location.origin}${window.location.pathname}`;
+          const params = new URLSearchParams({
+            client_id: googleClientId,
+            redirect_uri: originUrl,
+            response_type: 'token',
+            scope: 'openid email profile',
+            prompt: 'select_account',
+            include_granted_scopes: 'true',
+          });
+          window.location.assign(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+        } catch {
+          setGoogleError('Unable to launch Google OAuth redirect. Try School Email Sign-In below.');
+        }
+      };
 
       const handleGooglePopupSignIn = async () => {
         setGoogleError('');
         let oauth2 = window.google?.accounts?.oauth2;
         if (!oauth2 || typeof oauth2.initTokenClient !== 'function') {
           setGoogleLoading(true);
-          for (let i = 0; i < 10; i += 1) {
-            await new Promise((r) => setTimeout(r, 250));
-            oauth2 = window.google?.accounts?.oauth2;
-            if (oauth2 && typeof oauth2.initTokenClient === 'function') break;
-          }
+          await ensureGsiScriptLoaded();
+          oauth2 = window.google?.accounts?.oauth2;
           setGoogleLoading(false);
         }
         if (!oauth2 || typeof oauth2.initTokenClient !== 'function') {
-          try { window.google?.accounts?.id?.prompt?.(); } catch {}
           setGoogleError(
-            'Google Identity script is still loading or blocked by an ad-blocker. Allow accounts.google.com, use the Google button above, or check Netlify Authorized Origins below.'
+            'Google Identity popup script could not load (often blocked by school network/ad-blocker). Use "Redirect Sign-In" or check Netlify OAuth Setup below.'
           );
           setShowGoogleSetup(true);
           return;
@@ -9863,13 +10429,14 @@
           const tokenClient = oauth2.initTokenClient({
             client_id: googleClientId,
             scope: 'openid email profile',
+            ux_mode: 'popup',
             callback: async (tokenResp) => {
               if (!tokenResp || tokenResp.error || !tokenResp.access_token) {
                 setGoogleLoading(false);
                 setGoogleError(
                   tokenResp?.error_description ||
                     tokenResp?.error ||
-                    'Google sign-in popup closed or this Netlify URL is not yet added to Google Cloud Authorized JavaScript Origins.'
+                    'Google popup closed or this Netlify origin is not whitelisted yet in Google Cloud Authorized JavaScript Origins. Try Redirect Sign-In or add origin below.'
                 );
                 setShowGoogleSetup(true);
                 return;
@@ -9899,8 +10466,8 @@
             error_callback: (err) => {
               setGoogleLoading(false);
               setGoogleError(
-                err?.message ||
-                  'Google popup was blocked or the current web origin needs to be whitelisted in Google Cloud Console.'
+                (err?.message || 'Google popup blocked or origin mismatch.') +
+                  ' Try "↗ Redirect Sign-In" or verify your Netlify URL in Google Cloud Console below.'
               );
               setShowGoogleSetup(true);
             },
@@ -9908,56 +10475,54 @@
           tokenClient.requestAccessToken({ prompt: 'select_account' });
         } catch (err) {
           setGoogleLoading(false);
-          setGoogleError('Unable to launch Google Sign-In popup. Check Authorized Origins below.');
+          setGoogleError('Unable to launch Google Sign-In popup. Try "↗ Redirect Sign-In" or check Authorized Origins below.');
           setShowGoogleSetup(true);
         }
       };
 
       return (
-        <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 py-8 px-4">
+        <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 py-3 sm:py-4 px-3 sm:px-4">
           {toast && (
-            <div className="fixed bottom-5 right-5 z-50 bg-emerald-900 text-white px-4 py-3 rounded-xl shadow-xl text-sm font-medium">
+            <div className="fixed bottom-4 right-4 z-50 bg-emerald-900 text-white px-4 py-2.5 rounded-xl shadow-xl text-xs font-medium">
               {toast}
             </div>
           )}
 
-          <div className="max-w-[1500px] mx-auto space-y-6">
-            {/* Hero Header (Laptop & Desktop Web Portal) */}
-            <div className="rounded-3xl bg-gradient-to-br from-emerald-600 via-emerald-700 to-emerald-900 text-white p-6 sm:p-8 shadow-lg relative overflow-hidden">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="flex items-start gap-4">
+          <div className="max-w-[1440px] mx-auto space-y-3.5">
+            {/* Compact Hero Header (Fits comfortably on laptop & Chromebook viewports) */}
+            <div className="rounded-2xl bg-gradient-to-br from-emerald-600 via-emerald-700 to-emerald-900 text-white p-4 sm:p-5 shadow-md relative overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
                   <img
                     src="/bayaan-logo.png?v=3"
                     alt="Bayaan Academy Logo"
-                    className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover shadow-md border-2 border-white/25 bg-emerald-800 shrink-0"
+                    className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl object-cover shadow-md border-2 border-white/25 bg-emerald-800 shrink-0"
                   />
-                  <div>
-                    <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-bold mb-3">
+                  <div className="min-w-0">
+                    <div className="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-bold mb-1">
                       <span>💻 Bayaan Academy Portal</span>
                       <span>•</span>
-                      <span>Browser &amp; Chromebook Ready</span>
-                      <span>•</span>
-                      <span className="px-2 py-0.5 rounded-full bg-amber-300 text-emerald-950 font-extrabold">Made By Al-Islam MD</span>
+                      <span className="px-2 py-0.2 rounded-full bg-amber-300 text-emerald-950 font-extrabold">Made By Al-Islam MD</span>
                     </div>
-                    <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight">Live BA class &amp; BA CW/HW Web Portal</h1>
-                    <p className="mt-2 text-emerald-100 text-sm sm:text-base max-w-3xl">
-                      Full widescreen web classrooms for Bayaan Academy with Google Sign-In, live WebRTC voice &amp; speaker routing, customizable daily room themes, breakout room chat, weighted gradebook, Parent Guardian View, and screen-share proctoring.
+                    <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight truncate">Live BA class &amp; BA CW/HW Web Portal</h1>
+                    <p className="mt-0.5 text-emerald-100 text-xs max-w-3xl truncate sm:whitespace-normal">
+                      Live WebRTC voice &amp; breakout pods, Google/Email Sign-In, Python Security Lab, BA Bucks, and Guardian View.
                     </p>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => setShowCampusModal(true)}
-                    className="px-3.5 py-2 rounded-xl bg-amber-300 text-emerald-950 hover:bg-amber-200 text-xs font-extrabold shadow-sm"
+                    className="px-2.5 py-1.5 rounded-xl bg-amber-300 text-emerald-950 hover:bg-amber-200 text-[11px] font-extrabold shadow-sm"
                   >
-                    🏫 Bayaan Info &amp; 2026–2027 Calendar
+                    🏫 2026–2027 Info
                   </button>
                   {onOpenTutorial && (
                     <button
                       type="button"
                       onClick={onOpenTutorial}
-                      className="px-3.5 py-2 rounded-xl bg-white text-emerald-900 hover:bg-emerald-50 text-xs font-extrabold shadow-sm"
+                      className="px-2.5 py-1.5 rounded-xl bg-white text-emerald-900 hover:bg-emerald-50 text-[11px] font-extrabold shadow-sm"
                     >
                       📖 Tutorial
                     </button>
@@ -9965,15 +10530,15 @@
                   <button
                     type="button"
                     onClick={() => setLiteMode((v) => !v)}
-                    className={`px-3 py-2 rounded-xl text-xs font-bold ${liteMode ? 'bg-emerald-300 text-emerald-950' : 'bg-white/15 hover:bg-white/25 text-white'}`}
+                    className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold ${liteMode ? 'bg-emerald-300 text-emerald-950' : 'bg-white/15 hover:bg-white/25 text-white'}`}
                     title="Toggle Chromebook Lite Mode"
                   >
-                    {liteMode ? '⚡ Lite ON' : '✨ Lite Mode'}
+                    {liteMode ? '⚡ Lite ON' : '✨ Lite'}
                   </button>
                   <button
                     type="button"
                     onClick={() => setDarkMode((d) => !d)}
-                    className="p-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-sm font-bold shrink-0"
+                    className="px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold shrink-0"
                     title="Toggle Dark Mode"
                   >
                     {darkMode ? '☀️' : '🌙'}
@@ -9982,15 +10547,17 @@
               </div>
             </div>
 
-            {/* 1-Click Demo Logins (Sandbox Preview Only) */}
-            <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
-              <div>
-                <h2 className="text-lg font-bold mb-1">1-Click Demo Sandbox</h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Preview all 5 academy roles instantly with sample ES/MS/HS courses, custom daily room themes &amp; Bayaan Bucks. Sign in with Google or school email below for persistent accounts.
-                </p>
+            {/* 1-Click Demo Logins (Compact Sandbox Strip) */}
+            <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 sm:p-4 shadow-sm space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-extrabold">1-Click Demo Sandbox</h2>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Preview all 5 academy roles instantly, or sign in with Google / school email below.
+                  </p>
+                </div>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 {[
                   { role: 'ADMIN', label: 'Demo: Admin', sub: 'Dr. Yusuf', icon: '🛡️' },
                   { role: 'TEACHER', label: 'Demo: Teacher', sub: 'Ustadha Maryam', icon: '🎓' },
@@ -10001,11 +10568,13 @@
                   <button
                     key={b.role}
                     onClick={() => onDemoLogin(b.role)}
-                    className="p-3.5 rounded-2xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/30 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 text-left transition group"
+                    className="p-2.5 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/30 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 text-left transition flex items-center gap-2 group"
                   >
-                    <div className="text-xl mb-1">{b.icon}</div>
-                    <div className="font-bold text-sm text-emerald-950 dark:text-emerald-200 group-hover:text-emerald-700">{b.label}</div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">{b.sub}</div>
+                    <span className="text-lg shrink-0">{b.icon}</span>
+                    <div className="min-w-0">
+                      <div className="font-bold text-xs text-emerald-950 dark:text-emerald-200 group-hover:text-emerald-700 truncate">{b.label}</div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{b.sub}</div>
+                    </div>
                   </button>
                 ))}
               </div>
@@ -10124,17 +10693,28 @@
                     </button>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <div ref={gsiBtnHostRef} className="min-h-[40px] flex items-center" />
+                    <div ref={gsiBtnHostRef} className="min-h-[36px] flex items-center" />
                     <button
                       type="button"
                       onClick={handleGooglePopupSignIn}
                       disabled={googleLoading}
-                      className="px-3.5 py-2 rounded-full bg-white hover:bg-slate-100 text-slate-900 border border-slate-300 text-xs font-bold shadow-sm flex items-center gap-2 disabled:opacity-60"
+                      className="px-3 py-1.5 rounded-full bg-white hover:bg-slate-100 text-slate-900 border border-slate-300 text-xs font-bold shadow-sm flex items-center gap-1.5 disabled:opacity-60"
                     >
                       <span className="font-extrabold text-sky-600">G</span>
-                      <span>{googleLoading ? 'Connecting Google…' : gsiReady ? 'Google Popup Sign-In' : 'Sign in with Google'}</span>
+                      <span>{googleLoading ? 'Connecting…' : gsiReady ? 'Popup Sign-In' : 'Sign in with Google'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={launchGoogleOAuthRedirect}
+                      title="Use full-page Google OAuth redirect if browser blocks popups"
+                      className="px-3 py-1.5 rounded-full bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/50 text-sky-800 dark:text-sky-200 border border-sky-300 dark:border-sky-800 text-[11px] font-bold"
+                    >
+                      ↗ Redirect Sign-In
                     </button>
                   </div>
+                  {gsiStatusText && !googleError && (
+                    <p className="text-[10px] text-amber-700 dark:text-amber-300">{gsiStatusText}</p>
+                  )}
                   {setRememberMe && (
                     <label className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-600 dark:text-slate-300 cursor-pointer pt-0.5">
                       <span>Remember my Google &amp; Bayaan account on this browser</span>
@@ -10147,14 +10727,21 @@
                     </label>
                   )}
                   {googleError && (
-                    <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-[11px] text-rose-800 dark:text-rose-200">
-                      {googleError}
+                    <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-[11px] text-rose-800 dark:text-rose-200 space-y-1.5">
+                      <p>{googleError}</p>
+                      <button
+                        type="button"
+                        onClick={launchGoogleOAuthRedirect}
+                        className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[10px]"
+                      >
+                        ↗ Try Redirect Sign-In Instead
+                      </button>
                     </div>
                   )}
                   {showGoogleSetup && (
                     <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2 text-[11px]">
                       <p className="font-bold text-slate-700 dark:text-slate-200">
-                        Netlify &amp; Google Cloud Authorized JavaScript Origin:
+                        Netlify &amp; Google Cloud Authorized JavaScript Origin &amp; Redirect URI:
                       </p>
                       <div className="flex items-center gap-2">
                         <code className="flex-1 px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 mono text-[10px] truncate">
@@ -10170,6 +10757,9 @@
                           Copy Origin
                         </button>
                       </div>
+                      <p className="text-[10px] text-slate-500">
+                        In Google Cloud Console → APIs &amp; Services → Credentials → OAuth 2.0 Web Client ID, add the origin above to <strong>Authorized JavaScript origins</strong> AND add <code>{typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : ''}</code> to <strong>Authorized redirect URIs</strong>.
+                      </p>
                       <div>
                         <label className="block font-bold mb-1">Google OAuth Web Client ID</label>
                         <div className="flex gap-1.5">
@@ -12055,7 +12645,19 @@
     // =========================================================================
     // CANVAS LMS COURSE INTERIOR: SPEEDGRADER, MODULES & STUDY SKETCHPAD
     // =========================================================================
-    function CanvasSpeedGraderModal({ classroom, item, items = [], submissions = [], users = [], onClose, onSaveGrade, onAwardBucks }) {
+    function CanvasSpeedGraderModal({
+      classroom,
+      item,
+      items = [],
+      submissions = [],
+      users = [],
+      onSelectNextItem = null,
+      onClose,
+      onSaveGrade,
+      onAwardBucks = null,
+      onAwardBonusBucks = null,
+      notify = () => {},
+    }) {
       const enrolledEmails = classroom?.enrolledEmails || [];
       const studentUsers = useMemo(() => {
         const list = [];
@@ -12089,6 +12691,12 @@
       const [studentIdx, setStudentIdx] = useState(0);
       const activeStudent = studentUsers[studentIdx] || null;
 
+      useEffect(() => {
+        if (studentIdx >= studentUsers.length && studentUsers.length > 0) {
+          setStudentIdx(0);
+        }
+      }, [studentIdx, studentUsers.length]);
+
       const currentSub = useMemo(() => {
         if (!activeStudent || !item) return null;
         return (submissions || []).find(
@@ -12118,30 +12726,73 @@
         }
       }, [currentSub, item]);
 
+      const maxPts = Number(item?.maxPoints || 100);
+
       const handleSave = (advance = false) => {
         if (!activeStudent || !item) return;
         const subId = currentSub?.id || uidGen('sub');
-        const numScore = Number(scoreDraft) || 0;
-        onSaveGrade(subId, numScore, feedbackDraft);
+        const numScore = Math.max(0, Math.min(maxPts * 2, Number(scoreDraft) || 0));
+        const updatedSub = {
+          ...(currentSub || {}),
+          id: subId,
+          classworkId: item.id,
+          classworkTitle: item.title,
+          studentUid: currentSub?.studentUid || activeStudent.uid,
+          studentName: currentSub?.studentName || activeStudent.name,
+          studentEmail: currentSub?.studentEmail || activeStudent.email,
+          responseText: currentSub?.responseText || '',
+          attachmentUrl: currentSub?.attachmentUrl || '',
+          status: 'GRADED',
+          gradeScore: numScore,
+          teacherFeedback: feedbackDraft,
+          updatedAt: Date.now(),
+        };
+        onSaveGrade(updatedSub);
+        notify(`Saved grade (${numScore}/${maxPts}) for ${activeStudent.name}.`);
         if (advance && studentIdx < studentUsers.length - 1) {
           setStudentIdx((i) => i + 1);
         }
       };
 
-      const maxPts = Number(item?.maxPoints || 100);
+      const awardFiveBucks = () => {
+        if (!activeStudent) return;
+        const reason = `SpeedGrader Bonus: ${item?.title || 'Classwork'}`;
+        if (onAwardBonusBucks) {
+          onAwardBonusBucks(activeStudent, 5, reason);
+        } else if (onAwardBucks) {
+          onAwardBucks(activeStudent.uid, activeStudent.name, activeStudent.email, 5, reason);
+        }
+      };
+
+      const safeAttachmentUrl = currentSub?.attachmentUrl ? normalizeSafeExternalUrl(currentSub.attachmentUrl) : '';
 
       return (
         <ModalShell title={`⚡ Canvas SpeedGrader — ${item?.title || 'Assignment'}`} size="xl" onClose={onClose}>
           <div className="space-y-4">
             {/* SpeedGrader Top Nav Bar */}
             <div className="p-3 rounded-2xl bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3 shadow-md">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-extrabold text-xs">
                   Student {studentUsers.length > 0 ? studentIdx + 1 : 0} of {studentUsers.length}
                 </span>
                 <span className="text-xs text-slate-300">
                   {classroom?.title} ({classroom?.baCourseCode || 'Canvas LMS'})
                 </span>
+                {items.length > 1 && onSelectNextItem && (
+                  <select
+                    aria-label="Switch assignment"
+                    value={item?.id || ''}
+                    onChange={(e) => {
+                      const nextIt = items.find((x) => x.id === e.target.value);
+                      if (nextIt) onSelectNextItem(nextIt);
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-[11px] font-bold text-sky-200 max-w-[200px]"
+                  >
+                    {items.map((it) => (
+                      <option key={it.id} value={it.id}>{it.title}</option>
+                    ))}
+                  </select>
+                )}
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -12215,11 +12866,11 @@
                       </div>
                     </div>
 
-                    {currentSub?.attachmentUrl && (
+                    {safeAttachmentUrl && (
                       <div className="p-3 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 flex items-center justify-between text-xs">
                         <span className="truncate text-sky-900 dark:text-sky-200">📎 Attachment: {currentSub.attachmentUrl}</span>
                         <a
-                          href={currentSub.attachmentUrl}
+                          href={safeAttachmentUrl}
                           target="_blank"
                           rel="noreferrer"
                           className="px-2.5 py-1 rounded-lg bg-sky-600 text-white font-bold text-[11px] shrink-0"
@@ -12231,10 +12882,10 @@
 
                     <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
                       <span>Submitted: {currentSub?.updatedAt ? fmtTime(currentSub.updatedAt) : '—'}</span>
-                      {onAwardBucks && currentSub && (
+                      {(onAwardBonusBucks || onAwardBucks) && activeStudent && (
                         <button
                           type="button"
-                          onClick={() => onAwardBucks(currentSub)}
+                          onClick={awardFiveBucks}
                           className="px-2.5 py-1 rounded-lg bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border border-amber-300 text-xs font-bold hover:bg-amber-200"
                         >
                           🪙 Award +5 B Bonus
@@ -14863,7 +15514,7 @@
               }}
               onAwardBonusBucks={(student, amount, reason) => {
                 if (onAwardBucks) {
-                  onAwardBucks(student, amount, reason);
+                  onAwardBucks(student.uid, student.name, student.email, amount, reason);
                 } else {
                   notify(`Awarded +${amount} Bayaan Bucks to ${student.name}!`);
                 }
@@ -23793,6 +24444,7 @@
       classroomsCount, bucksBalance, posts, checkinState, studySessionsCount,
       onCreatePost, onToggleReaction, onDeletePost, onToggleAdab, onCompleteStudySession,
       onOpenCreateCourse, onOpenJoinCode, onOpenBucksStore, onOpenGuardianView,
+      onOpenLiveSection = null, onOpenCwHw = null,
     }) {
       const [hubTab, setHubTab] = useState('WALL'); // 'WALL' | 'CHALLENGE' | 'FOCUS_QUIZ'
       const [wallFilter, setWallFilter] = useState('ALL');
@@ -23934,7 +24586,7 @@
 
       return (
         <div className="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
-          <JumuahScheduleBanner schedule={schedule} />
+          <JumuahScheduleBanner schedule={schedule} onOpenCwHw={onOpenCwHw} />
 
           {/* Hero Banner */}
           <div className="rounded-3xl bg-gradient-to-br from-teal-700 via-emerald-800 to-slate-900 text-white p-6 shadow-md flex flex-wrap items-center justify-between gap-4">
@@ -24428,15 +25080,26 @@
                         </div>
                         {p.directLinkUrl && (
                           <div className="pt-1">
-                            <a
-                              href={p.directLinkUrl}
-                              target={p.directLinkUrl.startsWith('http') ? '_blank' : '_self'}
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-sm transition"
-                            >
-                              <span>🔗 {p.directLinkTitle || 'Direct Academy Link'}</span>
-                              <span className="text-[10px]">↗</span>
-                            </a>
+                            {p.directLinkUrl === '#live-section' ? (
+                              <button
+                                type="button"
+                                onClick={() => onOpenLiveSection?.()}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm transition"
+                              >
+                                <span>🔴 {p.directLinkTitle || 'Join Live Classroom'}</span>
+                                <span className="text-[10px]">→</span>
+                              </button>
+                            ) : (
+                              <a
+                                href={normalizeSafeExternalUrl(p.directLinkUrl)}
+                                target={normalizeSafeExternalUrl(p.directLinkUrl).startsWith('http') ? '_blank' : '_self'}
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-sm transition"
+                              >
+                                <span>🔗 {p.directLinkTitle || 'Direct Academy Link'}</span>
+                                <span className="text-[10px]">↗</span>
+                              </a>
+                            )}
                           </div>
                         )}
                         <div className="flex flex-wrap gap-2 pt-1">
@@ -24678,7 +25341,7 @@
     // =========================================================================
     // BAYAAN ACADEMY SCHOOL INFO & 2026-2027 CAMPUS CALENDAR SCREEN
     // =========================================================================
-    function CampusCalendarScreen({ user, isStaff, events = [], onAddEvent, onDeleteEvent, notify = () => {} }) {
+    function CampusCalendarScreen({ user, isStaff, events = [], onAddEvent, onDeleteEvent, onOpenCwHw = null, notify = () => {} }) {
       const [categoryFilter, setCategoryFilter] = useState('ALL');
       const [divisionFilter, setDivisionFilter] = useState('ALL');
       const [dateLabel, setDateLabel] = useState('');
@@ -24719,8 +25382,8 @@
       };
 
       return (
-        <div className="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
-          <JumuahScheduleBanner schedule={schedule} />
+        <div className="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-4 space-y-4">
+          <JumuahScheduleBanner schedule={schedule} onOpenCwHw={onOpenCwHw} />
 
           {/* School Identity & Official Info Banner */}
           <div className="rounded-3xl bg-gradient-to-br from-emerald-800 via-teal-800 to-slate-900 text-white p-6 shadow-md space-y-4">
@@ -25871,6 +26534,268 @@
     }
 
     // =========================================================================
+    // BETA FEATURE FLAGS SWITCHBOARD + PYTHON DISCORD BOT SECURITY LAB
+    // =========================================================================
+    function BetaFlagsSwitchboard({ betaFlags = DEFAULT_BETA_FLAGS, onToggleBetaFlag, onResetBetaFlags }) {
+      const items = [
+        {
+          key: 'betaCompactScale',
+          badge: '📐 UI',
+          title: 'Compact Screen Scale (85%)',
+          desc: 'Shrinks text, headers & cards neatly so full classes and dashboards fit without extra scrolling.',
+        },
+        {
+          key: 'betaFocusPomodoro',
+          badge: '⏱️ FOCUS',
+          title: 'Beta Pomodoro Bar',
+          desc: 'Adds a live 25m Study / 5m Break countdown strip directly under the top bar.',
+        },
+        {
+          key: 'betaShortcutHud',
+          badge: '⌨️ KEYS',
+          title: 'Keyboard Shortcuts HUD',
+          desc: 'Use H (Hub), G (Games), D (Dev Lab), L (Live Section), C (Compact Toggle), and ? (Tutorial).',
+        },
+        {
+          key: 'betaTelemetryHud',
+          badge: '⚡ TELEMETRY',
+          title: 'Developer Telemetry HUD',
+          desc: 'Displays live course/user count and WebRTC status right inside the top bar.',
+        },
+        {
+          key: 'betaPythonSandbox',
+          badge: '🐍 PYTHON',
+          title: 'Python & Bot Security Lab',
+          desc: 'Enables interactive discord.py security audits & safe command testing for coding class.',
+        },
+      ];
+      return (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-extrabold text-sm">🧪 Beta Feature Flags Switchboard</h3>
+              <p className="text-[11px] text-slate-500">Toggle experimental &amp; ergonomic features live — saved locally on this browser.</p>
+            </div>
+            {onResetBetaFlags && (
+              <button
+                type="button"
+                onClick={onResetBetaFlags}
+                className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-[11px] font-bold hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                ↺ Reset Flags
+              </button>
+            )}
+          </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+            {items.map((it) => {
+              const on = !!betaFlags?.[it.key];
+              return (
+                <button
+                  key={it.key}
+                  type="button"
+                  onClick={() => onToggleBetaFlag?.(it.key)}
+                  className={`p-3 rounded-xl border text-left transition space-y-1 ${
+                    on
+                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-700 shadow-sm'
+                      : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 hover:border-sky-400'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                      {it.badge}
+                    </span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${on ? 'bg-emerald-600 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>
+                      {on ? 'ON' : 'OFF'}
+                    </span>
+                  </div>
+                  <p className="text-xs font-extrabold">{it.title}</p>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">{it.desc}</p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
+
+    function PythonDiscordLabPanel({ user, notify = () => {} }) {
+      const [starterId, setStarterId] = useState(PYTHON_BOT_STARTERS[0].id);
+      const [code, setCode] = useState(PYTHON_BOT_STARTERS[0].code);
+      const [auditResult, setAuditResult] = useState(() => analyzePythonBotSecurity(PYTHON_BOT_STARTERS[0].code));
+      const [botCmd, setBotCmd] = useState('!ping');
+      const [consoleLines, setConsoleLines] = useState([
+        '🐍 Bayaan Python & Discord Security Lab ready! Pick a starter script or edit below.',
+      ]);
+
+      const securityScore = useMemo(() => {
+        const penalty = auditResult.reduce((acc, it) => acc + (it.severity === 'HIGH' ? 35 : it.severity === 'MEDIUM' ? 20 : 10), 0);
+        return Math.max(0, 100 - penalty);
+      }, [auditResult]);
+
+      const loadTemplate = (id) => {
+        const found = PYTHON_BOT_STARTERS.find((s) => s.id === id) || PYTHON_BOT_STARTERS[0];
+        setStarterId(found.id);
+        setCode(found.code);
+        setAuditResult(analyzePythonBotSecurity(found.code));
+      };
+
+      const runSecurityAudit = () => {
+        const res = analyzePythonBotSecurity(code);
+        setAuditResult(res);
+        setConsoleLines((prev) => [
+          ...prev.slice(-8),
+          res.length === 0
+            ? '🛡️ Security Audit PASSED (100/100): Clean .env secrets & least-privilege intents!'
+            : `⚠️ Security Audit found ${res.length} item(s). Check recommendations beside the editor.`,
+        ]);
+      };
+
+      const runBotCommand = (cmdOverride) => {
+        const raw = cmdOverride !== undefined ? cmdOverride : botCmd;
+        if (String(raw).trim().toLowerCase() === '!clear') {
+          setConsoleLines(['🧹 Console cleared.']);
+          return;
+        }
+        const out = simulateDiscordBotCmd(raw, code, user);
+        setConsoleLines((prev) => [...prev.slice(-8), `> ${raw}`, out]);
+      };
+
+      return (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-extrabold text-sm">🐍 Python &amp; Discord Bot Security Playground</h3>
+              <p className="text-[11px] text-slate-500">
+                Practice <code className="mono">.env</code> secret protection, least-privilege <code className="mono">discord.Intents</code>, and safe command parsing!
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold border ${
+                securityScore >= 90
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                  : securityScore >= 60
+                  ? 'bg-amber-50 text-amber-800 border-amber-300'
+                  : 'bg-rose-50 text-rose-800 border-rose-300'
+              }`}>
+                🛡️ Security Score: {securityScore}/100
+              </span>
+              {PYTHON_BOT_STARTERS.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => loadTemplate(s.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                    starterId === s.id
+                      ? 'bg-sky-600 text-white border-sky-600'
+                      : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid lg:grid-cols-12 gap-3">
+            <div className="lg:col-span-7 space-y-2">
+              <textarea
+                rows={10}
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                spellCheck={false}
+                className="w-full p-3 rounded-xl bg-slate-950 text-emerald-200 border border-slate-700 mono text-[11px] leading-relaxed"
+              />
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={runSecurityAudit}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold"
+                >
+                  🔍 Run Security Audit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => loadTemplate('secure_env')}
+                  className="px-3 py-1.5 rounded-lg bg-sky-100 dark:bg-sky-950/60 text-sky-900 dark:text-sky-200 border border-sky-300 text-xs font-bold"
+                >
+                  ✨ Load Secure Fix
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    copyToClipboard(code);
+                    notify('📋 Copied Python bot script!');
+                  }}
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-bold"
+                >
+                  📋 Copy Code
+                </button>
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 space-y-2.5">
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
+                <p className="text-[11px] font-extrabold uppercase text-slate-600 dark:text-slate-300">
+                  Security Audit Findings ({auditResult.length})
+                </p>
+                {auditResult.length === 0 ? (
+                  <p className="text-xs text-emerald-700 dark:text-emerald-300 font-bold">
+                    ✅ Zero vulnerabilities detected! Token safely read via <code className="mono">os.getenv</code>.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                    {auditResult.map((it, idx) => (
+                      <div key={idx} className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-800 text-[11px] space-y-0.5">
+                        <p className="font-extrabold text-rose-700 dark:text-rose-300">[{it.severity}] {it.title}</p>
+                        <p className="text-slate-600 dark:text-slate-300">{it.fix}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-950 text-slate-100 border border-slate-800 space-y-2">
+                <div className="flex flex-wrap gap-1">
+                  {['!ping', '!schedule', '!tajweed', '!whoami', '!security', '!calc 2+2', '!clear'].map((cmd) => (
+                    <button
+                      key={cmd}
+                      type="button"
+                      onClick={() => { setBotCmd(cmd); runBotCommand(cmd); }}
+                      className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 mono text-[10px] font-bold"
+                    >
+                      {cmd}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex gap-1.5">
+                  <input
+                    value={botCmd}
+                    onChange={(e) => setBotCmd(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); runBotCommand(); } }}
+                    placeholder="Test command (e.g. !ping or !calc 2+2)..."
+                    className="flex-1 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => runBotCommand()}
+                    className="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold"
+                  >
+                    Run
+                  </button>
+                </div>
+                <div className="max-h-28 overflow-y-auto space-y-1 text-[11px] mono text-emerald-200">
+                  {consoleLines.map((ln, idx) => (
+                    <div key={idx} className="whitespace-pre-wrap">{ln}</div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
     // STUDENT APPLICATION: BAYAAN DEVELOPERS & BETA PROGRAM
     // =========================================================================
     function DevBetaPortalScreen({
@@ -25879,6 +26804,12 @@
       profile,
       applications = [],
       reports = [],
+      betaFlags = DEFAULT_BETA_FLAGS,
+      relayStatus = 'LOCAL',
+      classroomsCount = 0,
+      usersCount = 0,
+      onToggleBetaFlag,
+      onResetBetaFlags,
       onSubmitApplication,
       onSubmitReport,
       onOpenTeacherAdminCenter,
@@ -25911,18 +26842,18 @@
       const statusMeta = latest ? (DEV_BETA_STATUS_META[latest.status] || DEV_BETA_STATUS_META.PENDING) : null;
 
       return (
-        <div className="flex-1 max-w-[1500px] w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+        <div className="flex-1 max-w-[1500px] w-full mx-auto px-4 sm:px-5 py-4 space-y-4">
           {/* Hero Header */}
-          <div className="bg-gradient-to-r from-sky-800 via-indigo-800 to-emerald-800 rounded-3xl p-6 text-white shadow-lg flex flex-wrap items-center justify-between gap-4">
-            <div className="space-y-1.5 max-w-2xl">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-[11px] font-extrabold uppercase tracking-wider">
-                🚀 Bayaan Academy Builders &amp; Early-Access Guild
+          <div className="bg-gradient-to-r from-sky-800 via-indigo-800 to-emerald-800 rounded-2xl p-5 text-white shadow-md flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1 max-w-2xl">
+              <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-white/15 text-[10px] font-extrabold uppercase tracking-wider">
+                🚀 Bayaan Academy Builders, Beta Lab &amp; Coding Guild
               </div>
-              <h2 className="text-2xl font-extrabold">
-                Apply to Become a Bayaan Developer &amp; Beta Tester
+              <h2 className="text-xl font-extrabold">
+                Bayaan Developers, Beta Flags &amp; Python Security Lab
               </h2>
               <p className="text-xs text-sky-100 leading-relaxed">
-                Every student application is automatically delivered to BOTH the <strong>Bayaan Academy Teacher &amp; Admin Center</strong> (character, grades &amp; mentorship check) and the <strong>Bayaan IT Department Center</strong> (technical track &amp; sandbox provisioning).
+                Test experimental portal features live, run Python/Discord bot security audits, or apply to join the Teacher &amp; IT Department engineering track.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -25931,24 +26862,24 @@
                   <button
                     type="button"
                     onClick={onOpenTeacherAdminCenter}
-                    className="px-4 py-2 rounded-xl bg-white text-emerald-950 text-xs font-extrabold hover:bg-emerald-50"
+                    className="px-3.5 py-1.5 rounded-xl bg-white text-emerald-950 text-xs font-extrabold hover:bg-emerald-50"
                   >
                     🏛️ Teacher &amp; Admin Center →
                   </button>
                   <button
                     type="button"
                     onClick={onOpenItDeptCenter}
-                    className="px-4 py-2 rounded-xl bg-slate-900 text-sky-200 border border-sky-400/50 text-xs font-extrabold hover:bg-slate-800"
+                    className="px-3.5 py-1.5 rounded-xl bg-slate-900 text-sky-200 border border-sky-400/50 text-xs font-extrabold hover:bg-slate-800"
                   >
                     🖥️ IT Department Center →
                   </button>
                 </>
               )}
-              {!isStaff && (profile?.isDeveloper || profile?.isBetaTester) && (
+              {!isStaff && (
                 <button
                   type="button"
                   onClick={onOpenItDeptCenter}
-                  className="px-4 py-2 rounded-xl bg-amber-400 text-amber-950 text-xs font-extrabold hover:bg-amber-300"
+                  className="px-3.5 py-1.5 rounded-xl bg-amber-400 text-amber-950 text-xs font-extrabold hover:bg-amber-300"
                 >
                   🖥️ Open IT Dept Sandbox →
                 </button>
@@ -25956,25 +26887,34 @@
             </div>
           </div>
 
+          <BetaFlagsSwitchboard
+            betaFlags={betaFlags}
+            onToggleBetaFlag={onToggleBetaFlag}
+            onResetBetaFlags={onResetBetaFlags}
+          />
+
+          {betaFlags.betaPythonSandbox !== false && (
+            <PythonDiscordLabPanel user={user} notify={notify} />
+          )}
+
           {/* Dual-Center Routing Status Card (when student has applied) */}
           {latest && (
-            <div className="bg-white dark:bg-slate-900 rounded-3xl border-2 border-sky-300 dark:border-sky-800 p-5 shadow-sm space-y-4">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border-2 border-sky-300 dark:border-sky-800 p-4 shadow-sm space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="font-extrabold text-base">📡 Live Application Routing Tracker</h3>
-                  <span className={`px-3 py-1 rounded-full text-xs font-extrabold border ${statusMeta?.badgeCls}`}>
+                  <h3 className="font-extrabold text-sm">📡 Live Application Routing Tracker</h3>
+                  <span className={`px-2.5 py-0.5 rounded-full text-xs font-extrabold border ${statusMeta?.badgeCls}`}>
                     {statusMeta?.label}
                   </span>
-                  <span className="px-2.5 py-1 rounded-full bg-sky-100 text-sky-900 text-xs font-bold">
+                  <span className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 text-xs font-bold">
                     {DEV_BETA_TRACKS[latest.track]?.badge || latest.track}
                   </span>
                 </div>
                 <span className="text-[11px] text-slate-500">Submitted {fmtTime(latest.updatedAt || latest.createdAt)}</span>
               </div>
 
-              <div className="grid md:grid-cols-2 gap-4">
-                {/* Center 1: Teacher & Admin Center */}
-                <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-1.5">
+              <div className="grid md:grid-cols-2 gap-3">
+                <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-extrabold text-xs text-emerald-900 dark:text-emerald-200">
                       1. 🏛️ Bayaan Academy Teacher &amp; Admin Center
@@ -25986,15 +26926,9 @@
                   <p className="text-xs text-slate-700 dark:text-slate-300">
                     {latest.teacherAdminReview?.note || 'Waiting for Teacher / Principal endorsement.'}
                   </p>
-                  {latest.teacherAdminReview?.reviewerName && (
-                    <p className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                      Reviewed by {latest.teacherAdminReview.reviewerName}
-                    </p>
-                  )}
                 </div>
 
-                {/* Center 2: IT Department Center */}
-                <div className="p-4 rounded-2xl bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 space-y-1.5">
+                <div className="p-3 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-extrabold text-xs text-slate-900 dark:text-sky-200">
                       2. 🖥️ Bayaan IT Department Center
@@ -26006,16 +26940,13 @@
                   <p className="text-xs text-slate-700 dark:text-slate-300">
                     Squad: <strong>{latest.itDeptReview?.assignedTeam || 'Pending Assignment'}</strong> • Access: <strong>{latest.itDeptReview?.sandboxAccessLevel || 'Pending Clearance'}</strong>
                   </p>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                    {latest.itDeptReview?.note || 'Queued in IT Department Center.'}
-                  </p>
                 </div>
               </div>
             </div>
           )}
 
           {/* Application Form + Beta Feedback Intake */}
-          <div className="grid lg:grid-cols-12 gap-5">
+          <div className="grid lg:grid-cols-12 gap-4">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -26030,10 +26961,10 @@
                   parentConsentConfirmed: pledgeChecked,
                 });
               }}
-              className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-4"
+              className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3"
             >
               <div>
-                <h3 className="font-extrabold text-base">
+                <h3 className="font-extrabold text-sm">
                   {latest ? '✏️ Update & Resubmit Your Developer / Beta Application' : '📝 New Bayaan Developer & Beta Application'}
                 </h3>
                 <p className="text-xs text-slate-500">
@@ -26041,23 +26972,22 @@
                 </p>
               </div>
 
-              {/* Track Selection */}
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <label className="text-xs font-extrabold text-slate-600 dark:text-slate-300">Select Program Track</label>
-                <div className="grid sm:grid-cols-3 gap-2.5">
+                <div className="grid sm:grid-cols-3 gap-2">
                   {Object.values(DEV_BETA_TRACKS).map((tr) => (
                     <button
                       key={tr.id}
                       type="button"
                       onClick={() => setTrack(tr.id)}
-                      className={`p-3 rounded-2xl border text-left transition space-y-1 ${
+                      className={`p-2.5 rounded-xl border text-left transition space-y-0.5 ${
                         track === tr.id
                           ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
                           : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 hover:border-sky-400'
                       }`}
                     >
                       <p className="text-xs font-extrabold">{tr.badge}</p>
-                      <p className={`text-[11px] leading-snug ${track === tr.id ? 'text-sky-100' : 'text-slate-500'}`}>
+                      <p className={`text-[10px] leading-snug ${track === tr.id ? 'text-sky-100' : 'text-slate-500'}`}>
                         {tr.desc}
                       </p>
                     </button>
@@ -26065,8 +26995,7 @@
                 </div>
               </div>
 
-              {/* Skills Chips */}
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <label className="text-xs font-extrabold text-slate-600 dark:text-slate-300">
                   Skills &amp; Areas of Interest
                 </label>
@@ -26078,7 +27007,7 @@
                         key={sk}
                         type="button"
                         onClick={() => toggleSkill(sk)}
-                        className={`px-3 py-1.5 rounded-full text-xs font-bold border transition ${
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
                           active
                             ? 'bg-emerald-600 text-white border-emerald-600'
                             : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700'
@@ -26092,13 +27021,13 @@
                 </div>
               </div>
 
-              <div className="grid sm:grid-cols-2 gap-3">
+              <div className="grid sm:grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-xs font-bold mb-1">Coding / Testing Experience</label>
                   <select
                     value={experienceLevel}
                     onChange={(e) => setExperienceLevel(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs font-semibold"
+                    className="w-full px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs font-semibold"
                   >
                     <option value="Beginner (Learning Python)">Beginner (Learning Python)</option>
                     <option value="Intermediate">Intermediate (Bots / Web Apps)</option>
@@ -26111,7 +27040,7 @@
                     value={availability}
                     onChange={(e) => setAvailability(e.target.value)}
                     placeholder="e.g., 3 hrs/week after school"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs"
+                    className="w-full px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs"
                   />
                 </div>
               </div>
@@ -26119,22 +27048,22 @@
               <div>
                 <label className="block text-xs font-bold mb-1">Why do you want to become a Bayaan Developer / Beta Tester?</label>
                 <textarea
-                  rows={3}
+                  rows={2}
                   value={motivation}
                   onChange={(e) => setMotivation(e.target.value)}
                   placeholder="Tell our Teachers, Admins, and IT Team what excites you about improving Live BA class or building Python/Discord tools..."
-                  className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs"
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs"
                 />
               </div>
 
-              <div className="grid sm:grid-cols-2 gap-3">
+              <div className="grid sm:grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-xs font-bold mb-1">Sample Project / Feature Idea</label>
                   <input
                     value={projectSample}
                     onChange={(e) => setProjectSample(e.target.value)}
                     placeholder="e.g., Python Tajweed flashcards or Voice QA helper"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs"
+                    className="w-full px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs"
                   />
                 </div>
                 <div>
@@ -26143,12 +27072,12 @@
                     value={githubOrPortfolio}
                     onChange={(e) => setGithubOrPortfolio(e.target.value)}
                     placeholder="https://github.com/..."
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs"
+                    className="w-full px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs"
                   />
                 </div>
               </div>
 
-              <label className="flex items-start gap-2.5 p-3 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-xs cursor-pointer">
+              <label className="flex items-start gap-2 p-2.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-xs cursor-pointer">
                 <input
                   type="checkbox"
                   checked={pledgeChecked}
@@ -26162,34 +27091,49 @@
 
               <button
                 type="submit"
-                className="w-full py-3 rounded-2xl bg-gradient-to-r from-sky-600 to-emerald-600 hover:from-sky-500 hover:to-emerald-500 text-white text-sm font-extrabold shadow-md"
+                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-sky-600 to-emerald-600 hover:from-sky-500 hover:to-emerald-500 text-white text-xs font-extrabold shadow-sm"
               >
                 🚀 Submit Application to Teacher/Admin &amp; IT Department Centers
               </button>
             </form>
 
             {/* Right Column: Beta & Developer Feedback Intake -> Goes to IT Department Center */}
-            <div className="lg:col-span-5 space-y-4">
+            <div className="lg:col-span-5 space-y-3">
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  onSubmitReport({ category: repCategory, severity: repSeverity, title: repTitle, steps: repSteps });
-                  setRepTitle('');
-                  setRepSteps('');
+                  const ok = onSubmitReport({ category: repCategory, severity: repSeverity, title: repTitle, steps: repSteps });
+                  if (ok !== false) {
+                    setRepTitle('');
+                    setRepSteps('');
+                  }
                 }}
-                className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-3"
+                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2.5"
               >
-                <div>
-                  <h3 className="font-extrabold text-base">🐞 Send Bug / Feature Report to IT Dept</h3>
-                  <p className="text-xs text-slate-500">
-                    Share early feedback or bug reports directly with the Bayaan IT Department Center.
-                  </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-extrabold text-sm">🐞 Send Bug / Feature Report to IT Dept</h3>
+                    <p className="text-[11px] text-slate-500">
+                      Attach live diagnostics in one click.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const bundle = buildWebDiagnosticBundle({ user, relayStatus, classroomsCount, usersCount, betaFlags });
+                      setRepSteps((prev) => (prev.trim() ? `${prev.trim()}\n\n${bundle}` : bundle));
+                      notify('🩺 Attached environment diagnostics!');
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-sky-100 dark:bg-sky-950/50 text-sky-900 dark:text-sky-200 border border-sky-300 text-[11px] font-bold"
+                  >
+                    🩺 Attach Diagnostics
+                  </button>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <select
                     value={repCategory}
                     onChange={(e) => setRepCategory(e.target.value)}
-                    className="px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs font-semibold"
+                    className="px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs font-semibold"
                   >
                     <option value="BUG">🐞 Bug Report</option>
                     <option value="FEATURE">💡 Feature Idea</option>
@@ -26199,7 +27143,7 @@
                   <select
                     value={repSeverity}
                     onChange={(e) => setRepSeverity(e.target.value)}
-                    className="px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs font-semibold"
+                    className="px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs font-semibold"
                   >
                     <option value="LOW">Low Priority</option>
                     <option value="MEDIUM">Medium Priority</option>
@@ -26210,31 +27154,31 @@
                   value={repTitle}
                   onChange={(e) => setRepTitle(e.target.value)}
                   placeholder="Short report title (e.g., Breakout chat ping sound)"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs"
+                  className="w-full px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs"
                 />
                 <textarea
                   rows={3}
                   value={repSteps}
                   onChange={(e) => setRepSteps(e.target.value)}
                   placeholder="Steps to reproduce or technical suggestion..."
-                  className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs"
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs"
                 />
                 <button
                   type="submit"
-                  className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold"
+                  className="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold"
                 >
                   🖥️ Send Report to IT Department Center
                 </button>
               </form>
 
-              <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-2.5">
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2">
                 <h4 className="font-extrabold text-sm">📬 My Sent IT Reports ({myReports.length})</h4>
                 {myReports.length === 0 ? (
                   <p className="text-xs text-slate-500">No IT bug or feature reports submitted yet.</p>
                 ) : (
-                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                  <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
                     {myReports.map((rep) => (
-                      <div key={rep.id} className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1">
+                      <div key={rep.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-bold truncate">{rep.title}</span>
                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${rep.status === 'RESOLVED' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
@@ -26485,18 +27429,22 @@
       relayStatus = 'LOCAL',
       classroomsCount = 0,
       usersCount = 0,
+      betaFlags = DEFAULT_BETA_FLAGS,
+      onToggleBetaFlag,
+      onResetBetaFlags,
       onItReviewApp,
       onUpdateReport,
       onSubmitReport,
       onOpenTeacherAdminCenter,
       notify = () => {},
     }) {
-      const [activeSubTab, setActiveSubTab] = useState(isStaff ? 'ONBOARDING' : 'REPORTS'); // 'ONBOARDING' | 'REPORTS' | 'SANDBOX'
+      const [activeSubTab, setActiveSubTab] = useState(isStaff ? 'ONBOARDING' : 'SANDBOX'); // 'ONBOARDING' | 'REPORTS' | 'SANDBOX'
       const [teamDrafts, setTeamDrafts] = useState({});
       const [sandboxDrafts, setSandboxDrafts] = useState({});
       const [itNoteDrafts, setItNoteDrafts] = useState({});
       const [reportNoteDrafts, setReportNoteDrafts] = useState({});
       const [sandboxCheckRes, setSandboxCheckRes] = useState(null);
+      const [storageStats, setStorageStats] = useState(getBayaanStorageStats);
 
       const [newRepTitle, setNewRepTitle] = useState('');
       const [newRepSteps, setNewRepSteps] = useState('');
@@ -26513,19 +27461,25 @@
         const hasMedia = !!(navigator?.mediaDevices?.getUserMedia);
         const hasSpeech = !!(typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition));
         const hasAudioCtx = !!(typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext));
+        const hasGsi = !!(typeof window !== 'undefined' && window.google?.accounts);
+        const isHttps = typeof window !== 'undefined' ? (window.location.protocol === 'https:' || window.location.hostname === 'localhost') : false;
         let storageOk = false;
         try {
           localStorage.setItem('__ba_it_probe', '1');
           storageOk = localStorage.getItem('__ba_it_probe') === '1';
           localStorage.removeItem('__ba_it_probe');
         } catch {}
+        setStorageStats(getBayaanStorageStats());
         setSandboxCheckRes({
           checkedAt: new Date().toLocaleTimeString(),
           origin: typeof window !== 'undefined' ? window.location.origin : '',
+          clientId: getConfiguredGoogleClientId(),
           hasRtc,
           hasMedia,
           hasSpeech,
           hasAudioCtx,
+          hasGsi,
+          isHttps,
           storageOk,
           relayStatus,
         });
@@ -26747,16 +27701,18 @@
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  onSubmitReport({ category: newRepCat, severity: 'MEDIUM', title: newRepTitle, steps: newRepSteps });
-                  setNewRepTitle('');
-                  setNewRepSteps('');
+                  const ok = onSubmitReport({ category: newRepCat, severity: 'MEDIUM', title: newRepTitle, steps: newRepSteps });
+                  if (ok !== false) {
+                    setNewRepTitle('');
+                    setNewRepSteps('');
+                  }
                 }}
-                className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-center gap-2"
+                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-center gap-2"
               >
                 <select
                   value={newRepCat}
                   onChange={(e) => setNewRepCat(e.target.value)}
-                  className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs font-bold"
+                  className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs font-bold"
                 >
                   <option value="BUG">🐞 Bug</option>
                   <option value="FEATURE">💡 Feature</option>
@@ -26766,15 +27722,26 @@
                   value={newRepTitle}
                   onChange={(e) => setNewRepTitle(e.target.value)}
                   placeholder="Log new IT ticket / Beta QA observation..."
-                  className="flex-1 min-w-[220px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs"
+                  className="flex-1 min-w-[200px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs"
                 />
                 <input
                   value={newRepSteps}
                   onChange={(e) => setNewRepSteps(e.target.value)}
                   placeholder="Details / reproduction steps..."
-                  className="flex-1 min-w-[220px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs"
+                  className="flex-1 min-w-[200px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs"
                 />
-                <button type="submit" className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const bundle = buildWebDiagnosticBundle({ user, relayStatus, classroomsCount, usersCount, betaFlags });
+                    setNewRepSteps((prev) => (prev.trim() ? `${prev.trim()} | ${bundle.replace(/\n/g, '; ')}` : bundle.replace(/\n/g, '; ')));
+                    notify('🩺 Attached diagnostics to ticket!');
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-sky-100 dark:bg-sky-950/50 text-sky-900 dark:text-sky-200 border border-sky-300 text-xs font-bold"
+                >
+                  🩺 + Diag
+                </button>
+                <button type="submit" className="px-4 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold">
                   + Log Ticket
                 </button>
               </form>
@@ -26834,29 +27801,44 @@
 
           {activeSubTab === 'SANDBOX' && (
             <div className="space-y-4">
-              <div className="grid md:grid-cols-3 gap-4">
-                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-2">
+              <div className="grid md:grid-cols-3 gap-3">
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2">
                   <p className="text-xs font-extrabold uppercase text-sky-600">Signaling &amp; Mesh Status</p>
-                  <p className="text-lg font-extrabold">{relayStatus === 'CLOUD_LIVE' ? '🟢 Cloud Sync Active' : '🔵 Local Browser Relay'}</p>
-                  <p className="text-xs text-slate-500">Courses: {classroomsCount} • Users: {usersCount}</p>
-                  <button
-                    type="button"
-                    onClick={runInteractiveSandboxDiagnostic}
-                    className="mt-1 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold"
-                  >
-                    🧪 Run Full Browser Diagnostic
-                  </button>
+                  <p className="text-base font-extrabold">{relayStatus === 'CLOUD_LIVE' ? '🟢 Cloud Sync Active' : '🔵 Local Browser Relay'}</p>
+                  <p className="text-xs text-slate-500">Courses: {classroomsCount} • Users: {usersCount} • Cache: {storageStats.bayaanKb} KB</p>
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={runInteractiveSandboxDiagnostic}
+                      className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold"
+                    >
+                      🧪 Full Diagnostic
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        try {
+                          ['__ba_it_probe', 'bayaan_debug_tmp'].forEach((k) => localStorage.removeItem(k));
+                          setStorageStats(getBayaanStorageStats());
+                          notify('🧹 Cleared temporary diagnostic caches (accounts & classes safe).');
+                        } catch {}
+                      }}
+                      className="px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold"
+                    >
+                      🧹 Refresh Cache
+                    </button>
+                  </div>
                 </div>
-                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-2">
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2">
                   <p className="text-xs font-extrabold uppercase text-emerald-600">Approved Contributors</p>
-                  <p className="text-lg font-extrabold">{stats?.approvedDevelopers || 0} Devs • {stats?.approvedBetaTesters || 0} Beta Testers</p>
-                  <p className="text-xs text-slate-500">All approved students appear with badges across the portal.</p>
+                  <p className="text-base font-extrabold">{stats?.approvedDevelopers || 0} Devs • {stats?.approvedBetaTesters || 0} Beta Testers</p>
+                  <p className="text-xs text-slate-500">Netlify Origin: <code className="mono">{typeof window !== 'undefined' ? window.location.origin : ''}</code></p>
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     <a
                       href={BAYAAN_SCHOOL_INFO.helpDeskUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-3 py-1.5 rounded-xl bg-sky-100 dark:bg-sky-950/60 text-sky-900 dark:text-sky-200 text-xs font-bold hover:underline"
+                      className="px-2.5 py-1 rounded-lg bg-sky-100 dark:bg-sky-950/60 text-sky-900 dark:text-sky-200 text-xs font-bold hover:underline"
                     >
                       🛟 Help Desk ↗
                     </a>
@@ -26864,13 +27846,13 @@
                       href={BAYAAN_SCHOOL_INFO.website}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-3 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 text-xs font-bold hover:underline"
+                      className="px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 text-xs font-bold hover:underline"
                     >
                       🌐 Website ↗
                     </a>
                   </div>
                 </div>
-                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-2">
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2">
                   <p className="text-xs font-extrabold uppercase text-amber-600">IT Security &amp; Support Contact</p>
                   <p className="text-xs text-slate-600 dark:text-slate-300">
                     Student Developers never bypass Teacher Permissions, Chat Locks, or BA Bucks Vault verification. Build safely in Python &amp; Sandbox rooms!
@@ -26882,25 +27864,37 @@
               </div>
 
               {sandboxCheckRes && (
-                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-sky-300 dark:border-sky-800 p-5 space-y-3">
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-sky-300 dark:border-sky-800 p-4 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="font-extrabold text-sm">🧪 Diagnostic Probe Results ({sandboxCheckRes.checkedAt})</h4>
+                    <h4 className="font-extrabold text-sm">🧪 IT &amp; OAuth Preflight Probe ({sandboxCheckRes.checkedAt})</h4>
                     <span className="text-[11px] font-mono text-slate-500">{sandboxCheckRes.origin}</span>
                   </div>
-                  <div className="grid sm:grid-cols-5 gap-2 text-xs font-bold">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 text-xs font-bold">
                     {[
+                      ['HTTPS / Origin', sandboxCheckRes.isHttps],
+                      ['Google GSI SDK', sandboxCheckRes.hasGsi],
                       ['WebRTC Mesh', sandboxCheckRes.hasRtc],
                       ['Microphone API', sandboxCheckRes.hasMedia],
                       ['WebAudio Engine', sandboxCheckRes.hasAudioCtx],
-                      ['Speech Rec (STT)', sandboxCheckRes.hasSpeech],
+                      ['Speech Rec', sandboxCheckRes.hasSpeech],
                       ['Local Storage', sandboxCheckRes.storageOk],
                     ].map(([lbl, ok]) => (
-                      <div key={lbl} className={`p-2.5 rounded-xl border ${ok ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 text-emerald-900 dark:text-emerald-200' : 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 text-amber-900 dark:text-amber-200'}`}>
+                      <div key={lbl} className={`p-2 rounded-xl border ${ok ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 text-emerald-900 dark:text-emerald-200' : 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 text-amber-900 dark:text-amber-200'}`}>
                         {ok ? '✅' : '⚠️'} {lbl}
                       </div>
                     ))}
                   </div>
                 </div>
+              )}
+
+              <BetaFlagsSwitchboard
+                betaFlags={betaFlags}
+                onToggleBetaFlag={onToggleBetaFlag}
+                onResetBetaFlags={onResetBetaFlags}
+              />
+
+              {betaFlags.betaPythonSandbox !== false && (
+                <PythonDiscordLabPanel user={user} notify={notify} />
               )}
             </div>
           )}
@@ -28537,7 +29531,7 @@
     }
 
     function ClassControlsModal({
-      classroom, classworkItems = [], submissions = [], onClose, onUpdateClassroom, onArchiveOrDelete, onImportSnapshot, notify,
+      classroom, classworkItems = [], submissions = [], onClose, onUpdateClassroom = () => {}, onArchiveOrDelete, onImportSnapshot, notify = () => {},
     }) {
       const effectiveChatLock = getEffectiveChatLockMode(classroom);
       const toggles = [
@@ -28685,18 +29679,18 @@
               notify={notify}
               compact
             />
-            {onArchiveOrDelete && (
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex flex-wrap justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    copyToClipboard(JSON.stringify({ classroom, items: classworkItems, submissions }, null, 2));
-                    notify('Copied full course snapshot JSON!');
-                  }}
-                  className="px-3 py-1.5 rounded-xl border text-xs font-bold"
-                >
-                  💾 Copy Snapshot JSON
-                </button>
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex flex-wrap justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  copyToClipboard(JSON.stringify({ classroom, items: classworkItems, submissions }, null, 2));
+                  notify('Copied full course snapshot JSON!');
+                }}
+                className="px-3 py-1.5 rounded-xl border text-xs font-bold"
+              >
+                💾 Copy Snapshot JSON
+              </button>
+              {onArchiveOrDelete && (
                 <button
                   type="button"
                   onClick={() => onArchiveOrDelete('ARCHIVE')}
@@ -28704,8 +29698,8 @@
                 >
                   {classroom.archived ? '♻️ Restore Course' : '📦 Archive Course'}
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </ModalShell>
       );
@@ -29160,12 +30154,14 @@
       uiMode,
       liteMode,
       targetGrade,
+      devBetaProfile = null,
       onChangeTheme,
       onChangeMode,
       onToggleLite,
       onSaveProfile,
       onSaveTargetGrade,
       onOpenBucksVault,
+      onOpenDevBetaApply = null,
       onClose,
     }) {
       const [name, setName] = useState(user?.name || '');

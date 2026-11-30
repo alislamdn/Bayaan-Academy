@@ -612,9 +612,16 @@ fun ProctoredQuizSessionScreen(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-            ScreenShareService.start(context, result.resultCode, result.data!!)
-            wasScreenShareStarted = true
-            onRecordProctorEvent("Proctor Screen Share started", false, false, false, false, true)
+            runCatching {
+                ScreenShareService.start(context, result.resultCode, result.data!!)
+            }.onSuccess {
+                wasScreenShareStarted = true
+                onRecordProctorEvent("Proctor Screen Share started", false, false, false, false, true)
+            }.onFailure {
+                if (screenShareProctorRequired) {
+                    onRecordProctorEvent("Unable to start Proctor Screen Share", false, false, false, true, false)
+                }
+            }
         } else if (screenShareProctorRequired) {
             onRecordProctorEvent("Declined Proctor Screen Share prompt", false, false, false, true, false)
         }
@@ -623,8 +630,16 @@ fun ProctoredQuizSessionScreen(
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { _ ->
-        val mgr = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
+        val mgr = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
+        if (mgr != null) {
+            runCatching {
+                mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
+            }.onFailure {
+                if (screenShareProctorRequired) {
+                    onRecordProctorEvent("Screen Share unsupported on device", false, false, false, false, false)
+                }
+            }
+        }
     }
 
     fun launchProctorScreenShare() {
@@ -634,8 +649,16 @@ fun ProctoredQuizSessionScreen(
         ) {
             notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            val mgr = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
+            val mgr = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
+            if (mgr != null) {
+                runCatching {
+                    mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
+                }.onFailure {
+                    if (screenShareProctorRequired) {
+                        onRecordProctorEvent("Screen Share unavailable on device", false, false, false, false, false)
+                    }
+                }
+            }
         }
     }
 
