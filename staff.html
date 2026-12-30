@@ -94,7 +94,7 @@ async function loadAll(){
   const st=await api("/status");S.setupNeeded=st.setupNeeded;S.user=st.user;S.deployHook=st.deployHookConfigured;S.storage=st.storage;S.commit=st.commit;
   if(!S.user){renderLogin();return}
   const [c,e,u,a,pr,stats]=await Promise.all([api("/content"),api("/errors"),api("/users"),api("/audit"),api("/private"),api("/stats")]);
-  S.content=c.content;S.errors=e.errors;S.users=u.users;S.audit=a.audit;S.priv=pr.data;S.stats=stats.stats;
+  S.content={jobs:[],prayer:{city:'New York',country:'US',iqamah:'',jummah:''},...c.content};S.errors=e.errors;S.users=u.users;S.audit=a.audit;S.priv={students:[],admissions:[],tasks:[],notes:'',attendance:[],grades:[],tuition:[],lunch:[],bus:[],library:[],parentMessages:[],jobApplications:[],...pr.data};S.stats=stats.stats;
   render();
 }
 function renderLogin(){
@@ -118,7 +118,7 @@ async function doLogin(){
     toast("Assalamu alaikum! Logged in.");await loadAll();
   }catch(e){const b=$("#li-err");b.textContent=e.message;b.style.display="block"}
 }
-const NAV=[["dashboard","▦","Dashboard"],["deploy","☁","Deploy Updates"],["errors","🐞","Error & Fixes"],["content","▤","Content Control"],["classes","📖","Courses & Classes"],["students","👥","Students"],["admissions","🎓","Admissions"],["staff","🧑‍🏫","Staff & Roles"],["announce","📣","Announcements"],["events","🗓","Events & Calendar"],["media","🖼","Media Library"],["analytics","📊","Analytics"],["tasks","✅","Staff Tasks"],["settings","⚙","Settings"]];
+const NAV=[["dashboard","▦","Dashboard"],["deploy","☁","Deploy Updates"],["errors","🐞","Error & Fixes"],["content","▤","Content Control"],["classes","📖","Courses & Classes"],["students","👥","Students"],["admissions","🎓","Admissions"],["staff","🧑‍🏫","Staff & Roles"],["announce","📣","Announcements"],["events","🗓","Events & Calendar"],["media","🖼","Media Library"],["analytics","📊","Analytics"],["tasks","✅","Staff Tasks"],["attendance","📋","Attendance"],["grades","🏅","Grades"],["tuition","💵","Tuition & Fees"],["parents","👨‍👩‍👧","Parent Portal"],["prayer","🕌","Prayer & Jummah"],["lunch","🍽","Lunch Menu"],["bus","🚌","Bus Routes"],["library","📚","Library"],["jobs","💼","Jobs & Careers"],["settings","⚙","Settings"]];
 function openErrors(){return S.errors.filter(e=>!e.resolved)}
 function render(){
   const name=S.user.name||S.user.email;
@@ -497,6 +497,104 @@ async importBackup(input){
     toast("Backup imported ✓");await loadAll();
   }catch(e){alert("Import failed: "+e.message)}
 },
+genericPriv(key,title,hint,cols,fields){
+  const list=S.priv[key]||[];
+  $("#view").innerHTML=`<div class="grid3" style="grid-template-columns:1.6fr 1fr">
+  <div class="card"><h2>${title} (${list.length})</h2><p class="hint">${hint}</p>
+  ${list.length?`<table><tr>${cols.map(c=>`<th>${c[1]}</th>`).join("")}<th></th></tr>
+  ${list.map((x,i)=>`<tr>${cols.map(c=>`<td>${esc(x[c[0]]||"")}</td>`).join("")}<td><button class="ghost" onclick="delPrivate('${key}',${i})">Delete</button></td></tr>`).join("")}</table>`:'<p class="mut">Nothing yet — add the first record.</p>'}</div>
+  <div class="card"><h2>＋ Add record</h2>
+  ${fields.map(f=>`<label>${f[1]}</label>${f[2]==="select"?`<select id="g-${f[0]}">${f[3].map(o=>`<option>${o}</option>`).join("")}</select>`:f[2]==="textarea"?`<textarea id="g-${f[0]}" rows="2"></textarea>`:`<input id="g-${f[0]}" type="${f[2]||"text"}" placeholder="${f[3]||""}">`}`).join("")}
+  <button class="navy" style="margin-top:14px" onclick="addGeneric('${key}',${JSON.stringify(fields.map(f=>f[0]))})">Add & save</button></div></div>`;
+},
+async addGeneric(key,fields){
+  const rec={};for(const f of fields)rec[f]=$("#g-"+f).value;
+  S.priv[key]=S.priv[key]||[];S.priv[key].unshift(rec);await savePrivate("Saved ✓");
+},
+attendance(){this.genericPriv("attendance","📋 Attendance","🔒 Staff-only daily attendance. Present / Absent / Late / Excused.",
+ [["date","Date"],["student","Student"],["status","Status"],["notes","Notes"]],
+ [["student","Student name","text","Full name"],["date","Date","date"],["status","Status","select",["Present","Absent","Late","Excused"]],["notes","Notes","textarea"]])},
+grades(){this.genericPriv("grades","🏅 Grades & Report Cards","🔒 Staff-only grades by student, subject and term.",
+ [["student","Student"],["subject","Subject"],["assignment","Assignment"],["score","Score"],["term","Term"]],
+ [["student","Student name"],["subject","Subject","text","Math / Qur'an / Arabic…"],["assignment","Assignment / exam"],["score","Score"],["maxScore","Out of"],["term","Term","text","Q2"],["notes","Teacher notes","textarea"]])},
+tuition(){this.genericPriv("tuition","💵 Tuition & Fees","🔒 Staff-only tuition invoices. No card payments here — record amount, paid and status.",
+ [["student","Student"],["amount","Amount $"],["paid","Paid $"],["due","Due"],["status","Status"]],
+ [["student","Student name"],["guardianEmail","Guardian email","email"],["amount","Tuition amount $"],["paid","Paid so far $"],["due","Due date","date"],["status","Status","select",["Due","Paid","Partial","Overdue","Waived"]],["notes","Notes","textarea"]])},
+lunch(){this.genericPriv("lunch","🍽 Lunch Menu","Halal lunch menu by date, with allergy notes for staff/parents.",
+ [["date","Date"],["menu","Menu"],["halalNotes","Halal notes"],["allergies","Allergies"]],
+ [["date","Date","date"],["menu","Menu","textarea"],["halalNotes","Halal / supplier notes"],["allergies","Allergy warnings"]])},
+bus(){this.genericPriv("bus","🚌 Bus Routes","Routes, drivers, stops and pickup times. Staff-only.",
+ [["route","Route"],["driver","Driver"],["time","Times"],["stops","Stops"]],
+ [["route","Route name"],["driver","Driver"],["time","Pickup / drop-off times"],["stops","Stops in order","textarea"],["notes","Notes","textarea"]])},
+library(){this.genericPriv("library","📚 Library","Books, Qur'an copies, Islamic studies texts — copies and checkouts.",
+ [["title","Title"],["author","Author"],["category","Category"],["copies","Copies"],["checkedOutTo","Checked out to"],["due","Due"]],
+ [["title","Book title"],["author","Author"],["category","Category","text","Qur'an / Seerah / Arabic…"],["copies","Copies"],["checkedOutTo","Checked out to (blank = available)"],["due","Due date","date"]])},
+parents(){
+  const guardians=S.priv.students.filter(s=>s.guardianEmail);
+  $("#view").innerHTML=`<div class="stats" style="grid-template-columns:1fr 1fr 1fr">
+  <div class="card"><small class="mut">Guardians on file</small><div style="font-size:30px;font-weight:900">${guardians.length}</div><p class="mut">From the Students directory</p></div>
+  <div class="card"><small class="mut">Parent messages</small><div style="font-size:30px;font-weight:900">${S.priv.parentMessages.length}</div><p class="mut">Draft / sent / replied log</p></div>
+  <div class="card"><small class="mut">Announcements live</small><div style="font-size:30px;font-weight:900">${S.content.announcements.length}</div><p class="mut"><a href="#" onclick="go('announce');return false">Manage announcements →</a></p></div></div>
+  <div id="parent-generic"></div>`;
+  const list=S.priv.parentMessages;
+  $("#parent-generic").innerHTML=`<div class="grid3" style="grid-template-columns:1.6fr 1fr">
+  <div class="card"><h2>👨‍👩‍👧 Parent Portal — Messages</h2><p class="hint">Log parent communications. Guardians see banner + pinned announcements on the portal; full parent accounts come with the Academy LMS.</p>
+  ${list.length?list.map((m,i)=>`<div class="erritem"><div class="row"><b>${esc(m.subject)}</b><span class="pill stage">${esc(m.status)}</span><span class="mut">${esc(m.guardian)} • ${esc(m.student)}</span><div class="sp"></div>
+  <button class="ghost" onclick="delPrivate('parentMessages',${i})">Delete</button></div><p class="mut">${esc(m.message)}</p></div>`).join(""):'<p class="mut">No parent messages logged yet.</p>'}
+  <h3>Guardian directory</h3>${guardians.length?`<table><tr><th>Guardian</th><th>Email</th><th>Student</th></tr>${guardians.map(s=>`<tr><td>${esc(s.guardian)}</td><td>${esc(s.guardianEmail)}</td><td>${esc(s.name)}</td></tr>`).join("")}</table>`:'<p class="mut">Add guardian emails in Students.</p>'}</div>
+  <div class="card"><h2>＋ Log parent message</h2>
+  <label>Guardian</label><input id="g-guardian"><label>Guardian email</label><input id="g-guardianEmail" type="email">
+  <label>Student</label><input id="g-student"><label>Subject</label><input id="g-subject">
+  <label>Message</label><textarea id="g-message" rows="4"></textarea>
+  <label>Status</label><select id="g-status"><option>Draft</option><option>Sent</option><option>Replied</option></select>
+  <button class="navy" style="margin-top:14px" onclick="addGeneric('parentMessages',['guardian','guardianEmail','student','subject','message','status'])">Save message</button></div></div>`;
+},
+async prayer(){
+  const p=S.content.prayer||{city:"New York",country:"US",iqamah:"",jummah:""};
+  $("#view").innerHTML=`<div class="grid3" style="grid-template-columns:1.4fr 1fr">
+  <div class="card"><h2>🕌 Prayer Times — ${esc(p.city)}</h2><p class="hint">Live adhan times (Aladhan). Set school iqamah + Jummah below.</p>
+  <div id="prayer-times"><p class="mut">Loading prayer times…</p></div>
+  ${p.iqamah?`<p><b>Iqamah:</b> ${esc(p.iqamah)}</p>`:""}${p.jummah?`<p><b>Jummah:</b> ${esc(p.jummah)}</p>`:""}</div>
+  <div class="card"><h2>Prayer settings</h2>
+  <label>City</label><input id="pr-city" value="${esc(p.city)}">
+  <label>Country</label><input id="pr-country" value="${esc(p.country)}">
+  <label>School iqamah times</label><textarea id="pr-iqamah" rows="2" placeholder="Dhuhr iqamah 1:15 PM in prayer hall">${esc(p.iqamah)}</textarea>
+  <label>Jummah</label><input id="pr-jummah" value="${esc(p.jummah)}" placeholder="Khutbah 1:00 PM, prayer 1:30 PM">
+  <button class="navy" style="margin-top:14px" onclick="savePrayer()">Save prayer settings</button></div></div>`;
+  try{
+    const r=await fetch(`https://api.aladhan.com/v1/timingsByCity?city=${encodeURIComponent(p.city)}&country=${encodeURIComponent(p.country)}&method=2`);
+    const d=await r.json(),t=d.data.timings;
+    $("#prayer-times").innerHTML=`<table>${["Fajr","Sunrise","Dhuhr","Asr","Maghrib","Isha"].map(k=>`<tr><td><b>${k}</b></td><td>${esc(t[k])}</td></tr>`).join("")}</table>
+    <p class="mut">${esc(d.data.date.hijri.date)} AH • ${esc(d.data.date.readable)}</p>`;
+  }catch(e){$("#prayer-times").innerHTML='<p class="mut">Could not load prayer times right now.</p>'}
+},
+async savePrayer(){S.content.prayer={city:$("#pr-city").value,country:$("#pr-country").value,iqamah:$("#pr-iqamah").value,jummah:$("#pr-jummah").value};await saveContent("Prayer settings saved ✓")},
+jobs(){
+  $("#view").innerHTML=`<div class="grid3" style="grid-template-columns:1.5fr 1fr">
+  <div class="card"><h2>💼 Jobs & Careers (${S.content.jobs.length} postings)</h2><p class="hint">Public job postings for Bayaan Academy (teachers, staff). Applications tracked below, staff-only.</p>
+  ${S.content.jobs.length?S.content.jobs.map((j,i)=>`<div class="erritem"><div class="row"><b>${esc(j.title)}</b>
+  <span class="pill ${j.open?"live":"grey"}">${j.open?"Open":"Closed"}</span><span class="mut">${esc(j.department)} • ${esc(j.type)} • ${esc(j.location)}</span>
+  <div class="sp"></div><button class="ghost" onclick="delItem('jobs',${i})">Delete</button></div>
+  <p class="mut">${esc(j.description)} ${j.applyEmail?"Apply: "+esc(j.applyEmail):""}</p></div>`).join(""):'<p class="mut">No job postings yet.</p>'}
+  <h3>Applications (${S.priv.jobApplications.length})</h3>
+  ${S.priv.jobApplications.length?`<table><tr><th>Name</th><th>Position</th><th>Stage</th><th></th></tr>
+  ${S.priv.jobApplications.map((a,i)=>`<tr><td><b>${esc(a.name)}</b><br><span class="mut">${esc(a.email)}</span></td><td>${esc(a.position)}</td><td><span class="pill stage">${esc(a.stage)}</span></td>
+  <td><button class="ghost" onclick="delPrivate('jobApplications',${i})">Delete</button></td></tr>`).join("")}</table>`:'<p class="mut">No applications logged.</p>'}</div>
+  <div class="card"><h2>＋ Post a job</h2>
+  <label>Title</label><input id="j-title" placeholder="Grade 6 Math Teacher">
+  <label>Department</label><input id="j-dept" placeholder="Academics / Qur'an / Admin">
+  <div class="formgrid"><div><label>Type</label><input id="j-type" placeholder="Full-time"></div>
+  <div><label>Location</label><input id="j-loc" placeholder="Online / On-site"></div></div>
+  <label>Apply email</label><input id="j-email" type="email" placeholder="career@bayaanacademy.com">
+  <label>Description</label><textarea id="j-desc" rows="3"></textarea>
+  <button class="navy" style="margin-top:14px" onclick="addJob()">Publish job</button>
+  <h3>＋ Log application</h3>
+  <label>Name</label><input id="g-name"><label>Email</label><input id="g-email" type="email">
+  <label>Position</label><input id="g-position">
+  <label>Stage</label><select id="g-stage"><option>New</option><option>Review</option><option>Interview</option><option>Hired</option><option>Declined</option></select>
+  <button class="ghost" style="margin-top:12px" onclick="addGeneric('jobApplications',['name','email','position','stage'])">Log application</button></div></div>`;
+},
+async addJob(){S.content.jobs.push({title:$("#j-title").value,department:$("#j-dept").value,type:$("#j-type").value,location:$("#j-loc").value,applyEmail:$("#j-email").value,description:$("#j-desc").value,open:true});await saveContent("Job published ✓")},
 };
 Object.assign(window,VIEWS);
 function healthScore(){

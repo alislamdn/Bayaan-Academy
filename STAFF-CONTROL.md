@@ -55,3 +55,11 @@ Content edits never need a deploy.
   only returns banner/announcements/classes/events/media/sections.
 - Data lives in Netlify Blobs store `bayaan-staff` (users, content, private,
   errors, audit, stats). Export backups from Settings regularly.
+
+## School modules added (local, awaiting Dawud deploy confirmation)
+Attendance, Grades & Report Cards, Tuition & Fees, Parent Portal messages +
+guardian directory, Prayer & Jummah (live Aladhan times + school iqamah),
+Lunch Menu (halal/allergy), Bus Routes, Library checkouts, Jobs & Careers
+(public postings + staff-only applications). Calendar = Events & Calendar;
+Admissions pipeline already included. All school records are staff-only
+behind login; jobs postings + prayer settings are public content.

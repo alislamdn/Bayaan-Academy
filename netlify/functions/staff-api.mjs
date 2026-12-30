@@ -50,6 +50,8 @@ const DEFAULT_CONTENT = {
   classes: [],
   events: [],
   media: [],
+  jobs: [],
+  prayer: { city: "New York", country: "US", iqamah: "", jummah: "" },
   sections: { heroBanner: true, quranHifz: true, admissions: true, newsEvents: true, classes: true, announcements: true },
   updatedAt: null,
   updatedBy: null,
@@ -164,6 +166,13 @@ function sanitizeContent(input, user) {
     visible: m.visible !== false,
   })).filter((m) => m.title && m.url);
   if (input?.sections) for (const k of Object.keys(c.sections)) c.sections[k] = input.sections[k] !== false;
+  c.jobs = (Array.isArray(input?.jobs) ? input.jobs : []).slice(0, 60).map((j) => ({
+    id: clean(j.id, 60) || randomBytes(6).toString("hex"),
+    title: clean(j.title, 160), department: clean(j.department, 120), type: clean(j.type, 60),
+    location: clean(j.location, 160), description: clean(j.description, 2000),
+    applyEmail: clean(j.applyEmail, 200), open: j.open !== false,
+  })).filter((j) => j.title);
+  if (input?.prayer) c.prayer = { city: clean(input.prayer.city, 80) || "New York", country: clean(input.prayer.country, 80) || "US", iqamah: clean(input.prayer.iqamah, 500), jummah: clean(input.prayer.jummah, 300) };
   c.updatedAt = new Date().toISOString();
   c.updatedBy = user.email;
   c.version = (Number(input?.version) || 1) + 1;
@@ -350,7 +359,7 @@ export default async (req) => {
       return json(200, { ok: true, stats: await readJSON("stats", { total: 0, days: {} }) });
     }
     if (path === "/private" && method === "GET") {
-      return json(200, { ok: true, data: await readJSON("private", { students: [], admissions: [], tasks: [], notes: "" }) });
+      return json(200, { ok: true, data: await readJSON("private", { students: [], admissions: [], tasks: [], notes: "", attendance: [], grades: [], tuition: [], lunch: [], bus: [], library: [], parentMessages: [], jobApplications: [] }) });
     }
     if (path === "/private" && method === "POST") {
       const d = body.data || {};
@@ -373,6 +382,47 @@ export default async (req) => {
           title: clean(x.title, 200), owner: clean(x.owner, 120), due: clean(x.due, 40),
           done: !!x.done, priority: ["High", "Medium", "Low"].includes(x.priority) ? x.priority : "Medium",
         })).filter((x) => x.title),
+        attendance: (Array.isArray(d.attendance) ? d.attendance : []).slice(0, 2000).map((x) => ({
+          id: clean(x.id, 60) || randomBytes(6).toString("hex"), student: clean(x.student, 120),
+          date: clean(x.date, 40), status: ["Present","Absent","Late","Excused"].includes(x.status) ? x.status : "Present",
+          notes: clean(x.notes, 500),
+        })).filter((x) => x.student),
+        grades: (Array.isArray(d.grades) ? d.grades : []).slice(0, 2000).map((x) => ({
+          id: clean(x.id, 60) || randomBytes(6).toString("hex"), student: clean(x.student, 120),
+          subject: clean(x.subject, 120), assignment: clean(x.assignment, 200),
+          score: clean(x.score, 40), maxScore: clean(x.maxScore, 40), term: clean(x.term, 60), notes: clean(x.notes, 500),
+        })).filter((x) => x.student && x.subject),
+        tuition: (Array.isArray(d.tuition) ? d.tuition : []).slice(0, 1000).map((x) => ({
+          id: clean(x.id, 60) || randomBytes(6).toString("hex"), student: clean(x.student, 120),
+          guardianEmail: clean(x.guardianEmail, 200), amount: clean(x.amount, 40), paid: clean(x.paid, 40),
+          due: clean(x.due, 40), status: ["Due","Paid","Partial","Overdue","Waived"].includes(x.status) ? x.status : "Due",
+          notes: clean(x.notes, 500),
+        })).filter((x) => x.student),
+        lunch: (Array.isArray(d.lunch) ? d.lunch : []).slice(0, 500).map((x) => ({
+          id: clean(x.id, 60) || randomBytes(6).toString("hex"), date: clean(x.date, 40),
+          menu: clean(x.menu, 500), halalNotes: clean(x.halalNotes, 500), allergies: clean(x.allergies, 500),
+        })).filter((x) => x.menu),
+        bus: (Array.isArray(d.bus) ? d.bus : []).slice(0, 200).map((x) => ({
+          id: clean(x.id, 60) || randomBytes(6).toString("hex"), route: clean(x.route, 120),
+          driver: clean(x.driver, 120), stops: clean(x.stops, 1000), time: clean(x.time, 120), notes: clean(x.notes, 500),
+        })).filter((x) => x.route),
+        library: (Array.isArray(d.library) ? d.library : []).slice(0, 1000).map((x) => ({
+          id: clean(x.id, 60) || randomBytes(6).toString("hex"), title: clean(x.title, 200),
+          author: clean(x.author, 120), category: clean(x.category, 120), copies: clean(x.copies, 20),
+          checkedOutTo: clean(x.checkedOutTo, 120), due: clean(x.due, 40),
+        })).filter((x) => x.title),
+        parentMessages: (Array.isArray(d.parentMessages) ? d.parentMessages : []).slice(0, 500).map((x) => ({
+          id: clean(x.id, 60) || randomBytes(6).toString("hex"), guardian: clean(x.guardian, 120),
+          guardianEmail: clean(x.guardianEmail, 200), student: clean(x.student, 120),
+          subject: clean(x.subject, 200), message: clean(x.message, 2000),
+          status: ["Draft","Sent","Replied"].includes(x.status) ? x.status : "Draft", date: clean(x.date, 40),
+        })).filter((x) => x.subject || x.message),
+        jobApplications: (Array.isArray(d.jobApplications) ? d.jobApplications : []).slice(0, 500).map((x) => ({
+          id: clean(x.id, 60) || randomBytes(6).toString("hex"), name: clean(x.name, 120),
+          email: clean(x.email, 200), position: clean(x.position, 160),
+          stage: ["New","Review","Interview","Hired","Declined"].includes(x.stage) ? x.stage : "New",
+          notes: clean(x.notes, 1000),
+        })).filter((x) => x.name),
         notes: clean(d.notes, 5000),
         updatedAt: new Date().toISOString(), updatedBy: user.email,
       };
