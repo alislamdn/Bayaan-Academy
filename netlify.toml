@@ -1,5 +1,16 @@
 [build]
 publish = "."
+functions = "netlify/functions"
+
+[[redirects]]
+  from = "/api/staff/*"
+  to = "/.netlify/functions/staff-api/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/staff"
+  to = "/staff.html"
+  status = 200
 
 [[redirects]]
   from = "/*"
@@ -23,3 +34,8 @@ publish = "."
     Pragma = "no-cache"
     Expires = "0"
     X-UA-Compatible = "IE=edge"
+
+[[headers]]
+  for = "/staff.html"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"

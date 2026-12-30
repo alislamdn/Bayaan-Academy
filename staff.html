@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bayaan Academy — Staff Control</title><link rel="icon" href="/favicon.png">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Amiri:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,sans-serif;background:#f4f6fb;color:#0f1f3d}
+a{color:#0b3b8f}button{font-family:inherit;cursor:pointer}
+.layout{display:flex;min-height:100vh}
+/* Sidebar — navy/gold like mockup */
+.side{width:248px;flex:0 0 248px;background:linear-gradient(180deg,#071a3a,#0a2450 55%,#071a3a);color:#dbe7ff;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;overflow:auto}
+.brand{padding:20px 20px 14px;display:flex;gap:12px;align-items:center;border-bottom:1px solid rgba(212,175,55,.25)}
+.brand img{width:46px;height:46px;border-radius:10px;background:#fff;object-fit:contain}
+.brand b{font-family:Amiri,serif;font-size:26px;color:#fff;line-height:1}.brand span{display:block;font-family:Inter;font-size:10px;letter-spacing:4px;color:#d4af37;font-weight:800}
+.side h6{margin:18px 20px 4px;font-size:11px;letter-spacing:2px;color:#8fb0e8}.side .sub{margin:0 20px 12px;font-size:10px;letter-spacing:2px;color:#5f7fb8}
+.nav{padding:0 12px;display:flex;flex-direction:column;gap:3px}
+.nav button{display:flex;align-items:center;gap:11px;width:100%;text-align:left;background:transparent;border:0;color:#cfe0ff;padding:11px 12px;border-radius:9px;font-size:14px;font-weight:600}
+.nav button:hover{background:rgba(255,255,255,.07)}
+.nav button.on{background:linear-gradient(90deg,#123a7d,#17448f);color:#fff;box-shadow:inset 3px 0 #d4af37}
+.nav .badge{margin-left:auto;background:#d4af37;color:#071a3a;font-size:11px;font-weight:900;border-radius:7px;padding:1px 7px}
+.nav .badge.red{background:#e5484d;color:#fff}
+.livebox{margin:20px 14px;border:1px solid rgba(212,175,55,.55);border-radius:14px;padding:16px;background:rgba(255,255,255,.04)}
+.livebox b{color:#fff}.livebox a{color:#7db3ff;font-size:13px}.dot{width:8px;height:8px;border-radius:50%;background:#22c55e;display:inline-block;margin-right:6px}
+.livebox .view{display:block;text-align:center;margin-top:12px;border:1px solid #7db3ff;color:#fff;border-radius:9px;padding:9px;text-decoration:none;font-weight:700;font-size:13px}
+.me{margin-top:auto;padding:16px 20px;border-top:1px solid rgba(255,255,255,.12);display:flex;gap:10px;align-items:center}
+.avatar{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#d4af37,#b8860b);color:#071a3a;display:flex;align-items:center;justify-content:center;font-weight:900}
+.me small{color:#8fb0e8;display:block}.me b{color:#fff;font-size:13px}
+/* Main */
+.main{flex:1;min-width:0;padding:22px 26px 10px}
+.top{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.top h1{margin:0;font-size:28px;letter-spacing:-.5px}.top p{margin:5px 0 0;color:#5b6b8c;font-size:14px}
+.search{margin-left:auto;display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #dbe3f2;border-radius:11px;padding:10px 14px;min-width:280px}
+.search input{border:0;outline:0;font:inherit;width:100%}
+.iconbtn{background:#fff;border:1px solid #dbe3f2;border-radius:50%;width:42px;height:42px;font-size:17px;position:relative}
+.gold{background:linear-gradient(180deg,#e8c65a,#d4af37);border:0;border-radius:11px;padding:12px 18px;font-weight:900;color:#231a00;box-shadow:0 4px 14px rgba(212,175,55,.4)}
+.navy{background:#0a2450;color:#fff;border:0;border-radius:10px;padding:11px 18px;font-weight:800}
+.ghost{background:#fff;border:1px solid #cbd6ec;border-radius:10px;padding:10px 16px;font-weight:700;color:#0f1f3d}
+.redbtn{background:#e5484d;color:#fff;border:0;border-radius:9px;padding:9px 16px;font-weight:800}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:20px 0}
+.card{background:#fff;border:1px solid #e1e8f5;border-radius:16px;padding:18px;box-shadow:0 2px 10px rgba(10,36,80,.05)}
+.stat{display:flex;gap:14px}.stat .ic{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;color:#fff;flex:0 0 52px}
+.stat small{color:#5b6b8c;font-weight:600}.stat .num{font-size:32px;font-weight:900;line-height:1.1}.up{color:#16a34a;font-size:14px;font-weight:800}
+.stat p{margin:2px 0;color:#5b6b8c;font-size:13px}
+.grid3{display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:16px;margin-bottom:16px}
+.grid3b{display:grid;grid-template-columns:1.15fr 1fr 1.15fr;gap:16px}
+.card h2{margin:0;font-size:18px}.card .hint{color:#5b6b8c;font-size:13px;margin:3px 0 14px}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:900;letter-spacing:.4px}
+.pill.ready{background:#fef3c7;color:#92400e}.pill.live{background:#dcfce7;color:#166534}.pill.open{background:#fee2e2;color:#b91c1c}
+.pill.stage{background:#e0e7ff;color:#3730a3}.pill.grey{background:#eef2f7;color:#52627f}
+.release{border:1px solid #f0d98c;background:#fffbeb;border-radius:13px;padding:15px;margin-bottom:12px}
+.release.plain{border-color:#e1e8f5;background:#fff}
+.release b{font-size:15px}.release p{color:#5b6b8c;font-size:13px;margin:6px 0}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.sp{flex:1}
+.check{color:#16a34a;font-weight:700;font-size:13px}
+.erritem{padding:12px 0;border-bottom:1px solid #eef2f7}.erritem:last-child{border:0}
+.sev{font-size:10px;font-weight:900;letter-spacing:1px;padding:2px 8px;border-radius:6px}
+.sev.crit{background:#fee2e2;color:#b91c1c}.sev.warn{background:#fef3c7;color:#92400e}
+.contentrow{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #eef2f7}
+.thumb{width:74px;height:48px;border-radius:9px;object-fit:cover;background:#0a2450;flex:0 0 74px}
+.switch{margin-left:auto;position:relative;width:46px;height:26px;flex:0 0 46px}
+.switch input{opacity:0;width:0;height:0}.track{position:absolute;inset:0;background:#cbd5e1;border-radius:999px;transition:.2s;cursor:pointer}
+.track:before{content:"";position:absolute;width:20px;height:20px;border-radius:50%;background:#fff;top:3px;left:3px;transition:.2s;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+.switch input:checked+.track{background:#0a2450}.switch input:checked+.track:before{left:23px}
+table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:left;color:#5b6b8c;font-size:12px;letter-spacing:.5px;padding:9px 8px;border-bottom:2px solid #e1e8f5}
+td{padding:10px 8px;border-bottom:1px solid #eef2f7;vertical-align:top}
+input[type=text],input[type=email],input[type=password],input[type=date],input[type=url],textarea,select{width:100%;padding:10px 12px;border:1px solid #cbd6ec;border-radius:10px;font:inherit;background:#fff}
+label{font-size:12px;font-weight:800;color:#415273;display:block;margin:10px 0 5px}
+.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.donut{width:150px;height:150px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:auto}
+.donut>div{background:#fff;width:104px;height:104px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.donut b{font-size:36px}.donut small{color:#5b6b8c}
+.bar{height:7px;background:#eef2f7;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;border-radius:99px}
+.act{display:flex;gap:11px;padding:10px 0;border-bottom:1px solid #eef2f7;font-size:13px}.act:last-child{border:0}
+.act time{margin-left:auto;color:#8494b3;white-space:nowrap}
+.footer{margin-top:22px;border-top:3px solid #d4af37;background:linear-gradient(90deg,#071a3a,#0a2450);color:#dbe7ff;border-radius:14px 14px 0 0;padding:16px 22px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.footer .bismillah{font-family:Amiri,serif;font-size:24px;color:#e8c65a}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#071a3a;color:#fff;padding:13px 20px;border-radius:12px;font-weight:700;z-index:99;box-shadow:0 10px 30px rgba(0,0,0,.35);display:none;max-width:92vw}
+.loginwrap{min-height:100vh;display:flex;align-items:center;justify-content:center;background:radial-gradient(900px 500px at 20% 0%,#17448f,#071a3a);padding:20px}
+.logincard{background:#fff;border-radius:20px;padding:32px;max-width:440px;width:100%;box-shadow:0 24px 60px rgba(0,0,0,.4)}
+.logincard h1{margin:8px 0 4px;font-size:24px}.logincard p{color:#5b6b8c;font-size:14px;line-height:1.55}
+.err{background:#fee2e2;color:#991b1b;padding:11px 14px;border-radius:10px;font-weight:700;font-size:14px;margin-top:12px;display:none}
+.mut{color:#5b6b8c;font-size:13px}.hidden{display:none!important}
+@media(max-width:1150px){.stats{grid-template-columns:1fr 1fr}.grid3,.grid3b{grid-template-columns:1fr}}
+@media(max-width:760px){.side{display:none}.main{padding:16px}.stats{grid-template-columns:1fr}.formgrid{grid-template-columns:1fr}.search{min-width:0;width:100%}}
+</style></head><body>
+<div id="app"></div><div class="toast" id="toast"></div>
+<script>
+const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let S={user:null,setupNeeded:false,content:null,priv:null,errors:[],users:[],audit:[],stats:{total:0,days:{}},view:"dashboard",deployHook:false,storage:"",commit:null};
+function toast(m){const t=$("#toast");t.textContent=m;t.style.display="block";setTimeout(()=>t.style.display="none",4200)}
+async function api(path,opts={}){const r=await fetch("/api/staff"+path,{headers:{"Content-Type":"application/json"},...opts});let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw new Error(d.error||("Request failed "+r.status));return d}
+const today=()=>new Date().toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+function greeting(){const h=new Date().getHours();return h<12?"Good morning":h<17?"Good afternoon":"Good evening"}
+async function loadAll(){
+  const st=await api("/status");S.setupNeeded=st.setupNeeded;S.user=st.user;S.deployHook=st.deployHookConfigured;S.storage=st.storage;S.commit=st.commit;
+  if(!S.user){renderLogin();return}
+  const [c,e,u,a,pr,stats]=await Promise.all([api("/content"),api("/errors"),api("/users"),api("/audit"),api("/private"),api("/stats")]);
+  S.content=c.content;S.errors=e.errors;S.users=u.users;S.audit=a.audit;S.priv=pr.data;S.stats=stats.stats;
+  render();
+}
+function renderLogin(){
+  $("#app").innerHTML=`<div class="loginwrap"><div class="logincard">
+  <img src="/bayaan-logo.png" style="width:64px;height:64px;object-fit:contain" alt="Bayaan Academy">
+  <h1>${S.setupNeeded?"Set up Staff Control":"Staff Control Login"}</h1>
+  <p>${S.setupNeeded?"First-time setup: the owner creates their own password here. No password is built into the site. Owner email must be dawude627@gmail.com or a @bayaanacademy.com address. Do this now before sharing the link.":"Bayaan Academy employee / staff dashboard — control content, deploy updates, fix errors, manage classes, students and announcements."}</p>
+  ${S.setupNeeded?'<label>Your name</label><input id="li-name" type="text" placeholder="e.g. Dawud Ehtasham">':""}
+  <label>Email</label><input id="li-email" type="email" autocomplete="username" placeholder="you@bayaanacademy.com">
+  <label>Password ${S.setupNeeded?"(at least 10 characters)":""}</label><input id="li-pass" type="password" autocomplete="${S.setupNeeded?"new-password":"current-password"}">
+  <div class="err" id="li-err"></div>
+  <button class="gold" style="width:100%;margin-top:18px" onclick="doLogin()">${S.setupNeeded?"Create owner account →":"Log in →"}</button>
+  <p class="mut" style="text-align:center"><a href="/">← Back to Bayaan Academy portal</a></p>
+  </div></div>`;
+}
+async function doLogin(){
+  const email=$("#li-email").value.trim(),password=$("#li-pass").value;
+  try{
+    if(S.setupNeeded)await api("/setup",{method:"POST",body:JSON.stringify({email,password,name:$("#li-name").value.trim()})});
+    else await api("/login",{method:"POST",body:JSON.stringify({email,password})});
+    toast("Assalamu alaikum! Logged in.");await loadAll();
+  }catch(e){const b=$("#li-err");b.textContent=e.message;b.style.display="block"}
+}
+const NAV=[["dashboard","▦","Dashboard"],["deploy","☁","Deploy Updates"],["errors","🐞","Error & Fixes"],["content","▤","Content Control"],["classes","📖","Courses & Classes"],["students","👥","Students"],["admissions","🎓","Admissions"],["staff","🧑‍🏫","Staff & Roles"],["announce","📣","Announcements"],["events","🗓","Events & Calendar"],["media","🖼","Media Library"],["analytics","📊","Analytics"],["tasks","✅","Staff Tasks"],["settings","⚙","Settings"]];
+function openErrors(){return S.errors.filter(e=>!e.resolved)}
+function render(){
+  const name=S.user.name||S.user.email;
+  $("#app").innerHTML=`<div class="layout">
+  <aside class="side">
+    <div class="brand"><img src="/bayaan-logo.png" alt=""><div><b>Bayaan</b><span>ACADEMY</span></div></div>
+    <h6>STAFF CONTROL</h6><p class="sub">ADMIN PANEL</p>
+    <nav class="nav">${NAV.map(([v,ic,label])=>`<button class="${S.view===v?"on":""}" onclick="go('${v}')"><span>${ic}</span>${label}${v==="errors"&&openErrors().length?`<span class="badge red">${openErrors().length}</span>`:""}${v==="deploy"?`<span class="badge">${S.deployHook?"1":"!"}</span>`:""}</button>`).join("")}</nav>
+    <div class="livebox"><b>🛡 Live Site</b><br><a href="https://class-for-education.netlify.app" target="_blank">class-for-education.netlify.app</a>
+    <p style="font-size:13px"><span class="dot"></span>${S.content.maintenance.enabled?"Maintenance mode ON":"All systems operational"}</p>
+    <a class="view" href="/" target="_blank">View Website ↗</a></div>
+    <div class="me"><div class="avatar">${esc(name.slice(0,1).toUpperCase())}</div><div><b>${esc(name)}</b><small>${esc(S.user.role)} • ${esc(S.user.email)}</small></div></div>
+  </aside>
+  <main class="main">
+    <div class="top"><div><h1>${greeting()}, ${esc(name.split(" ")[0])}</h1><p>Here's what's happening at Bayaan Academy today — ${today()}</p></div>
+    <div class="search">🔍<input id="globalsearch" placeholder="Search pages, updates, errors..." onkeydown="if(event.key==='Enter')globalSearch()"><span class="mut">⌘K</span></div>
+    <button class="iconbtn" title="Open errors" onclick="go('errors')">🔔</button>
+    <button class="iconbtn" title="Help" onclick="go('settings')">?</button>
+    <button class="gold" onclick="quickDeploy()">＋ Quick Deploy</button>
+    <button class="ghost" onclick="logout()">Log out</button></div>
+    <div id="view"></div>
+    <div class="footer"><div><div class="bismillah">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div><small>In the name of Allah, the Most Gracious, the Most Merciful</small></div>
+    <div class="sp"></div><div style="text-align:right"><b>Bayaan Academy • Staff Control</b><br><small>Content v${S.content.version||1} • Made by Al-Islam MD • bayaanacademy.com school portal</small></div></div>
+  </main></div>`;
+  VIEWS[S.view]();
+}
+function go(v){S.view=v;render();window.scrollTo(0,0)}
+async function logout(){await api("/logout",{method:"POST",body:"{}"});S.user=null;loadAll()}
+function globalSearch(){
+  const q=$("#globalsearch").value.toLowerCase();if(!q)return;
+  if(q.includes("error")||q.includes("fix")||q.includes("bug"))return go("errors");
+  if(q.includes("deploy")||q.includes("update"))return go("deploy");
+  if(q.includes("student"))return go("students");
+  if(q.includes("admiss")||q.includes("apply"))return go("admissions");
+  if(q.includes("class")||q.includes("course"))return go("classes");
+  if(q.includes("announce")||q.includes("news"))return go("announce");
+  if(q.includes("event")||q.includes("calendar"))return go("events");
+  if(q.includes("staff")||q.includes("role"))return go("staff");
+  go("content");
+}
+async function saveContent(msg){
+  const d=await api("/content",{method:"POST",body:JSON.stringify({content:S.content})});
+  S.content=d.content;toast(msg||"Saved & live on the portal ✓");render();
+}
+async function savePrivate(msg){
+  const d=await api("/private",{method:"POST",body:JSON.stringify({data:S.priv})});
+  S.priv=d.data;toast(msg||"Saved ✓ (staff-only data)");render();
+}
+async function quickDeploy(){
+  if(!confirm("Deploy the latest Bayaan Academy site update to production?"))return;
+  try{const d=await api("/deploy",{method:"POST",body:"{}"});toast(d.message||"Deploy started ✓")}
+  catch(e){alert(e.message);go("deploy")}
+}
+const VIEWS={
+dashboard(){
+  const oe=openErrors(), days=Object.entries(S.stats.days||{}).sort().slice(-7);
+  const week=days.reduce((a,[,v])=>a+v,0);
+  const sections=[["heroBanner","Homepage Hero Banner","Top banner on portal","/bayaan-logo.png"],["quranHifz","Qur'an & Hifz Section","Quran / memorization block","/bayaan-logo.png"],["admissions","Admissions Banner","Apply / admissions notice","/bayaan-logo.png"],["newsEvents","News & Events Feed","Announcements + events","/bayaan-logo.png"]];
+  $("#view").innerHTML=`
+  <div class="stats">
+    <div class="card stat"><div class="ic" style="background:#0a2450">🌐</div><div><small>Website Visitors</small><div class="num">${(S.stats.total||0).toLocaleString()} <span class="up">${week} this week</span></div><p>Portal visits counted by staff hook</p></div></div>
+    <div class="card stat"><div class="ic" style="background:#c9971c">🚀</div><div><small>Pending Updates</small><div class="num">${S.deployHook?1:"—"}</div><p>${S.deployHook?"1 ready to deploy":"Deploy hook not set up"}</p><a href="#" onclick="go('deploy');return false">Review →</a></div></div>
+    <div class="card stat"><div class="ic" style="background:#e5484d">🐞</div><div><small>Open Errors</small><div class="num">${oe.length}</div><p>${oe.filter(e=>e.count>=5).length} frequent • ${oe.length-oe.filter(e=>e.count>=5).length} minor</p><a href="#" style="color:#dc2626" onclick="go('errors');return false">Fix now →</a></div></div>
+    <div class="card stat"><div class="ic" style="background:#0a2450">▤</div><div><small>Content Items</small><div class="num">${S.content.announcements.length+S.content.classes.length+S.content.events.length+S.content.media.length}</div><p>Last edited ${S.content.updatedAt?new Date(S.content.updatedAt).toLocaleString():"never"}</p><p><span class="dot"></span>All published</p></div></div>
+  </div>
+  <div class="grid3">
+    <div class="card"><div class="row"><h2>☁ Deploy Updates</h2><div class="sp"></div><span class="pill live">● Live</span></div>
+      <p class="hint">Release & publish changes to the live website • Production</p>
+      <div class="release"><span class="pill ready">READY</span> <b>Portal content v${S.content.version||1} — Staff Control update</b>
+      <p>Announcements, classes, banner and sections are saved live instantly. Code deploys publish the newest GitHub version.</p>
+      <div class="row"><span class="pill grey">Content</span><span class="pill grey">Portal</span><span class="pill grey">Staff</span><div class="sp"></div>
+      <button class="ghost" onclick="window.open('/','_blank')">Preview</button><button class="navy" onclick="quickDeploy()">🚀 Deploy Now</button></div>
+      <p><span class="check">✓ Content saved</span> &nbsp;<span class="check">✓ Error log watching</span> &nbsp;<span class="check">✓ Backup export available</span></p></div>
+      <div class="release plain"><span class="pill stage">STAGING</span> <b>Next code fix / feature</b>
+      <p>Code changes are made in GitHub (alislamdn/Bayaan-Academy), then deployed here with one click once the build hook is set.</p>
+      <div class="row"><span class="pill grey">Bug Fix</span><div class="sp"></div><button class="ghost" onclick="window.open('https://github.com/alislamdn/Bayaan-Academy','_blank')">Open GitHub</button></div></div>
+      <div class="row"><a href="#" onclick="go('deploy');return false">View all releases →</a><div class="sp"></div><span class="mut">${S.commit?"Commit "+esc(S.commit.slice(0,7)):""}</span></div>
+    </div>
+    <div class="card"><div class="row"><h2>🐞 Fix Errors</h2><div class="sp"></div><span class="pill open">${oe.length} Open</span></div>
+      <p class="hint">Monitor, fix and resolve issues</p>
+      ${oe.length?oe.slice(0,3).map(e=>`<div class="erritem"><span class="sev ${e.count>=5?"crit":"warn"}">${e.count>=5?"CRITICAL":"WARNING"}</span>
+        <div class="row"><b style="flex:1">${esc(e.message.slice(0,90))}</b><button class="${e.count>=5?"redbtn":"ghost"}" onclick="go('errors')">${e.count>=5?"Fix Now":"Investigate"}</button></div>
+        <p class="mut">Page: ${esc(e.page||"/")} • ${e.count} occurrences • ${new Date(e.lastSeen).toLocaleString()}</p></div>`).join("")
+      :'<p class="check">✓ No open errors. Alhamdulillah, the portal is clean.</p>'}
+      <div class="row" style="margin-top:10px"><span class="check">🛡 Error watch active</span><div class="sp"></div><a href="#" onclick="go('errors');return false">View error logs →</a></div>
+    </div>
+    <div class="card"><div class="row"><h2>▦ Content Control</h2><div class="sp"></div><a href="#" onclick="go('content');return false">Manage all →</a></div>
+      <p class="hint">Manage homepage & pages</p>
+      ${sections.map(([k,label,sub,img])=>`<div class="contentrow"><img class="thumb" src="${img}" alt=""><div><b>${label}</b><br><span class="mut">${sub} • ${S.content.sections[k]?"Visible":"Hidden"}</span></div>
+      <label class="switch"><input type="checkbox" ${S.content.sections[k]?"checked":""} onchange="toggleSection('${k}',this.checked)"><span class="track"></span></label></div>`).join("")}
+      <button class="navy" style="width:100%;margin-top:14px" onclick="go('announce')">＋ Add New Content</button>
+    </div>
+  </div>
+  <div class="grid3b">
+    <div class="card"><div class="row"><h2>Recent Deployments</h2><div class="sp"></div><a href="#" onclick="go('deploy');return false">View history →</a></div><p class="hint">Staff actions & releases</p>
+      ${S.audit.filter(a=>a.action.includes("deploy")||a.action==="content-save").slice(0,5).map(a=>`<div class="act"><span>${a.action.includes("deploy")?"🚀":"✓"}</span><div><b>${esc(a.action)}</b> ${esc(a.detail)}<br><span class="mut">${new Date(a.at).toLocaleString()} • ${esc(a.email)}</span></div><span class="pill live">Done</span></div>`).join("")||'<p class="mut">No deployments yet from Staff Control.</p>'}
+    </div>
+    <div class="card"><div class="row"><h2>Site Health</h2><div class="sp"></div><span class="pill live">● Live</span></div><p class="hint">Real-time overview</p>
+      <div class="row"><div class="donut" style="background:conic-gradient(#0a2450 0 ${healthScore()}%,#e8c65a ${healthScore()}% 100%)"><div><b>${healthScore()}</b><small>Health Score</small></div></div>
+      <div style="flex:1;min-width:170px">${[["Performance",S.content.maintenance.enabled?60:96,"#16a34a"],["Security",100,"#c9971c"],["Errors clean",Math.max(40,100-oe.length*10),"#0a2450"],["Deploy ready",S.deployHook?100:70,"#7c3aed"]].map(([l,v,c])=>`<p class="mut" style="margin:8px 0 3px"><span style="color:${c}">●</span> ${l} <b style="float:right;color:#0f1f3d">${v}</b></p><div class="bar"><i style="width:${v}%;background:${c}"></i></div>`).join("")}</div></div>
+    </div>
+    <div class="card"><div class="row"><h2>Recent Activity</h2><div class="sp"></div><a href="#" onclick="go('settings');return false">View all →</a></div><p class="hint">Staff actions</p>
+      ${S.audit.slice(0,5).map(a=>`<div class="act"><span>▤</span><div><b>${esc(a.email.split("@")[0])}</b> ${esc(a.action)} ${esc(a.detail)}</div><time>${new Date(a.at).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}</time></div>`).join("")||'<p class="mut">No activity yet.</p>'}
+    </div>
+  </div>`;
+},
+async toggleSection(k,v){S.content.sections[k]=v;await saveContent("Section "+(v?"shown":"hidden")+" ✓")},
+deploy(){
+  $("#view").innerHTML=`<div class="stats" style="grid-template-columns:1fr 1fr 1fr">
+  <div class="card"><small class="mut">Production</small><div class="num" style="font-size:24px;font-weight:900">class-for-education</div><p class="mut">Netlify • branch main ${S.commit?"• "+esc(S.commit.slice(0,7)):""}</p></div>
+  <div class="card"><small class="mut">Deploy hook</small><div style="font-size:24px;font-weight:900">${S.deployHook?"✓ Connected":"Not set up"}</div><p class="mut">${S.deployHook?"One-click deploys are ready.":"Add NETLIFY_BUILD_HOOK_URL in Netlify env vars."}</p></div>
+  <div class="card"><small class="mut">Storage</small><div style="font-size:24px;font-weight:900">${esc(S.storage)}</div><p class="mut">Staff content, users, errors & audit log</p></div></div>
+  <div class="grid3" style="grid-template-columns:1.4fr 1fr">
+  <div class="card"><h2>🚀 Deploy Updates</h2><p class="hint">Content saves go live instantly with no deploy. Code updates deploy from GitHub.</p>
+    <div class="release"><span class="pill ready">READY</span> <b>Latest GitHub version — Bayaan Academy portal</b>
+    <p>Publishes the newest code from alislamdn/Bayaan-Academy (main) to class-for-education.netlify.app. Each production deploy uses Netlify credits (about 15 on the Free plan), so bundle changes.</p>
+    <div class="row"><button class="ghost" onclick="window.open('/','_blank')">Preview live site</button>
+    <button class="ghost" onclick="window.open('https://github.com/alislamdn/Bayaan-Academy/commits/main','_blank')">View commits</button>
+    <div class="sp"></div><button class="navy" onclick="quickDeploy()">🚀 Deploy Now</button></div></div>
+    <h3>Fix code workflow</h3><ol class="mut" style="line-height:1.9">
+    <li>Check <a href="#" onclick="go('errors');return false">Error & Fixes</a> for the exact error + page.</li>
+    <li>Fix the code in GitHub / ask Al-Islam MD, commit to <b>main</b>.</li>
+    <li>Press <b>Deploy Now</b> here, wait ~1 minute, refresh the portal.</li>
+    <li>Mark the error resolved and watch it stays gone.</li></ol>
+    <div class="row"><button class="ghost" onclick="healthCheck()">🩺 Run health check</button><span id="health" class="mut"></span></div>
+  </div>
+  <div class="card"><h2>One-time deploy hook setup</h2><p class="hint">Only the Netlify owner does this once:</p>
+  <ol class="mut" style="line-height:1.9"><li>Netlify → class-for-education site → Site settings</li>
+  <li>Build & deploy → Build hooks → Add build hook (branch: main)</li>
+  <li>Copy the hook URL</li><li>Environment variables → add <b>NETLIFY_BUILD_HOOK_URL</b> = that URL</li>
+  <li>Deploy once from Netlify so the function can read it</li></ol>
+  <button class="gold" style="width:100%" onclick="window.open('https://app.netlify.com','_blank')">Open Netlify ↗</button>
+  <h3>Rollback</h3><p class="mut">Netlify → Deploys → pick an older deploy → “Publish deploy”. Content backup export is in Settings.</p></div></div>
+  <div class="card"><h2>Release history</h2><p class="hint">From the staff audit log</p>
+  ${S.audit.filter(a=>a.action.includes("deploy")||a.action==="content-save").map(a=>`<div class="act"><span>🚀</span><div><b>${esc(a.action)}</b> ${esc(a.detail)}<br><span class="mut">${esc(a.email)}</span></div><time>${new Date(a.at).toLocaleString()}</time></div>`).join("")||'<p class="mut">Nothing yet.</p>'}</div>`;
+},
+async healthCheck(){
+  const el=$("#health");el.textContent="Checking…";
+  const checks=[];
+  for(const [label,url] of [["Portal","/"],["Staff","/staff.html"],["Content API","/api/staff/content"]]){
+    try{const r=await fetch(url);checks.push(label+" "+(r.ok?"✓":"✗ "+r.status))}catch(e){checks.push(label+" ✗")}
+  }
+  el.textContent=checks.join(" • ");
+},
+errors(){
+  const oe=openErrors(),done=S.errors.filter(e=>e.resolved);
+  const hint=m=>/failed to fetch|network|load failed/i.test(m)?"Check internet/API route and Netlify function logs.":/undefined|null/i.test(m)?"Code read data that was not there yet — check the page data loading.":/chunk|script|import/i.test(m)?"A script failed to load — redeploy and hard-refresh.":"Copy the error, fix in GitHub, deploy, then mark resolved.";
+  $("#view").innerHTML=`<div class="card"><div class="row"><h2>🐞 Error & Fixes</h2><div class="sp"></div>
+  <button class="ghost" onclick="resolveErrors(true)">Mark all resolved</button>
+  ${(S.user.role==="owner"||S.user.role==="admin")?'<button class="redbtn" onclick="clearErrors()">Clear log</button>':""}</div>
+  <p class="hint">Real browser errors reported by the portal automatically. ${oe.length} open • ${done.length} resolved.</p>
+  ${S.errors.length?`<table><tr><th>Severity</th><th>Error</th><th>Page / count</th><th>Suggested fix</th><th></th></tr>
+  ${S.errors.map(e=>`<tr style="${e.resolved?"opacity:.5":""}"><td><span class="sev ${e.count>=5?"crit":"warn"}">${e.resolved?"RESOLVED":e.count>=5?"CRITICAL":"WARNING"}</span></td>
+  <td><b>${esc(e.message)}</b><br><span class="mut">${esc(e.source||"")} • last ${new Date(e.lastSeen).toLocaleString()}</span>
+  ${e.stack?`<details><summary class="mut">Stack</summary><pre style="white-space:pre-wrap;font-size:11px">${esc(e.stack)}</pre></details>`:""}</td>
+  <td>${esc(e.page||"/")}<br><span class="mut">${e.count}×</span></td><td class="mut">${hint(e.message)}</td>
+  <td>${e.resolved?"":`<button class="navy" onclick="resolveErrors(false,'${e.id}')">Fix / Resolve</button>`}
+  <button class="ghost" onclick="copyErr('${e.id}')">Copy</button></td></tr>`).join("")}</table>`
+  :'<p class="check">✓ No errors reported yet. When a student/parent browser hits an error, it will appear here.</p>'}</div>`;
+},
+async resolveErrors(all,id){const d=await api("/errors/resolve",{method:"POST",body:JSON.stringify({all,id})});S.errors=d.errors;toast("Marked resolved ✓");render()},
+async clearErrors(){if(!confirm("Clear the whole error log?"))return;const d=await api("/errors/clear",{method:"POST",body:"{}"});S.errors=d.errors;render()},
+copyErr(id){const e=S.errors.find(x=>x.id===id);navigator.clipboard.writeText(e.message+"\n"+(e.source||"")+"\n"+(e.stack||""));toast("Error copied — paste it to your developer / Agent S")},
+
+content(){
+  const c=S.content;
+  $("#view").innerHTML=`<div class="grid3" style="grid-template-columns:1fr 1fr">
+  <div class="card"><h2>▤ Homepage Banner</h2><p class="hint">Gold/green announcement bar at the top of the portal for students & parents.</p>
+  <label class="row" style="font-size:14px">Show banner <span class="switch"><input type="checkbox" id="b-on" ${c.banner.enabled?"checked":""}><span class="track"></span></span></label>
+  <label>Banner text</label><input id="b-text" type="text" value="${esc(c.banner.text)}" placeholder="e.g. Winter break Dec 24 – Jan 3. Classes resume Jan 4, inshaAllah.">
+  <div class="formgrid"><div><label>Link text</label><input id="b-lt" type="text" value="${esc(c.banner.linkText)}" placeholder="Learn more"></div>
+  <div><label>Link URL</label><input id="b-lu" type="url" value="${esc(c.banner.linkUrl)}" placeholder="https://bayaanacademy.com"></div></div>
+  <button class="navy" style="margin-top:16px" onclick="saveBanner()">Publish banner</button></div>
+  <div class="card"><h2>🛠 Maintenance Mode</h2><p class="hint">Temporarily replaces the portal with a polite maintenance screen. Staff can still log in here.</p>
+  <label class="row" style="font-size:14px">Maintenance ON <span class="switch"><input type="checkbox" id="m-on" ${c.maintenance.enabled?"checked":""}><span class="track"></span></span></label>
+  <label>Message to students & parents</label><textarea id="m-msg" rows="3">${esc(c.maintenance.message)}</textarea>
+  <button class="redbtn" style="margin-top:16px" onclick="saveMaintenance()">Apply maintenance setting</button>
+  <p class="mut">Use during big updates or emergencies only.</p></div></div>
+  <div class="card"><h2>Page Sections</h2><p class="hint">Show/hide staff-controlled sections (also on the dashboard).</p>
+  ${[["heroBanner","Homepage Hero Banner"],["quranHifz","Qur'an & Hifz Section"],["admissions","Admissions Banner"],["newsEvents","News & Events Feed"],["classes","Courses & Classes"],["announcements","Announcements"]].map(([k,l])=>`
+  <div class="contentrow"><b>${l}</b><span class="mut">${c.sections[k]?"Visible":"Hidden"}</span>
+  <label class="switch"><input type="checkbox" ${c.sections[k]?"checked":""} onchange="toggleSection('${k}',this.checked)"><span class="track"></span></label></div>`).join("")}
+  <h3>Content JSON (advanced)</h3><p class="mut">For developers: edit raw content, validated before saving. Export/import backup in Settings.</p>
+  <textarea id="rawjson" rows="8" style="font-family:monospace;font-size:12px">${esc(JSON.stringify(c,null,2))}</textarea>
+  <button class="ghost" style="margin-top:10px" onclick="saveRaw()">Validate & save JSON</button></div>`;
+},
+async saveBanner(){S.content.banner={enabled:$("#b-on").checked,text:$("#b-text").value,linkText:$("#b-lt").value,linkUrl:$("#b-lu").value};await saveContent("Banner published ✓")},
+async saveMaintenance(){S.content.maintenance={enabled:$("#m-on").checked,message:$("#m-msg").value};await saveContent("Maintenance setting saved ✓")},
+async saveRaw(){try{S.content=JSON.parse($("#rawjson").value)}catch(e){alert("Invalid JSON: "+e.message);return}await saveContent("Content JSON saved ✓")},
+classes(){
+  $("#view").innerHTML=`<div class="grid3" style="grid-template-columns:1.5fr 1fr">
+  <div class="card"><h2>📖 Courses & Classes (${S.content.classes.length})</h2><p class="hint">Published to the portal content feed for students & parents.</p>
+  ${S.content.classes.length?`<table><tr><th>Class</th><th>Teacher</th><th>Schedule</th><th></th></tr>
+  ${S.content.classes.map((k,i)=>`<tr><td><b>${esc(k.name)}</b><br><span class="mut">${esc(k.notes)}</span></td><td>${esc(k.teacher)}</td><td>${esc(k.schedule)}${k.link?`<br><a href="${esc(k.link)}" target="_blank">Join link ↗</a>`:""}</td>
+  <td><button class="ghost" onclick="delItem('classes',${i})">Delete</button></td></tr>`).join("")}</table>`:'<p class="mut">No classes yet — add Grade 6 Math, Qur\'an/Hifz, Arabic, etc.</p>'}</div>
+  <div class="card"><h2>＋ Add class</h2>
+  <label>Class name</label><input id="k-name" placeholder="Grade 6 — Math">
+  <label>Teacher</label><input id="k-teacher" placeholder="Ustadh / Ustadha name">
+  <label>Schedule</label><input id="k-sched" placeholder="Mon–Thu 9:00 AM ET">
+  <label>Class link (Zoom/Meet, optional)</label><input id="k-link" type="url" placeholder="https://">
+  <label>Notes</label><textarea id="k-notes" rows="2"></textarea>
+  <button class="navy" style="margin-top:14px" onclick="addClass()">Add & publish</button></div></div>`;
+},
+async addClass(){S.content.classes.push({name:$("#k-name").value,teacher:$("#k-teacher").value,schedule:$("#k-sched").value,link:$("#k-link").value,notes:$("#k-notes").value});await saveContent("Class published ✓")},
+async delItem(key,i){if(!confirm("Delete this item?"))return;S.content[key].splice(i,1);await saveContent("Deleted ✓")},
+students(){
+  const list=S.priv.students;
+  $("#view").innerHTML=`<div class="grid3" style="grid-template-columns:1.6fr 1fr">
+  <div class="card"><div class="row"><h2>👥 Students (${list.length})</h2><div class="sp"></div>
+  <input id="stu-q" type="text" placeholder="Search students…" style="max-width:230px" oninput="filterStudents()"></div>
+  <p class="hint">🔒 Staff-only directory. Never shown on the public portal.</p>
+  <div id="stu-list">${studentTable(list)}</div></div>
+  <div class="card"><h2>＋ Add student</h2>
+  <label>Full name</label><input id="s-name"><div class="formgrid">
+  <div><label>Grade</label><input id="s-grade" placeholder="6"></div>
+  <div><label>Class</label><input id="s-class" placeholder="Grade 6A"></div></div>
+  <label>Guardian</label><input id="s-guardian"><label>Guardian email</label><input id="s-gemail" type="email">
+  <label>Status</label><select id="s-status"><option>Active</option><option>Applicant</option><option>Waitlist</option><option>Graduated</option><option>Inactive</option></select>
+  <label>Notes</label><textarea id="s-notes" rows="2"></textarea>
+  <button class="navy" style="margin-top:14px" onclick="addStudent()">Add student</button>
+  <p class="mut">Counts by grade: ${Object.entries(list.reduce((a,s)=>(a[s.grade||"?"]=(a[s.grade||"?"]||0)+1,a),{})).map(([g,n])=>"G"+esc(g)+": "+n).join(" • ")||"—"}</p></div></div>`;
+},
+filterStudents(){const q=$("#stu-q").value.toLowerCase();$("#stu-list").innerHTML=studentTable(S.priv.students.filter(s=>JSON.stringify(s).toLowerCase().includes(q)))},
+async addStudent(){S.priv.students.push({name:$("#s-name").value,grade:$("#s-grade").value,className:$("#s-class").value,guardian:$("#s-guardian").value,guardianEmail:$("#s-gemail").value,status:$("#s-status").value,notes:$("#s-notes").value});await savePrivate("Student added ✓")},
+async delPrivate(key,i){if(!confirm("Delete?"))return;S.priv[key].splice(i,1);await savePrivate("Deleted ✓")},
+admissions(){
+  const list=S.priv.admissions,stages=["New","Review","Interview","Accepted","Waitlist","Declined"];
+  $("#view").innerHTML=`<div class="stats" style="grid-template-columns:repeat(6,1fr)">${stages.map(st=>`<div class="card" style="text-align:center"><div style="font-size:28px;font-weight:900">${list.filter(a=>a.stage===st).length}</div><span class="pill stage">${st}</span></div>`).join("")}</div>
+  <div class="grid3" style="grid-template-columns:1.6fr 1fr">
+  <div class="card"><h2>🎓 Admissions Pipeline (${list.length})</h2><p class="hint">🔒 Staff-only. Track applicants for bayaanacademy.com school admissions.</p>
+  ${list.length?`<table><tr><th>Applicant</th><th>Grade</th><th>Stage</th><th></th></tr>
+  ${list.map((a,i)=>`<tr><td><b>${esc(a.name)}</b><br><span class="mut">${esc(a.guardianEmail)} ${esc(a.notes)}</span></td><td>${esc(a.grade)}</td>
+  <td><select onchange="setStage(${i},this.value)">${stages.map(st=>`<option ${a.stage===st?"selected":""}>${st}</option>`).join("")}</select></td>
+  <td><button class="ghost" onclick="delPrivate('admissions',${i})">Delete</button></td></tr>`).join("")}</table>`:'<p class="mut">No applicants yet.</p>'}</div>
+  <div class="card"><h2>＋ Add applicant</h2><label>Student name</label><input id="a-name">
+  <label>Grade applying for</label><input id="a-grade"><label>Guardian email</label><input id="a-email" type="email">
+  <label>Notes</label><textarea id="a-notes" rows="2"></textarea>
+  <button class="navy" style="margin-top:14px" onclick="addAdmission()">Add applicant</button></div></div>`;
+},
+async setStage(i,v){S.priv.admissions[i].stage=v;await savePrivate("Stage updated: "+v)},
+async addAdmission(){S.priv.admissions.push({name:$("#a-name").value,grade:$("#a-grade").value,guardianEmail:$("#a-email").value,notes:$("#a-notes").value,stage:"New",date:new Date().toISOString().slice(0,10)});await savePrivate("Applicant added ✓")},
+
+studentTable(list){
+  if(!list.length)return '<p class="mut">No students found.</p>';
+  return `<table><tr><th>Student</th><th>Grade/Class</th><th>Guardian</th><th>Status</th><th></th></tr>
+  ${list.map(s=>{const i=S.priv.students.indexOf(s);return `<tr><td><b>${esc(s.name)}</b><br><span class="mut">${esc(s.notes)}</span></td>
+  <td>${esc(s.grade)}<br><span class="mut">${esc(s.className)}</span></td>
+  <td>${esc(s.guardian)}<br><span class="mut">${esc(s.guardianEmail)}</span></td>
+  <td><span class="pill ${s.status==="Active"?"live":"grey"}">${esc(s.status)}</span></td>
+  <td><button class="ghost" onclick="delPrivate('students',${i})">Delete</button></td></tr>`}).join("")}</table>`;
+},
+
+staff(){
+  $("#view").innerHTML=`<div class="grid3" style="grid-template-columns:1.5fr 1fr">
+  <div class="card"><h2>🧑‍🏫 Staff & Roles (${S.users.length})</h2><p class="hint">Owner/admin can deploy & manage staff. Editors control content, classes, announcements, students.</p>
+  <table><tr><th>Name</th><th>Email</th><th>Role</th><th></th></tr>
+  ${S.users.map(u=>`<tr><td><b>${esc(u.name)}</b></td><td>${esc(u.email)}</td><td><span class="pill ${u.role==="owner"?"ready":"stage"}">${esc(u.role)}</span></td>
+  <td>${S.user.role==="owner"&&u.email!==S.user.email?`<button class="ghost" onclick="delUser('${esc(u.email)}')">Remove</button>`:""}</td></tr>`).join("")}</table></div>
+  <div class="card"><h2>＋ Add staff member</h2>
+  <label>Name</label><input id="u-name" placeholder="Ustadha Fatimah">
+  <label>Email</label><input id="u-email" type="email" placeholder="name@bayaanacademy.com">
+  <label>Role</label><select id="u-role"><option value="editor">Editor — content & school data</option><option value="admin">Admin — + deploy & staff</option></select>
+  <label>Temporary password (10+ chars)</label><input id="u-pass" type="text" placeholder="Share privately; they change it in Settings">
+  <button class="navy" style="margin-top:14px" onclick="addUser()">Create staff login</button>
+  <p class="mut">Passwords are stored hashed (scrypt). Never share passwords in group chats.</p></div></div>`;
+},
+async addUser(){try{await api("/users",{method:"POST",body:JSON.stringify({name:$("#u-name").value,email:$("#u-email").value,role:$("#u-role").value,password:$("#u-pass").value})});toast("Staff login created ✓");await loadAll()}catch(e){alert(e.message)}},
+async delUser(email){if(!confirm("Remove staff login for "+email+"?"))return;await api("/users/delete",{method:"POST",body:JSON.stringify({email})});await loadAll()},
+announce(){
+  $("#view").innerHTML=`<div class="grid3" style="grid-template-columns:1.5fr 1fr">
+  <div class="card"><h2>📣 Announcements (${S.content.announcements.length})</h2><p class="hint">Pinned announcements show in the portal top banner.</p>
+  ${S.content.announcements.length?S.content.announcements.map((a,i)=>`<div class="erritem"><div class="row"><b>${a.pinned?"📌 ":""}${esc(a.title)}</b><span class="mut">${esc(a.date)}</span><div class="sp"></div>
+  <button class="ghost" onclick="togglePin(${i})">${a.pinned?"Unpin":"Pin"}</button><button class="ghost" onclick="delItem('announcements',${i})">Delete</button></div>
+  <p class="mut">${esc(a.body)}</p></div>`).join(""):'<p class="mut">No announcements yet.</p>'}</div>
+  <div class="card"><h2>＋ New announcement</h2><label>Title</label><input id="an-title" placeholder="Classes resume Jan 4">
+  <label>Message</label><textarea id="an-body" rows="4" placeholder="Assalamu alaikum parents…"></textarea>
+  <label class="row" style="font-size:14px">Pin to portal banner <span class="switch"><input type="checkbox" id="an-pin"><span class="track"></span></span></label>
+  <button class="navy" style="margin-top:14px" onclick="addAnnouncement()">Publish announcement</button></div></div>`;
+},
+async addAnnouncement(){S.content.announcements.unshift({title:$("#an-title").value,body:$("#an-body").value,pinned:$("#an-pin").checked,date:new Date().toISOString().slice(0,10)});await saveContent("Announcement published ✓")},
+async togglePin(i){S.content.announcements[i].pinned=!S.content.announcements[i].pinned;await saveContent("Pin updated ✓")},
+events(){
+  const sorted=[...S.content.events].sort((a,b)=>(a.date||"").localeCompare(b.date||""));
+  $("#view").innerHTML=`<div class="grid3" style="grid-template-columns:1.5fr 1fr">
+  <div class="card"><h2>🗓 Events & Calendar (${sorted.length})</h2><p class="hint">School events, breaks, parent meetings, Qur'an competitions, Ramadan schedule…</p>
+  ${sorted.length?`<table><tr><th>Date</th><th>Event</th><th>Where</th><th></th></tr>
+  ${sorted.map(e=>{const i=S.content.events.indexOf(e);return `<tr><td><b>${esc(e.date)}</b><br><span class="mut">${esc(e.time)}</span></td>
+  <td><b>${esc(e.title)}</b><br><span class="mut">${esc(e.notes)}</span></td><td>${esc(e.location)}</td>
+  <td><button class="ghost" onclick="delItem('events',${i})">Delete</button></td></tr>`}).join("")}</table>`:'<p class="mut">No events yet. Add: Winter Break, Classes Resume Jan 4, Parent Meeting…</p>'}</div>
+  <div class="card"><h2>＋ Add event</h2><label>Title</label><input id="ev-title">
+  <div class="formgrid"><div><label>Date</label><input id="ev-date" type="date"></div>
+  <div><label>Time</label><input id="ev-time" placeholder="6:00 PM ET"></div></div>
+  <label>Location / link</label><input id="ev-loc" placeholder="Online / Masjid / Classroom">
+  <label>Notes</label><textarea id="ev-notes" rows="2"></textarea>
+  <button class="navy" style="margin-top:14px" onclick="addEvent()">Add event</button></div></div>`;
+},
+async addEvent(){S.content.events.push({title:$("#ev-title").value,date:$("#ev-date").value,time:$("#ev-time").value,location:$("#ev-loc").value,notes:$("#ev-notes").value});await saveContent("Event published ✓")},
+media(){
+  $("#view").innerHTML=`<div class="grid3" style="grid-template-columns:1.5fr 1fr">
+  <div class="card"><h2>🖼 Media Library (${S.content.media.length})</h2><p class="hint">Images, videos & documents linked for the portal. Built-in: Bayaan logo, favicons.</p>
+  <div class="row"><img class="thumb" src="/bayaan-logo.png"><div><b>Bayaan Academy logo</b><br><span class="mut">/bayaan-logo.png</span></div></div>
+  ${S.content.media.map((m,i)=>`<div class="contentrow">${m.kind==="image"?`<img class="thumb" src="${esc(m.url)}">`:'<div class="thumb" style="display:flex;align-items:center;justify-content:center;color:#e8c65a;font-size:22px">▤</div>'}
+  <div><b>${esc(m.title)}</b><br><a href="${esc(m.url)}" target="_blank" class="mut">${esc(m.url)}</a></div>
+  <span class="pill ${m.visible?"live":"grey"}">${m.visible?"Visible":"Hidden"}</span>
+  <button class="ghost" onclick="delItem('media',${i})">Delete</button></div>`).join("")}</div>
+  <div class="card"><h2>＋ Add media by URL</h2><label>Title</label><input id="md-title" placeholder="Ramadan schedule poster">
+  <label>URL</label><input id="md-url" type="url" placeholder="https://…">
+  <label>Kind</label><select id="md-kind"><option>image</option><option>video</option><option>document</option><option>link</option></select>
+  <button class="navy" style="margin-top:14px" onclick="addMedia()">Add media</button>
+  <p class="mut">Tip: upload files to the GitHub repo or Google Drive (public link), then paste the URL here.</p></div></div>`;
+},
+async addMedia(){S.content.media.push({title:$("#md-title").value,url:$("#md-url").value,kind:$("#md-kind").value,visible:true});await saveContent("Media added ✓")},
+analytics(){
+  const days=Object.entries(S.stats.days||{}).sort().slice(-14),max=Math.max(1,...days.map(([,v])=>v));
+  $("#view").innerHTML=`<div class="stats">
+  <div class="card stat"><div class="ic" style="background:#0a2450">🌐</div><div><small>Total portal visits</small><div class="num">${(S.stats.total||0).toLocaleString()}</div><p>Counted once per browser session</p></div></div>
+  <div class="card stat"><div class="ic" style="background:#16a34a">👥</div><div><small>Students</small><div class="num">${S.priv.students.length}</div><p>${S.priv.students.filter(s=>s.status==="Active").length} active</p></div></div>
+  <div class="card stat"><div class="ic" style="background:#c9971c">🎓</div><div><small>Admissions</small><div class="num">${S.priv.admissions.length}</div><p>${S.priv.admissions.filter(a=>a.stage==="New").length} new applicants</p></div></div>
+  <div class="card stat"><div class="ic" style="background:#e5484d">🐞</div><div><small>Open errors</small><div class="num">${openErrors().length}</div><p>Health score ${healthScore()}/100</p></div></div></div>
+  <div class="card"><h2>📊 Visits — last 14 days</h2><p class="hint">Real counts from the portal staff hook. No student tracking, no cookies for analytics.</p>
+  ${days.length?days.map(([d,v])=>`<div class="row" style="margin:7px 0"><span class="mut" style="width:110px">${d}</span><div class="bar" style="flex:1"><i style="width:${Math.round(v/max*100)}%;background:#0a2450"></i></div><b>${v}</b></div>`).join(""):'<p class="mut">No visits counted yet — open the portal once and check back.</p>'}</div>`;
+},
+tasks(){
+  const list=S.priv.tasks;
+  $("#view").innerHTML=`<div class="grid3" style="grid-template-columns:1.5fr 1fr">
+  <div class="card"><h2>✅ Staff Tasks (${list.filter(t=>!t.done).length} open)</h2><p class="hint">School office to-do list, shared with all staff logins.</p>
+  ${list.length?list.map((t,i)=>`<div class="erritem"><div class="row">
+  <input type="checkbox" ${t.done?"checked":""} onchange="toggleTask(${i},this.checked)" style="width:19px;height:19px">
+  <b style="${t.done?"text-decoration:line-through;opacity:.55":""}">${esc(t.title)}</b>
+  <span class="pill ${t.priority==="High"?"open":t.priority==="Medium"?"ready":"grey"}">${esc(t.priority)}</span>
+  <span class="mut">${esc(t.owner)} ${t.due?"• due "+esc(t.due):""}</span><div class="sp"></div>
+  <button class="ghost" onclick="delPrivate('tasks',${i})">Delete</button></div></div>`).join(""):'<p class="mut">No tasks yet.</p>'}
+  <label>Staff notes (shared)</label><textarea id="staff-notes" rows="4">${esc(S.priv.notes||"")}</textarea>
+  <button class="ghost" style="margin-top:10px" onclick="saveNotes()">Save notes</button></div>
+  <div class="card"><h2>＋ Add task</h2><label>Task</label><input id="t-title" placeholder="Send report cards">
+  <label>Owner</label><input id="t-owner" placeholder="Staff name">
+  <div class="formgrid"><div><label>Due</label><input id="t-due" type="date"></div>
+  <div><label>Priority</label><select id="t-pri"><option>High</option><option selected>Medium</option><option>Low</option></select></div></div>
+  <button class="navy" style="margin-top:14px" onclick="addTask()">Add task</button></div></div>`;
+},
+async addTask(){S.priv.tasks.push({title:$("#t-title").value,owner:$("#t-owner").value,due:$("#t-due").value,priority:$("#t-pri").value,done:false});await savePrivate("Task added ✓")},
+async toggleTask(i,v){S.priv.tasks[i].done=v;await savePrivate(v?"Task done ✓":"Task reopened")},
+async saveNotes(){S.priv.notes=$("#staff-notes").value;await savePrivate("Notes saved ✓")},
+settings(){
+  $("#view").innerHTML=`<div class="grid3" style="grid-template-columns:1fr 1fr">
+  <div class="card"><h2>⚙ My Account</h2><p class="hint">${esc(S.user.name)} • ${esc(S.user.email)} • ${esc(S.user.role)}</p>
+  <label>Current password</label><input id="pw-cur" type="password">
+  <label>New password (10+ chars)</label><input id="pw-new" type="password">
+  <button class="navy" style="margin-top:14px" onclick="changePw()">Change password</button>
+  <h3>Site links</h3><p class="mut" style="line-height:2">
+  Portal: <a href="/" target="_blank">class-for-education.netlify.app</a><br>
+  School: <a href="https://bayaanacademy.com" target="_blank">bayaanacademy.com</a><br>
+  Code: <a href="https://github.com/alislamdn/Bayaan-Academy" target="_blank">github.com/alislamdn/Bayaan-Academy</a><br>
+  Hosting: <a href="https://app.netlify.com" target="_blank">Netlify dashboard</a></p></div>
+  <div class="card"><h2>💾 Backup & Restore</h2><p class="hint">Export all staff content + school data as JSON. Keep a copy before big changes.</p>
+  <div class="row"><button class="gold" onclick="exportBackup()">⬇ Export backup</button>
+  <label class="ghost" style="margin:0">⬆ Import backup<input type="file" accept=".json" class="hidden" onchange="importBackup(this)"></label></div>
+  <h3>How control works</h3><ul class="mut" style="line-height:1.9">
+  <li><b>Content</b> (banner, announcements, classes, events, sections) saves to Netlify Blobs and shows on the portal instantly — no deploy needed.</li>
+  <li><b>Students/admissions/tasks</b> are staff-only, never public.</li>
+  <li><b>Code fixes</b> go through GitHub, then Deploy Now here.</li>
+  <li><b>Errors</b> from real browsers land in Error & Fixes automatically.</li></ul></div></div>
+  <div class="card"><h2>Recent Activity (audit log)</h2><p class="hint">Every staff login, save, deploy and change.</p>
+  ${S.audit.slice(0,30).map(a=>`<div class="act"><span>▤</span><div><b>${esc(a.email)}</b> ${esc(a.action)} ${esc(a.detail)}</div><time>${new Date(a.at).toLocaleString()}</time></div>`).join("")||'<p class="mut">No activity yet.</p>'}</div>`;
+},
+async changePw(){try{await api("/password",{method:"POST",body:JSON.stringify({current:$("#pw-cur").value,next:$("#pw-new").value})});toast("Password changed ✓")}catch(e){alert(e.message)}},
+exportBackup(){
+  const blob=new Blob([JSON.stringify({exportedAt:new Date().toISOString(),content:S.content,private:S.priv},null,2)],{type:"application/json"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="bayaan-staff-backup.json";a.click();
+},
+async importBackup(input){
+  const f=input.files[0];if(!f)return;
+  try{const d=JSON.parse(await f.text());
+    if(d.content){S.content=d.content;await api("/content",{method:"POST",body:JSON.stringify({content:S.content})})}
+    if(d.private){S.priv=d.private;await api("/private",{method:"POST",body:JSON.stringify({data:S.priv})})}
+    toast("Backup imported ✓");await loadAll();
+  }catch(e){alert("Import failed: "+e.message)}
+},
+};
+Object.assign(window,VIEWS);
+function healthScore(){
+  let score=100;score-=Math.min(30,openErrors().length*6);
+  if(S.content.maintenance.enabled)score-=10;
+  if(!S.deployHook)score-=4;
+  return Math.max(40,score);
+}
+loadAll().catch(e=>{document.getElementById('app').innerHTML='<div class="loginwrap"><div class="logincard"><h1>Staff Control</h1><p>'+e.message+'</p><p>Check the Netlify function deployed, then refresh.</p></div></div>'});
+</script>
+</body></html>
