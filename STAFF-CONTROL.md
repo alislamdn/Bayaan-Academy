@@ -63,3 +63,38 @@ Lunch Menu (halal/allergy), Bus Routes, Library checkouts, Jobs & Careers
 (public postings + staff-only applications). Calendar = Events & Calendar;
 Admissions pipeline already included. All school records are staff-only
 behind login; jobs postings + prayer settings are public content.
+
+## Two employee places + invite links (local, awaiting Dawud deploy confirmation)
+Sign-in screen has two places: **🕌 Al-Islam MD Employees** and
+**🎓 Bayaan Academy Employees**. Every login belongs to one place
+(`org: alislam | bayaan`); the owner belongs to both and can switch in the
+sidebar. Server enforces separation: Bayaan logins never receive Al-Islam MD
+tasks/projects/announcements/notes or AIMD employee directory, and Al-Islam MD
+logins never receive students/admissions/attendance/grades/tuition/etc.
+Al-Islam MD place: home, employees, projects & clients, team tasks, team
+announcements/notes, deploy, errors, site content. Bayaan place: all school
+modules. Staff & Roles shows each employee's place.
+
+**Why sign-in did not work:** live `/api/staff/status` returned
+`setupNeeded:true` — no owner account had been created yet, so no email +
+password could sign in. Fix: Dawud opens `/staff.html`, picks a place, creates
+the owner account with `dawude627@gmail.com` or `al-islam-md@agentmail.to`
+(the two Al-Islam MD owner emails on record) and sets his own password
+(10+ chars) on that screen. Passwords are never in code/chat; only scrypt
+hashes are stored. The second owner email can then be added in Staff & Roles
+(or by invite) with a password Dawud chooses.
+
+**Secure invite links:** Staff & Roles → Secure Invite Link. Admin/owner picks
+place + role, optionally locks to an email, gets a one-time link
+(`/staff.html?invite=…`, 7-day expiry, token stored only as SHA-256 hash,
+revocable). Employee opens it, enters name + email + desired password, account
+is created in that place, and they sign in every time after with the same
+email + password.
+
+**Google Sign-In:** email + password is the primary working sign-in. Google
+only works after the owner creates a Google OAuth Web Client ID (Google Cloud
+Console → APIs & Services → Credentials; authorized JavaScript origin
+`https://class-for-education.netlify.app`) and sets `GOOGLE_CLIENT_ID` in
+Netlify env vars + redeploys. Then the login screen shows the real Google
+button; server verifies the credential audience and only lets existing staff
+emails in. Until then the Google button explains this instead of failing.

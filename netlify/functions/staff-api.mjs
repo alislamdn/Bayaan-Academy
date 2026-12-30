@@ -3,7 +3,7 @@
 // the first owner sets their own password on /staff.html (setup is only
 // available while no staff account exists, and only for Bayaan/Al-Islam MD
 // owner emails). Deploy trigger uses NETLIFY_BUILD_HOOK_URL env var if set.
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 
 let blobsStore = null;
 let memoryFallback = null;
@@ -87,7 +87,7 @@ async function sessionSecret() {
 }
 async function makeToken(user) {
   const payload = Buffer.from(JSON.stringify({
-    email: user.email, role: user.role, name: user.name,
+    email: user.email, role: user.role, name: user.name, org: orgOf(user),
     exp: Date.now() + 12 * 60 * 60 * 1000,
   })).toString("base64url");
   const sig = createHmac("sha256", await sessionSecret()).update(payload).digest("base64url");
@@ -113,8 +113,20 @@ async function authUser(req) {
     const users = await readJSON("users", []);
     const user = users.find((u) => u.email === data.email);
     if (!user) return null;
-    return { email: user.email, role: user.role, name: user.name };
+    return publicUser(user);
   } catch { return null; }
+}
+const ORGS = ["alislam", "bayaan", "both"];
+const orgOf = (u) => ORGS.includes(u?.org) ? u.org : (u?.role === "owner" ? "both" : "bayaan");
+const inOrg = (u, org) => orgOf(u) === "both" || orgOf(u) === org;
+const publicUser = (u) => ({ email: u.email, name: u.name, role: u.role, org: orgOf(u) });
+const hashToken = (t) => createHash("sha256").update(String(t || "")).digest("hex");
+async function findInvite(token) {
+  if (!token || String(token).length < 20) return null;
+  const invites = await readJSON("invites", []);
+  const inv = invites.find((i) => i.tokenHash === hashToken(token));
+  if (!inv || inv.usedAt || inv.revokedAt || Date.now() > new Date(inv.expiresAt).getTime()) return null;
+  return inv;
 }
 function sessionCookie(token) {
   return `bayaan_staff=${encodeURIComponent(token)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${12 * 60 * 60}`;
@@ -238,6 +250,7 @@ export default async (req) => {
         setupNeeded: users.length === 0,
         user,
         deployHookConfigured: !!process.env.NETLIFY_BUILD_HOOK_URL,
+        googleClientId: process.env.GOOGLE_CLIENT_ID || null,
         storage: usingMemory() ? "memory-fallback" : "netlify-blobs",
         commit: process.env.COMMIT_REF || null,
         branch: process.env.BRANCH || null,
@@ -250,14 +263,17 @@ export default async (req) => {
       const email = clean(body.email, 200).toLowerCase();
       const name = clean(body.name, 120);
       const password = String(body.password || "");
-      const allowed = email === "dawude627@gmail.com" || email.endsWith("@bayaanacademy.com") || email === "alislam-md@agentmail.to";
-      if (!isEmail(email) || !allowed) return json(400, { ok: false, error: "Owner setup is only for dawude627@gmail.com or a @bayaanacademy.com email." });
+      // Al-Islam MD owner emails on record + Bayaan school emails. No passwords
+      // are stored in code: the owner sets their own password on this setup.
+      const AIMD_OWNER_EMAILS = ["dawude627@gmail.com", "al-islam-md@agentmail.to"];
+      const allowed = AIMD_OWNER_EMAILS.includes(email) || email.endsWith("@bayaanacademy.com");
+      if (!isEmail(email) || !allowed) return json(400, { ok: false, error: "Owner setup is only for dawude627@gmail.com, al-islam-md@agentmail.to, or a @bayaanacademy.com email." });
       if (password.length < 10) return json(400, { ok: false, error: "Password must be at least 10 characters." });
-      const user = { email, name: name || "Owner", role: "owner", ...hashPassword(password), createdAt: new Date().toISOString() };
+      const user = { email, name: name || "Owner", role: "owner", org: "both", ...hashPassword(password), createdAt: new Date().toISOString() };
       await writeJSON("users", [user]);
       await audit(email, "owner-setup");
       const token = await makeToken(user);
-      return json(200, { ok: true, user: { email, name: user.name, role: "owner" } }, { "Set-Cookie": sessionCookie(token) });
+      return json(200, { ok: true, user: publicUser(user) }, { "Set-Cookie": sessionCookie(token) });
     }
 
     if (path === "/login" && method === "POST") {
@@ -266,9 +282,64 @@ export default async (req) => {
       const users = await readJSON("users", []);
       const user = users.find((u) => u.email === email);
       if (!user || !verifyPassword(password, user)) return json(401, { ok: false, error: "Email or password not recognized." });
+      const workspace = ["alislam", "bayaan"].includes(body.workspace) ? body.workspace : null;
+      if (workspace && !inOrg(user, workspace)) return json(403, { ok: false, error: workspace === "alislam" ? "This login is for Bayaan Academy Employees, not Al-Islam MD Employees. Choose the Bayaan place." : "This login is for Al-Islam MD Employees, not Bayaan Academy Employees. Choose the Al-Islam MD place." });
       await audit(email, "login");
       const token = await makeToken(user);
-      return json(200, { ok: true, user: { email: user.email, name: user.name, role: user.role } }, { "Set-Cookie": sessionCookie(token) });
+      return json(200, { ok: true, user: publicUser(user) }, { "Set-Cookie": sessionCookie(token) });
+    }
+
+    // ---- Secure employee invite link: admin creates link, employee sets
+    // their own email + password once, then signs in with the same login.
+    if (path === "/invite/check" && method === "POST") {
+      const inv = await findInvite(body.token);
+      if (!inv) return json(400, { ok: false, error: "This invite link is invalid, expired, or already used. Ask your admin for a new invite link." });
+      return json(200, { ok: true, invite: { org: inv.org, role: inv.role, email: inv.email || "", expiresAt: inv.expiresAt } });
+    }
+    if (path === "/invite/accept" && method === "POST") {
+      const inv = await findInvite(body.token);
+      if (!inv) return json(400, { ok: false, error: "This invite link is invalid, expired, or already used. Ask your admin for a new invite link." });
+      const email = clean(body.email, 200).toLowerCase();
+      const name = clean(body.name, 120);
+      const password = String(body.password || "");
+      if (!isEmail(email)) return json(400, { ok: false, error: "Enter a valid email — this becomes your login email." });
+      if (inv.email && inv.email !== email) return json(400, { ok: false, error: `This invite is for ${inv.email}. Use that email, or ask your admin for a new invite.` });
+      if (password.length < 10) return json(400, { ok: false, error: "Choose a password of at least 10 characters. You will use this same password every time you sign in." });
+      const users = await readJSON("users", []);
+      if (users.some((u) => u.email === email)) return json(409, { ok: false, error: "That email already has a staff login. Sign in with it instead." });
+      const user = { email, name: name || email, role: inv.role, org: inv.org, ...hashPassword(password), createdAt: new Date().toISOString(), createdBy: `invite:${inv.createdBy}` };
+      users.push(user);
+      await writeJSON("users", users);
+      const invites = await readJSON("invites", []);
+      const stored = invites.find((i) => i.id === inv.id);
+      if (stored) { stored.usedAt = new Date().toISOString(); stored.usedBy = email; }
+      await writeJSON("invites", invites);
+      await audit(email, "invite-accept", `${inv.org} (${inv.role})`);
+      const token = await makeToken(user);
+      return json(200, { ok: true, user: publicUser(user) }, { "Set-Cookie": sessionCookie(token) });
+    }
+
+    // ---- Google Sign-In (optional): only works when GOOGLE_CLIENT_ID env
+    // var is set in Netlify to a real Google OAuth Web Client ID whose
+    // authorized origin includes this site. Email + password is primary.
+    if (path === "/google-login" && method === "POST") {
+      const clientId = process.env.GOOGLE_CLIENT_ID;
+      if (!clientId) return json(400, { ok: false, error: "Google Sign-In is not set up yet: it needs a Google OAuth Client ID (GOOGLE_CLIENT_ID in Netlify env vars, with this site as an authorized origin). Please sign in with email + password." });
+      const credential = String(body.credential || "");
+      if (!credential) return json(400, { ok: false, error: "No Google credential received." });
+      const vr = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
+      if (!vr.ok) return json(401, { ok: false, error: "Google could not verify that sign-in. Use email + password." });
+      const info = await vr.json();
+      if (info.aud !== clientId || info.email_verified !== "true" && info.email_verified !== true) return json(401, { ok: false, error: "Google sign-in was not for this site. Use email + password." });
+      const email = clean(info.email, 200).toLowerCase();
+      const users = await readJSON("users", []);
+      const user = users.find((u) => u.email === email);
+      if (!user) return json(403, { ok: false, error: "That Google email has no staff login yet. Ask your admin for an invite link, then sign in with email + password." });
+      const workspace = ["alislam", "bayaan"].includes(body.workspace) ? body.workspace : null;
+      if (workspace && !inOrg(user, workspace)) return json(403, { ok: false, error: "That login belongs to the other employee place. Choose the correct place above." });
+      await audit(email, "google-login");
+      const token = await makeToken(user);
+      return json(200, { ok: true, user: publicUser(user) }, { "Set-Cookie": sessionCookie(token) });
     }
 
     if (path === "/logout" && method === "POST") {
@@ -317,21 +388,24 @@ export default async (req) => {
 
     if (path === "/users" && method === "GET") {
       const users = await readJSON("users", []);
-      return json(200, { ok: true, users: users.map(({ email, name, role, createdAt }) => ({ email, name, role, createdAt })) });
+      const visible = users.filter((u) => orgOf(user) === "both" || inOrg(u, orgOf(user)));
+      return json(200, { ok: true, users: visible.map((u) => ({ ...publicUser(u), createdAt: u.createdAt })) });
     }
     if (path === "/users" && method === "POST") {
       if (user.role !== "owner" && user.role !== "admin") return json(403, { ok: false, error: "Admin/owner only." });
       const email = clean(body.email, 200).toLowerCase();
       const name = clean(body.name, 120);
       const role = ["admin", "editor"].includes(body.role) ? body.role : "editor";
+      const org = ["alislam", "bayaan"].includes(body.org) ? body.org : "bayaan";
+      if (!inOrg(user, org)) return json(403, { ok: false, error: "You can only add employees to your own place." });
       const password = String(body.password || "");
       if (!isEmail(email)) return json(400, { ok: false, error: "Valid email required." });
       if (password.length < 10) return json(400, { ok: false, error: "Temporary password must be at least 10 characters." });
       const users = await readJSON("users", []);
       if (users.some((u) => u.email === email)) return json(409, { ok: false, error: "That staff email already exists." });
-      users.push({ email, name: name || email, role, ...hashPassword(password), createdAt: new Date().toISOString(), createdBy: user.email });
+      users.push({ email, name: name || email, role, org, ...hashPassword(password), createdAt: new Date().toISOString(), createdBy: user.email });
       await writeJSON("users", users);
-      await audit(user.email, "staff-add", `${email} (${role})`);
+      await audit(user.email, "staff-add", `${email} (${role}, ${org})`);
       return json(200, { ok: true });
     }
     if (path === "/users/delete" && method === "POST") {
@@ -341,6 +415,45 @@ export default async (req) => {
       const users = (await readJSON("users", [])).filter((u) => u.email !== email);
       await writeJSON("users", users);
       await audit(user.email, "staff-delete", email);
+      return json(200, { ok: true });
+    }
+    if (path === "/invites" && method === "GET") {
+      if (user.role !== "owner" && user.role !== "admin") return json(403, { ok: false, error: "Admin/owner only." });
+      const invites = await readJSON("invites", []);
+      const visible = invites.filter((i) => orgOf(user) === "both" || i.org === orgOf(user));
+      return json(200, { ok: true, invites: visible.map(({ id, org, role, email, createdBy, createdAt, expiresAt, usedAt, usedBy, revokedAt }) => ({ id, org, role, email, createdBy, createdAt, expiresAt, usedAt, usedBy, revokedAt })) });
+    }
+    if (path === "/invites" && method === "POST") {
+      if (user.role !== "owner" && user.role !== "admin") return json(403, { ok: false, error: "Admin/owner only." });
+      const org = ["alislam", "bayaan"].includes(body.org) ? body.org : "bayaan";
+      if (!inOrg(user, org)) return json(403, { ok: false, error: "You can only invite employees to your own place." });
+      const role = ["admin", "editor"].includes(body.role) ? body.role : "editor";
+      const email = clean(body.email, 200).toLowerCase();
+      if (email && !isEmail(email)) return json(400, { ok: false, error: "Invite email is not valid. Leave it blank for an open invite." });
+      const days = Math.min(30, Math.max(1, Number(body.days) || 7));
+      const token = randomBytes(32).toString("base64url");
+      const inv = {
+        id: randomBytes(6).toString("hex"), tokenHash: hashToken(token), org, role,
+        email: email || null, createdBy: user.email, createdAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString(),
+        usedAt: null, usedBy: null, revokedAt: null,
+      };
+      const invites = await readJSON("invites", []);
+      invites.unshift(inv);
+      await writeJSON("invites", invites.slice(0, 200));
+      await audit(user.email, "invite-create", `${org} (${role})${email ? " for " + email : ""}, ${days}d`);
+      // Raw token is returned once, only to the admin creating the link.
+      return json(200, { ok: true, token, invite: { id: inv.id, org, role, email: inv.email, expiresAt: inv.expiresAt } });
+    }
+    if (path === "/invites/revoke" && method === "POST") {
+      if (user.role !== "owner" && user.role !== "admin") return json(403, { ok: false, error: "Admin/owner only." });
+      const invites = await readJSON("invites", []);
+      const inv = invites.find((i) => i.id === clean(body.id, 60));
+      if (!inv) return json(404, { ok: false, error: "Invite not found." });
+      if (!inOrg(user, inv.org)) return json(403, { ok: false, error: "That invite belongs to the other employee place." });
+      inv.revokedAt = new Date().toISOString();
+      await writeJSON("invites", invites);
+      await audit(user.email, "invite-revoke", inv.id);
       return json(200, { ok: true });
     }
     if (path === "/password" && method === "POST") {
@@ -358,12 +471,20 @@ export default async (req) => {
     if (path === "/stats" && method === "GET") {
       return json(200, { ok: true, stats: await readJSON("stats", { total: 0, days: {} }) });
     }
+    const PRIVATE_DEFAULT = { students: [], admissions: [], tasks: [], notes: "", attendance: [], grades: [], tuition: [], lunch: [], bus: [], library: [], parentMessages: [], jobApplications: [], aimdTasks: [], aimdNotes: "", aimdAnnouncements: [], aimdProjects: [] };
+    const BAYAN_KEYS = ["students","admissions","tasks","notes","attendance","grades","tuition","lunch","bus","library","parentMessages","jobApplications"];
+    const AIMD_KEYS = ["aimdTasks","aimdNotes","aimdAnnouncements","aimdProjects"];
     if (path === "/private" && method === "GET") {
-      return json(200, { ok: true, data: await readJSON("private", { students: [], admissions: [], tasks: [], notes: "", attendance: [], grades: [], tuition: [], lunch: [], bus: [], library: [], parentMessages: [], jobApplications: [] }) });
+      const all = { ...PRIVATE_DEFAULT, ...(await readJSON("private", PRIVATE_DEFAULT)) };
+      const data = { ...PRIVATE_DEFAULT };
+      if (inOrg(user, "bayaan")) for (const k of BAYAN_KEYS) data[k] = all[k];
+      if (inOrg(user, "alislam")) for (const k of AIMD_KEYS) data[k] = all[k];
+      return json(200, { ok: true, data });
     }
     if (path === "/private" && method === "POST") {
       const d = body.data || {};
-      const data = {
+      const existing = { ...PRIVATE_DEFAULT, ...(await readJSON("private", PRIVATE_DEFAULT)) };
+      const data = { ...existing,
         students: (Array.isArray(d.students) ? d.students : []).slice(0, 500).map((x) => ({
           id: clean(x.id, 60) || randomBytes(6).toString("hex"),
           name: clean(x.name, 120), grade: clean(x.grade, 60), className: clean(x.className, 120),
@@ -423,12 +544,34 @@ export default async (req) => {
           stage: ["New","Review","Interview","Hired","Declined"].includes(x.stage) ? x.stage : "New",
           notes: clean(x.notes, 1000),
         })).filter((x) => x.name),
+        aimdTasks: (Array.isArray(d.aimdTasks) ? d.aimdTasks : []).slice(0, 200).map((x) => ({
+          id: clean(x.id, 60) || randomBytes(6).toString("hex"),
+          title: clean(x.title, 200), owner: clean(x.owner, 120), due: clean(x.due, 40),
+          done: !!x.done, priority: ["High", "Medium", "Low"].includes(x.priority) ? x.priority : "Medium",
+          project: clean(x.project, 120),
+        })).filter((x) => x.title),
+        aimdAnnouncements: (Array.isArray(d.aimdAnnouncements) ? d.aimdAnnouncements : []).slice(0, 50).map((x) => ({
+          id: clean(x.id, 60) || randomBytes(6).toString("hex"),
+          title: clean(x.title, 160), body: clean(x.body, 2000), date: clean(x.date, 40) || new Date().toISOString().slice(0, 10),
+        })).filter((x) => x.title || x.body),
+        aimdProjects: (Array.isArray(d.aimdProjects) ? d.aimdProjects : []).slice(0, 100).map((x) => ({
+          id: clean(x.id, 60) || randomBytes(6).toString("hex"),
+          name: clean(x.name, 160), client: clean(x.client, 120),
+          status: ["New","In Progress","Review","Live","Paused"].includes(x.status) ? x.status : "In Progress",
+          link: /^https?:\/\//.test(clean(x.link, 500)) ? clean(x.link, 500) : "", notes: clean(x.notes, 1000),
+        })).filter((x) => x.name),
+        aimdNotes: clean(d.aimdNotes, 5000),
         notes: clean(d.notes, 5000),
         updatedAt: new Date().toISOString(), updatedBy: user.email,
       };
+      if (!inOrg(user, "bayaan")) for (const k of BAYAN_KEYS) data[k] = existing[k];
+      if (!inOrg(user, "alislam")) for (const k of AIMD_KEYS) data[k] = existing[k];
       await writeJSON("private", data);
       await audit(user.email, "private-save", `${data.students.length} students, ${data.admissions.length} admissions, ${data.tasks.length} tasks`);
-      return json(200, { ok: true, data });
+      const out = { ...PRIVATE_DEFAULT };
+      if (inOrg(user, "bayaan")) for (const k of BAYAN_KEYS) out[k] = data[k];
+      if (inOrg(user, "alislam")) for (const k of AIMD_KEYS) out[k] = data[k];
+      return json(200, { ok: true, data: out });
     }
 
     if (path === "/audit" && method === "GET") {

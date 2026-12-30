@@ -79,61 +79,136 @@ label{font-size:12px;font-weight:800;color:#415273;display:block;margin:10px 0 5
 .logincard h1{margin:8px 0 4px;font-size:24px}.logincard p{color:#5b6b8c;font-size:14px;line-height:1.55}
 .err{background:#fee2e2;color:#991b1b;padding:11px 14px;border-radius:10px;font-weight:700;font-size:14px;margin-top:12px;display:none}
 .mut{color:#5b6b8c;font-size:13px}.hidden{display:none!important}
+.places{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0 4px}
+.place{border:2px solid #dbe3f2;background:#fff;border-radius:14px;padding:16px;text-align:left}
+.place b{display:block;font-size:16px}.place span{color:#5b6b8c;font-size:12px;line-height:1.5;display:block;margin-top:4px}
+.place.on{border-color:#d4af37;background:#fffbeb;box-shadow:0 4px 16px rgba(212,175,55,.25)}
+.wsbox{margin:14px 14px 4px;border:1px solid rgba(212,175,55,.55);border-radius:14px;padding:12px;background:rgba(255,255,255,.04)}
+.wsbox small{letter-spacing:2px;color:#8fb0e8;font-weight:800;font-size:10px}
+.wsbtn{display:block;width:100%;text-align:left;margin-top:8px;border:1px solid rgba(255,255,255,.18);background:transparent;color:#dbe7ff;border-radius:10px;padding:10px 12px;font-weight:800}
+.wsbtn.on{background:linear-gradient(90deg,#123a7d,#17448f);color:#fff;box-shadow:inset 3px 0 #d4af37}
+.wsbtn:disabled{opacity:.38;cursor:not-allowed}
+.nav h5{margin:14px 12px 4px;font-size:10px;letter-spacing:2px;color:#8fb0e8}
+.orgpill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:900}
+.orgpill.alislam{background:#fef3c7;color:#92400e}.orgpill.bayaan{background:#dcfce7;color:#166534}.orgpill.both{background:#e0e7ff;color:#3730a3}
 @media(max-width:1150px){.stats{grid-template-columns:1fr 1fr}.grid3,.grid3b{grid-template-columns:1fr}}
 @media(max-width:760px){.side{display:none}.main{padding:16px}.stats{grid-template-columns:1fr}.formgrid{grid-template-columns:1fr}.search{min-width:0;width:100%}}
 </style></head><body>
 <div id="app"></div><div class="toast" id="toast"></div>
 <script>
 const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let S={user:null,setupNeeded:false,content:null,priv:null,errors:[],users:[],audit:[],stats:{total:0,days:{}},view:"dashboard",deployHook:false,storage:"",commit:null};
+let S={user:null,setupNeeded:false,googleClientId:null,invites:[],inviteToken:new URLSearchParams(location.search).get('invite')||'',inviteInfo:null,workspace:localStorage.getItem("staff-workspace")||"bayaan",content:null,priv:null,errors:[],users:[],audit:[],stats:{total:0,days:{}},view:"dashboard",deployHook:false,storage:"",commit:null};
 function toast(m){const t=$("#toast");t.textContent=m;t.style.display="block";setTimeout(()=>t.style.display="none",4200)}
 async function api(path,opts={}){const r=await fetch("/api/staff"+path,{headers:{"Content-Type":"application/json"},...opts});let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw new Error(d.error||("Request failed "+r.status));return d}
 const today=()=>new Date().toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long",year:"numeric"});
 function greeting(){const h=new Date().getHours();return h<12?"Good morning":h<17?"Good afternoon":"Good evening"}
 async function loadAll(){
-  const st=await api("/status");S.setupNeeded=st.setupNeeded;S.user=st.user;S.deployHook=st.deployHookConfigured;S.storage=st.storage;S.commit=st.commit;
-  if(!S.user){renderLogin();return}
-  const [c,e,u,a,pr,stats]=await Promise.all([api("/content"),api("/errors"),api("/users"),api("/audit"),api("/private"),api("/stats")]);
-  S.content={jobs:[],prayer:{city:'New York',country:'US',iqamah:'',jummah:''},...c.content};S.errors=e.errors;S.users=u.users;S.audit=a.audit;S.priv={students:[],admissions:[],tasks:[],notes:'',attendance:[],grades:[],tuition:[],lunch:[],bus:[],library:[],parentMessages:[],jobApplications:[],...pr.data};S.stats=stats.stats;
+  const st=await api("/status");S.setupNeeded=st.setupNeeded;S.user=st.user;S.deployHook=st.deployHookConfigured;S.storage=st.storage;S.commit=st.commit;S.googleClientId=st.googleClientId||null;
+  if(!S.user){if(S.inviteToken&&!S.inviteInfo){try{const d=await api('/invite/check',{method:'POST',body:JSON.stringify({token:S.inviteToken})});S.inviteInfo=d.invite;S.workspace=d.invite.org}catch(e){S.inviteInfo={error:e.message}}}renderLogin();return}
+  const [c,e,u,a,pr,stats]=await Promise.all([api("/content"),api("/errors"),api("/users"),api("/audit"),api("/private"),api("/stats")]);try{S.invites=(await api('/invites')).invites}catch(err){S.invites=[]}
+  S.content={jobs:[],prayer:{city:'New York',country:'US',iqamah:'',jummah:''},...c.content};S.errors=e.errors;S.users=u.users;S.audit=a.audit;S.priv={students:[],admissions:[],tasks:[],notes:'',attendance:[],grades:[],tuition:[],lunch:[],bus:[],library:[],parentMessages:[],jobApplications:[],aimdTasks:[],aimdNotes:'',aimdAnnouncements:[],aimdProjects:[],...pr.data};if(S.user.org==='alislam')S.workspace='alislam';if(S.user.org==='bayaan')S.workspace='bayaan';S.stats=stats.stats;
   render();
 }
 function renderLogin(){
-  $("#app").innerHTML=`<div class="loginwrap"><div class="logincard">
+  const ws=S.workspace;
+  if(S.inviteToken){
+    const inv=S.inviteInfo||{};
+    $("#app").innerHTML=`<div class="loginwrap"><div class="logincard" style="max-width:560px">
+    <img src="/bayaan-logo.png" style="width:64px;height:64px;object-fit:contain" alt="Bayaan Academy">
+    <h1>Employee Invite</h1>
+    ${inv.error?`<p>${esc(inv.error)}</p><p class="mut" style="text-align:center"><a href="/staff.html">Go to sign in →</a></p>`
+    :`<p>You are invited to <b>${inv.org==="alislam"?"🕌 Al-Islam MD Employees":"🎓 Bayaan Academy Employees"}</b> as <b>${esc(inv.role||"editor")}</b>. Enter your email and choose your password — after this, you sign in every time with that same email + password.</p>
+    <label>Your name</label><input id="iv-name" type="text" placeholder="Full name">
+    <label>Your email (your login)</label><input id="iv-email" type="email" autocomplete="username" value="${esc(inv.email||"")}" ${inv.email?"readonly":""} placeholder="you@example.com">
+    <label>Choose your password (10+ characters)</label><input id="iv-pass" type="password" autocomplete="new-password" onkeydown="if(event.key==='Enter')acceptInvite()">
+    <div class="err" id="li-err"></div>
+    <button class="gold" style="width:100%;margin-top:18px" onclick="acceptInvite()">Create my login →</button>
+    <p class="mut" style="text-align:center">Invite expires ${inv.expiresAt?new Date(inv.expiresAt).toLocaleDateString():"soon"} • One-time link</p>`}
+    </div></div>`;
+    return;
+  }
+  $("#app").innerHTML=`<div class="loginwrap"><div class="logincard" style="max-width:560px">
   <img src="/bayaan-logo.png" style="width:64px;height:64px;object-fit:contain" alt="Bayaan Academy">
-  <h1>${S.setupNeeded?"Set up Staff Control":"Staff Control Login"}</h1>
-  <p>${S.setupNeeded?"First-time setup: the owner creates their own password here. No password is built into the site. Owner email must be dawude627@gmail.com or a @bayaanacademy.com address. Do this now before sharing the link.":"Bayaan Academy employee / staff dashboard — control content, deploy updates, fix errors, manage classes, students and announcements."}</p>
+  <h1>${S.setupNeeded?"Set up Staff Control":"Employee Sign In"}</h1>
+  <p>${S.setupNeeded?"No staff account exists yet — that is why sign-in does not work. Create the owner account first (one time): pick your place, use dawude627@gmail.com or al-islam-md@agentmail.to (Al-Islam MD) or a @bayaanacademy.com email (Bayaan), and set your own password (10+ characters). No password is built into the site.":"Choose your employee place, then sign in with the email + password your admin created for you in Staff & Roles."}</p>
+  <div class="places">
+    <button type="button" class="place ${ws==="alislam"?"on":""}" onclick="pickPlace('alislam')"><b>🕌 Al-Islam MD Employees</b><span>Developers & business team — projects, client work, deploy, fix errors. Owner emails: dawude627@gmail.com, al-islam-md@agentmail.to</span></button>
+    <button type="button" class="place ${ws==="bayaan"?"on":""}" onclick="pickPlace('bayaan')"><b>🎓 Bayaan Academy Employees</b><span>Teachers & school staff — students, attendance, grades, admissions, parents. School emails: @bayaanacademy.com</span></button>
+  </div>
   ${S.setupNeeded?'<label>Your name</label><input id="li-name" type="text" placeholder="e.g. Dawud Ehtasham">':""}
-  <label>Email</label><input id="li-email" type="email" autocomplete="username" placeholder="you@bayaanacademy.com">
-  <label>Password ${S.setupNeeded?"(at least 10 characters)":""}</label><input id="li-pass" type="password" autocomplete="${S.setupNeeded?"new-password":"current-password"}">
+  <label>Email</label><input id="li-email" type="email" autocomplete="username" placeholder="${ws==="alislam"?"dawude627@gmail.com":"you@bayaanacademy.com"}">
+  <label>Password ${S.setupNeeded?"(set your own, at least 10 characters)":""}</label><input id="li-pass" type="password" autocomplete="${S.setupNeeded?"new-password":"current-password"}" onkeydown="if(event.key==='Enter')doLogin()">
   <div class="err" id="li-err"></div>
-  <button class="gold" style="width:100%;margin-top:18px" onclick="doLogin()">${S.setupNeeded?"Create owner account →":"Log in →"}</button>
+  <button class="gold" style="width:100%;margin-top:18px" onclick="doLogin()">${S.setupNeeded?"Create owner account →":"Sign in to "+(ws==="alislam"?"Al-Islam MD":"Bayaan Academy")+" →"}</button>
+  <div style="border-top:1px solid #e1e8f5;margin-top:18px;padding-top:14px;text-align:center">
+    ${S.googleClientId?'<div id="google-btn" style="display:flex;justify-content:center"></div><p class="mut">Google works only for staff emails already added.</p>'
+    :'<button class="ghost" style="width:100%" onclick="googleNotReady()">Continue with Google</button><p class="mut">Google Sign-In needs a Google OAuth Client ID set up by the owner (GOOGLE_CLIENT_ID in Netlify). Until then, email + password above is the working sign-in.</p>'}
+  </div>
   <p class="mut" style="text-align:center"><a href="/">← Back to Bayaan Academy portal</a></p>
   </div></div>`;
+  if(S.googleClientId)initGoogle();
 }
+function googleNotReady(){const b=$("#li-err");b.textContent="Google Sign-In is not set up yet — it needs a Google OAuth Client ID. Please use email + password above (that works now).";b.style.display="block"}
+function initGoogle(){
+  const renderBtn=()=>{if(!window.google||!$("#google-btn"))return;
+    google.accounts.id.initialize({client_id:S.googleClientId,callback:async(resp)=>{
+      try{await api("/google-login",{method:"POST",body:JSON.stringify({credential:resp.credential,workspace:S.workspace})});toast("Assalamu alaikum! Logged in with Google.");await loadAll()}
+      catch(e){const b=$("#li-err");b.textContent=e.message;b.style.display="block"}
+    }});
+    google.accounts.id.renderButton($("#google-btn"),{theme:"outline",size:"large",text:"continue_with"});
+  };
+  if(window.google)renderBtn();
+  else{const sc=document.createElement("script");sc.src="https://accounts.google.com/gsi/client";sc.onload=renderBtn;document.head.appendChild(sc)}
+}
+async function acceptInvite(){
+  try{
+    await api("/invite/accept",{method:"POST",body:JSON.stringify({token:S.inviteToken,name:$("#iv-name").value.trim(),email:$("#iv-email").value.trim(),password:$("#iv-pass").value})});
+    history.replaceState(null,"","/staff.html");S.inviteToken="";S.inviteInfo=null;
+    toast("Login created ✓ Use this same email + password every time.");await loadAll();
+  }catch(e){const b=$("#li-err");b.textContent=e.message;b.style.display="block"}
+}
+function pickPlace(ws){S.workspace=ws;localStorage.setItem("staff-workspace",ws);renderLogin()}
 async function doLogin(){
   const email=$("#li-email").value.trim(),password=$("#li-pass").value;
   try{
     if(S.setupNeeded)await api("/setup",{method:"POST",body:JSON.stringify({email,password,name:$("#li-name").value.trim()})});
-    else await api("/login",{method:"POST",body:JSON.stringify({email,password})});
+    else await api("/login",{method:"POST",body:JSON.stringify({email,password,workspace:S.workspace})});
     toast("Assalamu alaikum! Logged in.");await loadAll();
   }catch(e){const b=$("#li-err");b.textContent=e.message;b.style.display="block"}
 }
-const NAV=[["dashboard","▦","Dashboard"],["deploy","☁","Deploy Updates"],["errors","🐞","Error & Fixes"],["content","▤","Content Control"],["classes","📖","Courses & Classes"],["students","👥","Students"],["admissions","🎓","Admissions"],["staff","🧑‍🏫","Staff & Roles"],["announce","📣","Announcements"],["events","🗓","Events & Calendar"],["media","🖼","Media Library"],["analytics","📊","Analytics"],["tasks","✅","Staff Tasks"],["attendance","📋","Attendance"],["grades","🏅","Grades"],["tuition","💵","Tuition & Fees"],["parents","👨‍👩‍👧","Parent Portal"],["prayer","🕌","Prayer & Jummah"],["lunch","🍽","Lunch Menu"],["bus","🚌","Bus Routes"],["library","📚","Library"],["jobs","💼","Jobs & Careers"],["settings","⚙","Settings"]];
+const NAV_AIMD=[["aimd","🕌","Al-Islam MD Home"],["aimdEmployees","👥","AIMD Employees"],["aimdProjects","💼","Projects & Clients"],["aimdTasks","✅","AIMD Tasks"],["aimdAnnounce","📣","Team Announcements"],["deploy","☁","Deploy Updates"],["errors","🐞","Error & Fixes"],["content","▤","Site Content"]];
+const NAV_BAYAAN=[["dashboard","▦","Bayaan Dashboard"],["classes","📖","Courses & Classes"],["students","👥","Students"],["admissions","🎓","Admissions"],["attendance","📋","Attendance"],["grades","🏅","Grades"],["tuition","💵","Tuition & Fees"],["parents","👨‍👩‍👧","Parent Portal"],["announce","📣","Announcements"],["events","🗓","Events & Calendar"],["prayer","🕌","Prayer & Jummah"],["lunch","🍽","Lunch Menu"],["bus","🚌","Bus Routes"],["library","📚","Library"],["jobs","💼","Jobs & Careers"],["tasks","✅","Staff Tasks"],["media","🖼","Media Library"],["analytics","📊","Analytics"]];
+const NAV_SHARED=[["staff","🧑‍🏫","Staff & Roles"],["settings","⚙","Settings"]];
+const orgLabel=o=>o==="alislam"?"Al-Islam MD":o==="bayaan"?"Bayaan Academy":"Both places";
+const canPlace=ws=>!S.user||S.user.org==="both"||S.user.org===ws;
 function openErrors(){return S.errors.filter(e=>!e.resolved)}
+function navBtn([v,ic,label]){return `<button class="${S.view===v?"on":""}" onclick="go('${v}')"><span>${ic}</span>${label}${v==="errors"&&openErrors().length?`<span class="badge red">${openErrors().length}</span>`:""}${v==="deploy"?`<span class="badge">${S.deployHook?"1":"!"}</span>`:""}</button>`}
+function navHtml(){
+  let h="";
+  if(S.workspace==="alislam"&&canPlace("alislam"))h+=`<h5>🕌 AL-ISLAM MD EMPLOYEES</h5>`+NAV_AIMD.map(navBtn).join("");
+  if(S.workspace==="bayaan"&&canPlace("bayaan"))h+=`<h5>🎓 BAYAAN ACADEMY EMPLOYEES</h5>`+NAV_BAYAAN.map(navBtn).join("");
+  h+=`<h5>ACCOUNT</h5>`+NAV_SHARED.map(navBtn).join("");
+  return h;
+}
+function switchPlace(ws){if(!canPlace(ws))return;S.workspace=ws;localStorage.setItem("staff-workspace",ws);S.view=ws==="alislam"?"aimd":"dashboard";render();window.scrollTo(0,0)}
 function render(){
   const name=S.user.name||S.user.email;
   $("#app").innerHTML=`<div class="layout">
   <aside class="side">
     <div class="brand"><img src="/bayaan-logo.png" alt=""><div><b>Bayaan</b><span>ACADEMY</span></div></div>
     <h6>STAFF CONTROL</h6><p class="sub">ADMIN PANEL</p>
-    <nav class="nav">${NAV.map(([v,ic,label])=>`<button class="${S.view===v?"on":""}" onclick="go('${v}')"><span>${ic}</span>${label}${v==="errors"&&openErrors().length?`<span class="badge red">${openErrors().length}</span>`:""}${v==="deploy"?`<span class="badge">${S.deployHook?"1":"!"}</span>`:""}</button>`).join("")}</nav>
+    <div class="wsbox"><small>EMPLOYEE PLACE</small>
+      <button class="wsbtn ${S.workspace==="alislam"?"on":""}" ${canPlace("alislam")?"":"disabled"} onclick="switchPlace('alislam')">🕌 Al-Islam MD Employees</button>
+      <button class="wsbtn ${S.workspace==="bayaan"?"on":""}" ${canPlace("bayaan")?"":"disabled"} onclick="switchPlace('bayaan')">🎓 Bayaan Academy Employees</button>
+    </div>
+    <nav class="nav">${navHtml()}</nav>
     <div class="livebox"><b>🛡 Live Site</b><br><a href="https://class-for-education.netlify.app" target="_blank">class-for-education.netlify.app</a>
     <p style="font-size:13px"><span class="dot"></span>${S.content.maintenance.enabled?"Maintenance mode ON":"All systems operational"}</p>
     <a class="view" href="/" target="_blank">View Website ↗</a></div>
-    <div class="me"><div class="avatar">${esc(name.slice(0,1).toUpperCase())}</div><div><b>${esc(name)}</b><small>${esc(S.user.role)} • ${esc(S.user.email)}</small></div></div>
+    <div class="me"><div class="avatar">${esc(name.slice(0,1).toUpperCase())}</div><div><b>${esc(name)}</b><small>${esc(S.user.role)} • ${esc(orgLabel(S.user.org))}<br>${esc(S.user.email)}</small></div></div>
   </aside>
   <main class="main">
-    <div class="top"><div><h1>${greeting()}, ${esc(name.split(" ")[0])}</h1><p>Here's what's happening at Bayaan Academy today — ${today()}</p></div>
+    <div class="top"><div><h1>${greeting()}, ${esc(name.split(" ")[0])}</h1><p>${S.workspace==="alislam"?"Al-Islam MD Employees place":"Bayaan Academy Employees place"} — ${today()}</p></div>
     <div class="search">🔍<input id="globalsearch" placeholder="Search pages, updates, errors..." onkeydown="if(event.key==='Enter')globalSearch()"><span class="mut">⌘K</span></div>
     <button class="iconbtn" title="Open errors" onclick="go('errors')">🔔</button>
     <button class="iconbtn" title="Help" onclick="go('settings')">?</button>
@@ -156,7 +231,9 @@ function globalSearch(){
   if(q.includes("class")||q.includes("course"))return go("classes");
   if(q.includes("announce")||q.includes("news"))return go("announce");
   if(q.includes("event")||q.includes("calendar"))return go("events");
-  if(q.includes("staff")||q.includes("role"))return go("staff");
+  if(q.includes("al-islam")||q.includes("aimd")||q.includes("project")||q.includes("client")){switchPlace("alislam");return}
+  if(q.includes("bayaan")||q.includes("school")){switchPlace("bayaan");return}
+  if(q.includes("staff")||q.includes("role")||q.includes("employee"))return go("staff");
   go("content");
 }
 async function saveContent(msg){
@@ -373,19 +450,54 @@ studentTable(list){
 
 staff(){
   $("#view").innerHTML=`<div class="grid3" style="grid-template-columns:1.5fr 1fr">
-  <div class="card"><h2>🧑‍🏫 Staff & Roles (${S.users.length})</h2><p class="hint">Owner/admin can deploy & manage staff. Editors control content, classes, announcements, students.</p>
-  <table><tr><th>Name</th><th>Email</th><th>Role</th><th></th></tr>
-  ${S.users.map(u=>`<tr><td><b>${esc(u.name)}</b></td><td>${esc(u.email)}</td><td><span class="pill ${u.role==="owner"?"ready":"stage"}">${esc(u.role)}</span></td>
+  <div class="card"><h2>🧑‍🏫 Staff & Roles (${S.users.length})</h2><p class="hint">Two employee places: <b>Al-Islam MD Employees</b> and <b>Bayaan Academy Employees</b>. Each login only sees its own place (owner sees both). Owner/admin can deploy & manage staff.</p>
+  <table><tr><th>Name</th><th>Email</th><th>Place</th><th>Role</th><th></th></tr>
+  ${S.users.map(u=>`<tr><td><b>${esc(u.name)}</b></td><td>${esc(u.email)}</td><td><span class="orgpill ${esc(u.org||"bayaan")}">${esc(orgLabel(u.org))}</span></td><td><span class="pill ${u.role==="owner"?"ready":"stage"}">${esc(u.role)}</span></td>
   <td>${S.user.role==="owner"&&u.email!==S.user.email?`<button class="ghost" onclick="delUser('${esc(u.email)}')">Remove</button>`:""}</td></tr>`).join("")}</table></div>
   <div class="card"><h2>＋ Add staff member</h2>
   <label>Name</label><input id="u-name" placeholder="Ustadha Fatimah">
   <label>Email</label><input id="u-email" type="email" placeholder="name@bayaanacademy.com">
+  <label>Employee place</label><select id="u-org" ${S.user.org!=="both"?"disabled":""}>
+  <option value="bayaan" ${S.workspace==="bayaan"?"selected":""}>🎓 Bayaan Academy Employees</option>
+  <option value="alislam" ${S.workspace==="alislam"?"selected":""}>🕌 Al-Islam MD Employees</option></select>
   <label>Role</label><select id="u-role"><option value="editor">Editor — content & school data</option><option value="admin">Admin — + deploy & staff</option></select>
   <label>Temporary password (10+ chars)</label><input id="u-pass" type="text" placeholder="Share privately; they change it in Settings">
   <button class="navy" style="margin-top:14px" onclick="addUser()">Create staff login</button>
-  <p class="mut">Passwords are stored hashed (scrypt). Never share passwords in group chats.</p></div></div>`;
+  <p class="mut">Passwords are stored hashed (scrypt). Give the temporary password privately; they change it in Settings. Al-Islam MD owner emails on record: dawude627@gmail.com + al-islam-md@agentmail.to.</p></div></div>
+  <div class="card" style="margin-top:16px"><h2>🔗 Secure Invite Link (recommended)</h2>
+  <p class="hint">Create a one-time invite link for a Bayaan Academy or Al-Islam MD employee. They open it, enter their email, choose their own password, then sign in every time with that same login. Link expires in 7 days and works once.</p>
+  <div class="formgrid">
+    <div><label>Employee place</label><select id="inv-org" ${S.user.org!=="both"?"disabled":""}>
+      <option value="bayaan" ${S.workspace==="bayaan"?"selected":""}>🎓 Bayaan Academy Employees</option>
+      <option value="alislam" ${S.workspace==="alislam"?"selected":""}>🕌 Al-Islam MD Employees</option></select></div>
+    <div><label>Role</label><select id="inv-role"><option value="editor">Editor</option><option value="admin">Admin</option></select></div>
+  </div>
+  <label>Employee email (optional — locks invite to this email)</label><input id="inv-email" type="email" placeholder="teacher@bayaanacademy.com">
+  <div class="row" style="margin-top:14px"><button class="gold" onclick="createInvite()">Create invite link</button>
+  <input id="inv-link" type="text" readonly placeholder="Invite link will appear here" style="flex:1;min-width:260px">
+  <button class="ghost" onclick="copyInvite()">Copy link</button></div>
+  <h3>Invites</h3>
+  ${S.invites.length?`<table><tr><th>Place</th><th>Role</th><th>For</th><th>Status</th><th>Expires</th><th></th></tr>
+  ${S.invites.map(i=>`<tr><td><span class="orgpill ${esc(i.org)}">${esc(orgLabel(i.org))}</span></td><td>${esc(i.role)}</td><td>${esc(i.email||"any email")}</td>
+  <td>${i.usedAt?'<span class="pill live">Used by '+esc(i.usedBy||"")+'</span>':i.revokedAt?'<span class="pill grey">Revoked</span>':new Date(i.expiresAt)<new Date()?'<span class="pill open">Expired</span>':'<span class="pill ready">Waiting</span>'}</td>
+  <td>${new Date(i.expiresAt).toLocaleDateString()}</td>
+  <td>${!i.usedAt&&!i.revokedAt?`<button class="ghost" onclick="revokeInvite('${esc(i.id)}')">Revoke</button>`:""}</td></tr>`).join("")}</table>`
+  :'<p class="mut">No invites yet.</p>'}
+  </div>`;
 },
-async addUser(){try{await api("/users",{method:"POST",body:JSON.stringify({name:$("#u-name").value,email:$("#u-email").value,role:$("#u-role").value,password:$("#u-pass").value})});toast("Staff login created ✓");await loadAll()}catch(e){alert(e.message)}},
+async addUser(){try{await api("/users",{method:"POST",body:JSON.stringify({name:$("#u-name").value,email:$("#u-email").value,role:$("#u-role").value,org:document.querySelector('#u-org')?document.querySelector('#u-org').value:S.workspace,password:$("#u-pass").value})});toast("Staff login created ✓");await loadAll()}catch(e){alert(e.message)}},
+async createInvite(){
+  try{
+    const org=document.querySelector('#inv-org')?document.querySelector('#inv-org').value:S.workspace;
+    const d=await api("/invites",{method:"POST",body:JSON.stringify({org,role:$("#inv-role").value,email:$("#inv-email").value.trim(),days:7})});
+    const link=location.origin+"/staff.html?invite="+encodeURIComponent(d.token);
+    $("#inv-link").value=link;
+    try{await navigator.clipboard.writeText(link);toast("Invite link created & copied ✓ Send it privately to the employee.")}catch(e){toast("Invite link created ✓ Copy it above.")}
+    S.invites=(await api("/invites")).invites;
+  }catch(e){alert(e.message)}
+},
+async copyInvite(){const v=$("#inv-link").value;if(!v)return alert("Create an invite link first.");await navigator.clipboard.writeText(v);toast("Invite link copied ✓")},
+async revokeInvite(id){if(!confirm("Revoke this invite link?"))return;await api("/invites/revoke",{method:"POST",body:JSON.stringify({id})});await loadAll()},
 async delUser(email){if(!confirm("Remove staff login for "+email+"?"))return;await api("/users/delete",{method:"POST",body:JSON.stringify({email})});await loadAll()},
 announce(){
   $("#view").innerHTML=`<div class="grid3" style="grid-template-columns:1.5fr 1fr">
@@ -462,9 +574,87 @@ tasks(){
 async addTask(){S.priv.tasks.push({title:$("#t-title").value,owner:$("#t-owner").value,due:$("#t-due").value,priority:$("#t-pri").value,done:false});await savePrivate("Task added ✓")},
 async toggleTask(i,v){S.priv.tasks[i].done=v;await savePrivate(v?"Task done ✓":"Task reopened")},
 async saveNotes(){S.priv.notes=$("#staff-notes").value;await savePrivate("Notes saved ✓")},
+aimd(){
+  const team=S.users.filter(u=>u.org==="alislam"||u.org==="both");
+  const open=(S.priv.aimdTasks||[]).filter(t=>!t.done);
+  $("#view").innerHTML=`
+  <div class="stats">
+    <div class="card stat"><div class="ic" style="background:#c9971c">🕌</div><div><small>Al-Islam MD Employees</small><div class="num">${team.length}</div><p>Team logins in this place</p><a href="#" onclick="go('aimdEmployees');return false">View team →</a></div></div>
+    <div class="card stat"><div class="ic" style="background:#0a2450">💼</div><div><small>Projects & Clients</small><div class="num">${(S.priv.aimdProjects||[]).length}</div><p>${(S.priv.aimdProjects||[]).filter(x=>x.status==="Live").length} live</p><a href="#" onclick="go('aimdProjects');return false">Open projects →</a></div></div>
+    <div class="card stat"><div class="ic" style="background:#16a34a">✅</div><div><small>Open Team Tasks</small><div class="num">${open.length}</div><p>${open.filter(t=>t.priority==="High").length} high priority</p><a href="#" onclick="go('aimdTasks');return false">Open tasks →</a></div></div>
+    <div class="card stat"><div class="ic" style="background:#e5484d">🐞</div><div><small>Site Errors</small><div class="num">${openErrors().length}</div><p>Bayaan portal error watch</p><a href="#" onclick="go('errors');return false">Fix errors →</a></div></div>
+  </div>
+  <div class="grid3" style="grid-template-columns:1.3fr 1fr">
+    <div class="card"><h2>🕌 Al-Islam MD Employees Place</h2><p class="hint">Separate from Bayaan Academy Employees. Only Al-Islam MD logins (and the owner) see this area, its tasks, projects and announcements.</p>
+      <div class="row">
+        <button class="navy" onclick="go('aimdProjects')">💼 Projects & Clients</button>
+        <button class="ghost" onclick="go('aimdTasks')">✅ Team Tasks</button>
+        <button class="ghost" onclick="go('deploy')">🚀 Deploy Updates</button>
+        <button class="ghost" onclick="go('errors')">🐞 Fix Errors</button>
+        <button class="ghost" onclick="go('staff')">＋ Add employee</button>
+      </div>
+      <h3>Company links</h3><p class="mut" style="line-height:2">
+      Business site: <a href="https://al-islam-md.netlify.app" target="_blank">al-islam-md.netlify.app</a><br>
+      Employee Portal (old): <a href="https://al-islam-dn.github.io/al-islam-md-employee-portal/" target="_blank">al-islam-md-employee-portal</a><br>
+      AI Support: <a href="https://al-islam-md-ai-support.vercel.app" target="_blank">al-islam-md-ai-support.vercel.app</a><br>
+      Discord bot manager: <a href="https://al-islam-md-discord-bot.vercel.app" target="_blank">al-islam-md-discord-bot.vercel.app</a><br>
+      Bayaan portal: <a href="/" target="_blank">class-for-education.netlify.app</a></p>
+    </div>
+    <div class="card"><h2>📣 Team Announcements</h2><p class="hint">Al-Islam MD team only.</p>
+      ${(S.priv.aimdAnnouncements||[]).length?S.priv.aimdAnnouncements.slice(0,4).map(a=>`<div class="erritem"><b>${esc(a.title)}</b> <span class="mut">${esc(a.date)}</span><p class="mut">${esc(a.body)}</p></div>`).join(""):'<p class="mut">No team announcements yet.</p>'}
+      <button class="ghost" style="margin-top:10px" onclick="go('aimdAnnounce')">Manage announcements →</button>
+      <h3>Team notes</h3><textarea id="aimd-notes" rows="4" placeholder="Shared Al-Islam MD notes…">${esc(S.priv.aimdNotes||"")}</textarea>
+      <button class="navy" style="margin-top:10px" onclick="saveAimdNotes()">Save notes</button>
+    </div>
+  </div>`;
+},
+async saveAimdNotes(){S.priv.aimdNotes=$("#aimd-notes").value;await savePrivate("Al-Islam MD notes saved ✓")},
+aimdEmployees(){
+  const team=S.users.filter(u=>u.org==="alislam"||u.org==="both");
+  $("#view").innerHTML=`<div class="card"><div class="row"><h2>🕌 Al-Islam MD Employees (${team.length})</h2><div class="sp"></div>
+  <button class="navy" onclick="go('staff')">＋ Add employee login</button></div>
+  <p class="hint">These logins enter through the Al-Islam MD Employees place. Bayaan Academy employees are separate — switch place in the sidebar (owner) or sign in with a Bayaan login.</p>
+  <table><tr><th>Name</th><th>Email</th><th>Place</th><th>Role</th></tr>
+  ${team.map(u=>`<tr><td><b>${esc(u.name)}</b></td><td>${esc(u.email)}</td><td><span class="orgpill ${esc(u.org)}">${esc(orgLabel(u.org))}</span></td><td><span class="pill stage">${esc(u.role)}</span></td></tr>`).join("")}</table>
+  <p class="mut">Owner emails on record: dawude627@gmail.com • al-islam-md@agentmail.to. Passwords are set by the owner/admin in Staff & Roles — never written in code.</p></div>`;
+},
+aimdProjects(){this.genericPriv("aimdProjects","💼 Al-Islam MD Projects & Clients","🔒 Al-Islam MD team only. Websites, bots, apps and client work.",
+ [["name","Project"],["client","Client"],["status","Status"],["link","Link"]],
+ [["name","Project name","text","e.g. Masjid website"],["client","Client"],["status","Status","select",["New","In Progress","Review","Live","Paused"]],["link","Live link","url","https://"],["notes","Notes","textarea"]])},
+aimdTasks(){
+  const list=S.priv.aimdTasks||[];
+  $("#view").innerHTML=`<div class="grid3" style="grid-template-columns:1.5fr 1fr">
+  <div class="card"><h2>✅ Al-Islam MD Team Tasks (${list.filter(t=>!t.done).length} open)</h2><p class="hint">🔒 Al-Islam MD employees only — Bayaan staff tasks are separate.</p>
+  ${list.length?list.map((t,i)=>`<div class="erritem"><div class="row">
+  <input type="checkbox" ${t.done?"checked":""} onchange="toggleAimdTask(${i},this.checked)" style="width:19px;height:19px">
+  <b style="${t.done?"text-decoration:line-through;opacity:.55":""}">${esc(t.title)}</b>
+  <span class="pill ${t.priority==="High"?"open":t.priority==="Medium"?"ready":"grey"}">${esc(t.priority)}</span>
+  <span class="mut">${esc(t.owner)} ${t.project?"• "+esc(t.project):""} ${t.due?"• due "+esc(t.due):""}</span><div class="sp"></div>
+  <button class="ghost" onclick="delPrivate('aimdTasks',${i})">Delete</button></div></div>`).join(""):'<p class="mut">No team tasks yet.</p>'}</div>
+  <div class="card"><h2>＋ Add team task</h2><label>Task</label><input id="at-title" placeholder="Fix client homepage">
+  <label>Owner</label><input id="at-owner" placeholder="Employee name">
+  <label>Project / client</label><input id="at-project">
+  <div class="formgrid"><div><label>Due</label><input id="at-due" type="date"></div>
+  <div><label>Priority</label><select id="at-pri"><option>High</option><option selected>Medium</option><option>Low</option></select></div></div>
+  <button class="navy" style="margin-top:14px" onclick="addAimdTask()">Add task</button></div></div>`;
+},
+async addAimdTask(){S.priv.aimdTasks=S.priv.aimdTasks||[];S.priv.aimdTasks.push({title:$("#at-title").value,owner:$("#at-owner").value,project:$("#at-project").value,due:$("#at-due").value,priority:$("#at-pri").value,done:false});await savePrivate("Team task added ✓")},
+async toggleAimdTask(i,v){S.priv.aimdTasks[i].done=v;await savePrivate(v?"Task done ✓":"Task reopened")},
+aimdAnnounce(){
+  const list=S.priv.aimdAnnouncements||[];
+  $("#view").innerHTML=`<div class="grid3" style="grid-template-columns:1.5fr 1fr">
+  <div class="card"><h2>📣 Al-Islam MD Team Announcements (${list.length})</h2><p class="hint">🔒 Internal team only — not shown on any public site. Bayaan parent announcements are separate.</p>
+  ${list.length?list.map((a,i)=>`<div class="erritem"><div class="row"><b>${esc(a.title)}</b><span class="mut">${esc(a.date)}</span><div class="sp"></div>
+  <button class="ghost" onclick="delPrivate('aimdAnnouncements',${i})">Delete</button></div><p class="mut">${esc(a.body)}</p></div>`).join(""):'<p class="mut">No announcements yet.</p>'}</div>
+  <div class="card"><h2>＋ New team announcement</h2><label>Title</label><input id="aa-title" placeholder="New client order">
+  <label>Message</label><textarea id="aa-body" rows="4"></textarea>
+  <button class="navy" style="margin-top:14px" onclick="addAimdAnnouncement()">Post to team</button></div></div>`;
+},
+async addAimdAnnouncement(){S.priv.aimdAnnouncements=S.priv.aimdAnnouncements||[];S.priv.aimdAnnouncements.unshift({title:$("#aa-title").value,body:$("#aa-body").value,date:new Date().toISOString().slice(0,10)});await savePrivate("Team announcement posted ✓")},
+
 settings(){
   $("#view").innerHTML=`<div class="grid3" style="grid-template-columns:1fr 1fr">
-  <div class="card"><h2>⚙ My Account</h2><p class="hint">${esc(S.user.name)} • ${esc(S.user.email)} • ${esc(S.user.role)}</p>
+  <div class="card"><h2>⚙ My Account</h2><p class="hint">${esc(S.user.name)} • ${esc(S.user.email)} • ${esc(S.user.role)} • ${esc(orgLabel(S.user.org))}</p>
   <label>Current password</label><input id="pw-cur" type="password">
   <label>New password (10+ chars)</label><input id="pw-new" type="password">
   <button class="navy" style="margin-top:14px" onclick="changePw()">Change password</button>
